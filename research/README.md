@@ -27,6 +27,15 @@ filled the disk (928 MB left), so the model + its venv were deleted again. Test 
 `tts_voxcpm.py`. Score the clips with `score_heard.py` (same heard-back method as `backend/compare_tts.py`; Gemini/Cloud scored 0.86-0.99
 on lines 0-3).
 
+**Gemini Flex (2026-11-26, `flex_test.py`, same 30 s Thai clip, `gemini_dub.dub`):** Google confirmed the tier
+(`x-gemini-service-tier: flex`). Burmese about the same as standard (same meaning/style, small word differences). But standard took
+14 s, Flex 197 s (one call 105 s + two 503 "high demand" retries), and an earlier Flex run failed completely. Not usable for live
+videos as is; idea only: try Flex with a ~20 s timeout, then standard.
+
+**VoxCPM2 on the Mac CPU (2026-11-26): also fails.** On MPS the library forces float32 (bf16 glitches there, `pick_runtime_dtype`);
+on CPU it keeps bf16 and loaded, but 8 GB RAM + swap filled the disk to 0 GB free before the first line was spoken. Stopped and deleted
+(model + venv). Conclusion: this Mac cannot test VoxCPM2; needs a GPU (free Colab/Kaggle when available, or a short paid rental).
+
 ## Files
 `lines.py` test lines (0-3 = compare_tts lines, 4-6 = approved translation), `asr_qwen.py`, `tts_voxcpm.py`, `score_heard.py`,
-`voxcpm_colab.ipynb`. Python environments `venv-asr/` (qwen-asr, torch) and `venv-tts/` are git-ignored.
+`voxcpm_colab.ipynb` (Colab or Kaggle), `flex_test.py`. Python environments `venv-asr/` (qwen-asr, torch) and `venv-tts/` are git-ignored.

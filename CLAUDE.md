@@ -754,7 +754,7 @@ Owner wants high quality at a much lower / "unlimited" cost. Notes, scripts and 
 (Apache-2.0) transcribed the Thai 30 s clip almost word for word on the M2 Air (0.34x real time); VoxCPM2 (Apache-2.0, Burmese listed)
 does NOT fit the 8 GB Mac (out of memory, disk nearly full: deleted again) -> Colab notebook `research/voxcpm_colab.ipynb` for a free
 GPU test. edge-tts rejected (Microsoft terms). Translation stays on Gemini (open models weak in Burmese); Gemini Flex (50% off) is the
-next cheap test. Rented GPUs are NOT free (~$0.30-0.70/h for an RTX 4090). Watch the Mac's free disk (~13 GB) before any download.
+next cheap test. **Flex tested 2026-11-26: same Burmese, but 14 s -> 197 s and one run failed on 503: not for live use.** VoxCPM2 on the Mac CPU (bf16) also filled the disk via swap: stopped + deleted; needs a real GPU. Rented GPUs are NOT free (~$0.30-0.70/h for an RTX 4090). Watch the Mac's free disk (~13 GB) before any download.
 
 ## 8. Changelog
 
