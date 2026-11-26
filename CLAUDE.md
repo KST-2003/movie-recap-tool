@@ -749,7 +749,16 @@ Live server = Contabo `root@13.140.249.146` (hostname `vmi3749589`), SSH key log
 A push whose changed files are all documentation (e.g. only `CLAUDE.md`) changes nothing the server runs, so it needs no deploy; see step 0 above. This also means a deploy never has to wait for, or be repeated because of, a note added to `CLAUDE.md`.
 **Never do without asking the owner first:** change Nginx (`deploy/nginx-frontend-locations.conf` still needs the owner's review: edit only with `nginx -t` first, then `systemctl reload nginx`), touch `.env` / `data/` / the database, touch the old droplet `157.230.34.59`, restart the service while a video runs, create deploy keys or CI secrets, rotate or print secrets. The native Android / iOS apps are NOT updated by this deploy (new store/native build or OTA publish needed). Report any step that failed or was skipped; never say "deployed" for something that was not verified.
 
+### Open-source replacements research (2026-11-26, branch `research/open-source-models`, NOT used by the app)
+Owner wants high quality at a much lower / "unlimited" cost. Notes, scripts and results in `research/README.md`. So far: Qwen3-ASR-0.6B
+(Apache-2.0) transcribed the Thai 30 s clip almost word for word on the M2 Air (0.34x real time); VoxCPM2 (Apache-2.0, Burmese listed)
+does NOT fit the 8 GB Mac (out of memory, disk nearly full: deleted again) -> Colab notebook `research/voxcpm_colab.ipynb` for a free
+GPU test. edge-tts rejected (Microsoft terms). Translation stays on Gemini (open models weak in Burmese); Gemini Flex (50% off) is the
+next cheap test. Rented GPUs are NOT free (~$0.30-0.70/h for an RTX 4090). Watch the Mac's free disk (~13 GB) before any download.
+
 ## 8. Changelog
+
+- 2026-11-26: research branch for open-source replacements: Qwen3-ASR tested on the Mac, VoxCPM2 Colab notebook (not used by the app).
 
 - 2026-11-23: High quality card disabled with a red Busy tag when the Gemini voice is fully booked for the chosen video voice reservation per video minute 6 -> 4 (measured). Deployed (web, backend, OTA `ota-202611230745`).
 - 2026-11-20: Added local, Git-ignored Android upload-key configuration for signed release bundles; see `frontend/android/RELEASE.md`.
