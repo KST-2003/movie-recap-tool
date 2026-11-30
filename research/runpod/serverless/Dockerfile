@@ -9,6 +9,11 @@ RUN pip install -q -U pip packaging ninja wheel \
  && pip install -q nano-vllm-voxcpm soundfile runpod huggingface_hub \
  && python -c "import torch, flash_attn, nanovllm_voxcpm; print('torch', torch.__version__, 'flash_attn', flash_attn.__version__)"
 RUN python -c "from huggingface_hub import snapshot_download; snapshot_download('openbmb/VoxCPM2', local_dir='/models/VoxCPM2')"
+# Demucs speech removal (task "separate"): ffmpeg reads/writes the sound, the htdemucs weights (84 MB) are baked in like the voice model
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/* \
+ && TV=$(python -c "import torch;print(torch.__version__.split('+')[0])") \
+ && pip install -q demucs "torch==$TV" "torchaudio==$TV" \
+ && python -c "import torch; from demucs.pretrained import get_model; get_model('htdemucs'); print('demucs ok, torch', torch.__version__)"
 # RunPod builds with the REPO ROOT as context, so paths start at the repo root
 COPY research/runpod/serverless/voices/ /voices/
 COPY research/runpod/serverless/handler.py /handler.py

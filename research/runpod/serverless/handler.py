@@ -8,6 +8,13 @@ input = {
   "cfg_value": 2.0, "format": "ogg"          # ogg (Opus, small) | wav
 }
 output = {"clips": [{"id", "audio_b64", "seconds"}], "sample_rate", "format", "gpu_seconds", "audio_seconds", "warm"}
+
+Other tasks (input "task"):
+  "warmup"   -> {"ready": true}: the app sends it at upload so a worker is started while Gemini translates (cold start ~55 s).
+  "separate" -> Demucs htdemucs speech removal: {"audio_url": signed GET link, "upload_url": signed PUT link} (both on our server; a
+                10-min soundtrack does not fit in a job's JSON). Downloads, separates on the GPU, PUTs music + effects as Opus.
+                Output {"seconds", "gpu_seconds"}. VoxCPM2 is started with GPU_MEMORY_UTILIZATION 0.7 so Demucs (~4.2 GB) fits beside it.
+Words VoxCPM2 misreads are respelled for the voice only (RESPELL; the app's subtitles keep the normal spelling).
 """
 import asyncio, base64, hashlib, io, os, threading, time
 import numpy as np, soundfile as sf
@@ -15,8 +22,15 @@ import numpy as np, soundfile as sf
 MODEL = os.environ.get('MODEL_DIR', 'openbmb/VoxCPM2')
 VOICE_DIR = os.environ.get('VOICE_DIR', '/voices')
 CONCURRENCY = int(os.environ.get('CONCURRENCY', '16'))
-GPU_MEM = float(os.environ.get('GPU_MEMORY_UTILIZATION', '0.9'))
+GPU_MEM = float(os.environ.get('GPU_MEMORY_UTILIZATION', '0.7'))   # leaves ~30% for Demucs (task "separate")
 MAX_LINES = int(os.environ.get('MAX_LINES', '400'))
+# Owner's spelling test 2026-11-30: every voice read အံ့သြ as "အံ့သာ" (4/4 wrong), the letter ဩ was right 4/4.
+RESPELL = [('သြ', 'ဩ')]
+
+def respell(text):
+    for a, b in RESPELL:
+        text = text.replace(a, b)
+    return text
 
 loop = asyncio.new_event_loop()          # the engine's async pool lives on its own loop in a background thread
 server = None; sample_rate = None; voices = {}; jobs_done = 0
@@ -65,7 +79,8 @@ async def _job(inp):
     sem = asyncio.Semaphore(CONCURRENCY)
     async def one(i, ln):
         style = (ln.get('style') or '').strip()
-        target = f'({style}){ln["text"]}' if style else ln['text']
+        text = respell(ln['text'])
+        target = f'({style}){text}' if style else text
         async with sem:
             buf = []
             async for c in server.generate(target_text=target, cfg_value=cfg, seed=int(ln.get('seed', i)), **clone):
@@ -75,8 +90,53 @@ async def _job(inp):
     t = time.time(); clips = await asyncio.gather(*(one(i, ln) for i, ln in enumerate(lines)))
     return clips, time.time() - t
 
+demucs_model = None
+
+def separate(inp):
+    """Demucs htdemucs on the GPU: speech removed, music + effects uploaded back (Opus 160k)."""
+    global demucs_model
+    import subprocess, tempfile, urllib.request, torch
+    from demucs.apply import apply_model
+    if demucs_model is None:
+        from demucs.pretrained import get_model
+        demucs_model = get_model('htdemucs').cuda().eval()
+    with tempfile.TemporaryDirectory() as d:
+        src, out_wav, out = os.path.join(d, 'in'), os.path.join(d, 'music.wav'), os.path.join(d, 'music.ogg')
+        with urllib.request.urlopen(inp['audio_url'], timeout=120) as r, open(src, 'wb') as f:
+            f.write(r.read())
+        raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', src, '-vn', '-ac', '2', '-ar', '44100', '-f', 'f32le', '-'],
+                             capture_output=True)
+        if raw.returncode: raise ValueError(f'ffmpeg could not read the audio: {raw.stderr.decode(errors="replace")[-300:]}')
+        stereo = np.frombuffer(raw.stdout, dtype=np.float32).reshape(-1, 2)
+        t = time.time()
+        x = torch.from_numpy(stereo.T.copy()).cuda()
+        ref = x.mean(0); x = (x - ref.mean()) / (ref.std() + 1e-8)          # same normalisation as demucs' own CLI
+        with torch.no_grad():
+            stems = apply_model(demucs_model, x[None], device='cuda', split=True, overlap=0.25, progress=False)[0]
+        stems = stems * (ref.std() + 1e-8) + ref.mean()
+        music = stems.sum(0) - stems[demucs_model.sources.index('vocals')]
+        torch.cuda.synchronize(); gpu = time.time() - t
+        sf.write(out_wav, np.clip(music.T.cpu().numpy(), -1, 1), 44100, subtype='PCM_16')   # (libsndfile's OGG writer crashes on long audio)
+        del x, stems, music; torch.cuda.empty_cache()
+        enc = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', out_wav, '-c:a', 'libopus', '-b:a', '160k', out], capture_output=True)
+        if enc.returncode: raise ValueError(f'ffmpeg could not encode: {enc.stderr.decode(errors="replace")[-300:]}')
+        req = urllib.request.Request(inp['upload_url'], data=open(out, 'rb').read(), method='PUT',
+                                     headers={'Content-Type': 'audio/ogg'})
+        urllib.request.urlopen(req, timeout=300).read()
+    return {'seconds': round(len(stereo) / 44100, 1), 'gpu_seconds': round(gpu, 2)}
+
 def handler(job):
     global jobs_done
+    task = (job.get('input') or {}).get('task', 'voice')
+    if task == 'warmup':
+        return {'ready': server is not None}
+    if task == 'separate':
+        try:
+            return separate(job['input'])
+        except (ValueError, KeyError, TypeError) as e:
+            return {'error': f'bad input: {e}'}
+        except Exception as e:
+            return {'error': f'separation failed: {str(e)[:300]}'}
     try:
         clips, secs = run(_job(job['input']), timeout=900)
     except (ValueError, KeyError, TypeError) as e:
