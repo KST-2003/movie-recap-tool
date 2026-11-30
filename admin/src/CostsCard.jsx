@@ -4,7 +4,9 @@ import { useI18n } from './i18n.jsx';
 import { errText, fmtTime, Card, btnPrimary, field, useApi } from './ui.jsx';
 
 // Real cost from token counts: Google's USD prices per 1M tokens (editable) x the USD->THB rate. History is re-priced when a price changes.
-const FIELDS = [['in', 'Text in'], ['audio_in', 'Voice in'], ['out', 'Text out'], ['audio_out', 'Voice out'], ['chars', 'Characters']];
+const FIELDS = [['in', 'Text in'], ['audio_in', 'Voice in'], ['out', 'Text out'], ['audio_out', 'Voice out'], ['chars', 'Characters'], ['gpu_s', 'GPU seconds']];
+// Our GPU voice (VoxCPM2 on RunPod, priced per 1M GPU-seconds): measured 23x real time on an L4 (2026-11-30) = ~2.6 GPU s per speech minute.
+const GPU_S_PER_VOICE_MIN = 60 / 23;
 // List price of ONE minute of speech from the default price alone (text input left out): voice output is ~25 tokens per second (measured,
 // the same for every Gemini voice model); Azure bills characters, ~10 Burmese characters per second (BURMESE_CPS).
 const VOICE_TOKENS_PER_MIN = 25 * 60;
@@ -13,6 +15,7 @@ const voiceMinuteThb = (p, rate) => {
   if (!p) return null;
   if (p.audio_out) return (p.audio_out * VOICE_TOKENS_PER_MIN / 1e6) * rate;
   if (p.chars) return (p.chars * AZURE_CHARS_PER_MIN / 1e6) * rate;
+  if (p.gpu_s) return (p.gpu_s * GPU_S_PER_VOICE_MIN / 1e6) * rate;
   return null;
 };
 const money = (v) => (v == null ? '–' : v.toFixed(2));
@@ -58,7 +61,7 @@ export default function CostsCard({ onSaved }) {
               <tr key={m.model} className={m.priced ? '' : 'bg-amber-500/5'}>
                 <td className="py-1.5 pr-2 break-all">{m.model}{data.assumed.includes(m.model) && <span className="ml-1 text-amber-700" title={tr('Assumed equal to the AI Studio price: check Cloud pricing')}>*</span>}{m.est > 0 && <span className="ml-1 text-ink-faint" title={tr('voice tokens estimated from clip length')}>~</span>}</td>
                 <td className="px-2">{n(m.calls)}</td>
-                <td className="px-2 text-ink-soft">{n(m.in + m.audio_in)} / {n(m.out)} / {n(m.audio_out)}{m.chars > 0 && ` · ${n(m.chars)} ${tr('chars')}`}</td>
+                <td className="px-2 text-ink-soft">{n(m.in + m.audio_in)} / {n(m.out)} / {n(m.audio_out)}{m.chars > 0 && ` · ${n(m.chars)} ${tr('chars')}`}{m.gpu_s > 0 && ` · ${n(m.gpu_s)} ${tr('GPU s')}`}</td>
                 <td className="px-2">{n(m.thb)}</td>
                 <td className="px-2">{money(voiceMinuteThb(prices[m.model], Number(rate) || data.usd_thb))}</td>
                 <td className="px-2">{money(m.thb_per_video_min)}</td>

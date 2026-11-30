@@ -621,7 +621,7 @@ class SettingsPatch(BaseModel):
 
 def _check_prices(prices: dict):
     for model, p in prices.items():
-        if not model or len(model) > 100 or set(p) - {"in", "audio_in", "out", "audio_out", "chars"} or any(v < 0 or v > 1000 for v in p.values()):
+        if not model or len(model) > 100 or set(p) - {"in", "audio_in", "out", "audio_out", "chars", "gpu_s"} or any(v < 0 or v > 1000 for v in p.values()):
             raise HTTPException(status_code=400, detail="Prices must be USD per 1M tokens between 0 and 1000.")
 
 

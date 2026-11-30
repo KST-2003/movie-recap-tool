@@ -39,8 +39,11 @@ DEFAULT_PRICES = {
     "cloud/gemini-2.5-flash-tts": {"in": 0.50, "audio_out": 10.00},
     "cloud/gemini-2.5-pro-tts": {"in": 1.00, "audio_out": 20.00},
     "azure/neural": {"chars": 16.00},   # USD per 1M CHARACTERS: assumed (the pricing page did not show it): check Azure Cost Management
+    # RunPod Serverless GPU: USD per 1M GPU-SECONDS. L4 (24 GB) flex price $0.00021/s seen in the console on 2026-11-30; check RunPod billing.
+    "voxcpm/voxcpm2": {"gpu_s": 210.0},
+    "voxcpm/demucs": {"gpu_s": 210.0},
 }
-ASSUMED = {"cloud/gemini-2.5-flash-tts", "cloud/gemini-2.5-pro-tts", "azure/neural"}
+ASSUMED = {"cloud/gemini-2.5-flash-tts", "cloud/gemini-2.5-pro-tts", "azure/neural", "voxcpm/voxcpm2", "voxcpm/demucs"}
 
 
 # ---------- recording ----------
@@ -57,7 +60,7 @@ def current() -> str | None:
     return _job.get()
 
 
-def add(model: str, *, inp=0, audio_in=0, out=0, audio_out=0, chars=0, est=False, job_id: str | None = None):
+def add(model: str, *, inp=0, audio_in=0, out=0, audio_out=0, chars=0, gpu_s=0.0, est=False, job_id: str | None = None):
     job_id = job_id or _job.get()
     if not job_id or not model:
         return
@@ -69,6 +72,8 @@ def add(model: str, *, inp=0, audio_in=0, out=0, audio_out=0, chars=0, est=False
         m["out"] += int(out or 0)
         m["audio_out"] += int(audio_out or 0)
         m["chars"] = m.get("chars", 0) + int(chars or 0)
+        if gpu_s:
+            m["gpu_s"] = round(m.get("gpu_s", 0.0) + float(gpu_s), 3)   # GPU seconds on our RunPod endpoint (voxcpm_tts)
         m["est"] += 1 if est else 0
 
 
@@ -177,7 +182,7 @@ def cost_thb(usage: dict | None, table: dict | None = None, usd_thb: float | Non
         i = p.get("in", 0.0)
         usd += (u.get("in", 0) * i + u.get("audio_in", 0) * p.get("audio_in", i)
                 + u.get("out", 0) * p.get("out", 0.0) + u.get("audio_out", 0) * p.get("audio_out", p.get("out", 0.0))
-                + u.get("chars", 0) * p.get("chars", 0.0)) / 1e6
+                + u.get("chars", 0) * p.get("chars", 0.0) + u.get("gpu_s", 0) * p.get("gpu_s", 0.0)) / 1e6
         est = est or bool(u.get("est"))
     return {"thb": usd * rate, "complete": not unpriced, "unpriced": unpriced, "estimated": est}
 

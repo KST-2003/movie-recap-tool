@@ -104,6 +104,8 @@ export const ADMIN_MY = {
   "re-render": "ပြန်ထုတ်ခြင်း",
   "THB/min": "ဘတ်/မိနစ်",
   "Characters": "စာလုံးရေ",
+  "GPU seconds": "GPU စက္ကန့်",
+  "GPU s": "GPU စက္ကန့်",
   "chars": "စာလုံး",
   'Maintenance mode is ON: new videos are refused. Tap to change.': 'ပြုပြင်ထိန်းသိမ်းမှုမုဒ် ဖွင့်ထားသည် — ဗီဒီယိုအသစ်များ လက်မခံပါ။ ပြောင်းရန် နှိပ်ပါ။',
   'Videos today': 'ယနေ့ ဗီဒီယိုများ',

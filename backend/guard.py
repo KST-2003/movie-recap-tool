@@ -35,6 +35,7 @@ RULES: list[tuple[str | None, "re.Pattern", int, bool]] = [
     ("POST", re.compile(r"^/api/topup/requests$"), 10 * MB, True),                                # payment slip (8 MB) + form fields
     ("POST", re.compile(r"^/api/admin/posts(/[^/]+)?$"), 6 * MB, True),                           # banner image (4 MB)
     ("POST", re.compile(r"^/api/admin/payment-qr$"), 5 * MB, True),                               # payment QR (3 MB)
+    ("PUT", re.compile(r"^/api/gpu/[0-9a-f]{32}\.out$"), (int(os.getenv("GPU_UPLOAD_MAX_MB", "80")) + 1) * MB, False),   # Demucs result from the GPU (signed link)
     (None, re.compile(r"^/api/auth/"), AUTH_LIMIT, False),                                        # login / register / me: tiny JSON
 ]
 

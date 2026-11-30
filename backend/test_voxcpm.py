@@ -1,0 +1,237 @@
+"""Offline test of the GPU narrator voice (VoxCPM2 on RunPod) and GPU speech removal (Demucs), with a FAKE RunPod API.
+Covers: upload rules (narrator -> GPU only for High-quality recap), whole job voiced on the GPU (no other voice requests), editor
+re-render re-voices only the changed line on the GPU, whole-video fallback when the GPU fails, GPU cost per video, signed sound links
+for speech removal (download / upload once / bad signature), Spleeter fallback. Run: python test_voxcpm.py   (needs ffmpeg)"""
+import base64
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.parse import urlparse
+
+tmp = tempfile.mkdtemp()
+os.environ.update(ALLOW_SIGNUP="true", AZURE_SPEECH_KEY="", AZURE_SPEECH_REGION="", DATA_DIR=f"{tmp}/data", UPLOAD_DIR=f"{tmp}/up",
+                  OUTPUT_DIR=f"{tmp}/out", TTS_PROVIDER="fake", GCP_PROJECT_ID="", GCP_SERVICE_ACCOUNT_FILE="", DUB_PROVIDER="gemini",
+                  TTS_BULK="0", DATABASE_URL=f"sqlite:///{tmp}/t.db", RECAP_WORKERS="2", MAX_ACTIVE_JOBS_PER_USER="5",
+                  RUNPOD_API_KEY="test-key", VOXCPM_ENDPOINT_ID="ep1", PUBLIC_API_BASE="https://example.test", SEPARATION_PROVIDER="auto")
+for d in ("data", "up", "out"):
+    os.makedirs(f"{tmp}/{d}", exist_ok=True)
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+import audio_tools  # noqa: E402
+import gemini_dub  # noqa: E402
+import gpu_files  # noqa: E402
+import pipeline  # noqa: E402
+import usage  # noqa: E402
+import voxcpm_tts  # noqa: E402
+from db import Job, Session  # noqa: E402
+from main import app  # noqa: E402
+
+passed = 0
+
+
+def ok(cond, msg):
+    global passed
+    print(("PASS " if cond else "FAIL ") + msg, flush=True)
+    if not cond:
+        raise SystemExit(1)
+    passed += 1
+
+
+client = TestClient(app)
+
+# ---------- fake RunPod ----------
+RP = {"jobs": {}, "runs": [], "cancelled": [], "fail": False, "n": 0}
+
+
+def ogg(seconds: float) -> bytes:
+    out = f"{tmp}/clip_{time.time_ns()}.ogg"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"sine=frequency=330:duration={seconds:.2f}",
+                    "-ar", "48000", "-c:a", "libopus", out], check=True)
+    return open(out, "rb").read()
+
+
+def fake_call(path, data=None, timeout=30.0):
+    kind, _, rest = path.partition("/")
+    if kind == "run":
+        RP["n"] += 1
+        jid = f"j{RP['n']}"
+        RP["jobs"][jid] = data["input"]
+        RP["runs"].append(data["input"])
+        return {"id": jid, "status": "IN_QUEUE"}
+    if kind == "cancel":
+        RP["cancelled"].append(rest)
+        return {}
+    if kind == "status":
+        inp = RP["jobs"][rest]
+        if RP["fail"]:
+            return {"id": rest, "status": "FAILED", "error": "worker crashed"}
+        if inp.get("task") == "separate":   # what the GPU worker does: fetch the sound by its link, upload the music by its link
+            g = client.get(urlparse(inp["audio_url"]).path + "?" + urlparse(inp["audio_url"]).query)
+            assert g.status_code == 200, g.text
+            u = urlparse(inp["upload_url"])
+            r = client.put(u.path + "?" + u.query, content=ogg(2.0))
+            assert r.status_code == 200, r.text
+            return {"id": rest, "status": "COMPLETED", "executionTime": 2000, "output": {"seconds": 2.0, "gpu_seconds": 1.1}}
+        clips = [{"id": ln["id"], "audio_b64": base64.b64encode(ogg(0.8 + len(ln["text"]) * 0.01)).decode(), "seconds": 1.0}
+                 for ln in inp["lines"]]
+        return {"id": rest, "status": "COMPLETED", "executionTime": 3000, "delayTime": 500,
+                "output": {"clips": clips, "gpu_seconds": 2.5}}
+    raise AssertionError(path)
+
+
+voxcpm_tts._call = fake_call
+
+# ---------- 1. rules ----------
+ok(len(voxcpm_tts.narrators()) == 9 and voxcpm_tts.fallback_voice("NAR-02") == "Kore" and voxcpm_tts.fallback_voice("Puck") == "Puck",
+   "9 narrators; a narrator falls back to the Gemini voice of the same gender, other voices unchanged")
+ok(voxcpm_tts.usable_for("recap", "dub", "premium", "NAR-01") and not voxcpm_tts.usable_for("full", "dub", "premium", "NAR-01")
+   and not voxcpm_tts.usable_for("recap", "dub", "standard", "NAR-01") and not voxcpm_tts.usable_for("recap", "subtitles", "premium", "NAR-01")
+   and not voxcpm_tts.usable_for("recap", "dub", "premium", "Kore"), "GPU voice only for High-quality recap voice-overs with a narrator")
+ok(pipeline.clip_voice("NAR-01", model=voxcpm_tts.MODEL) == "NAR-01|voxcpm", "GPU clips have their own cache key")
+os.environ["VOXCPM"] = "0"
+ok(not voxcpm_tts.enabled() and not voxcpm_tts.usable_for("recap", "dub", "premium", "NAR-01"), "VOXCPM=0 turns it off")
+del os.environ["VOXCPM"]
+
+tok = client.post("/api/auth/register", json={"email": "t@example.com", "password": "password123"}).json()["token"]
+H = {"Authorization": f"Bearer {tok}"}
+vq = client.get("/api/voice-quality").json()
+ok([n["id"] for n in vq["narrators"]] == [f"NAR-0{i}" for i in range(1, 10)], "/api/voice-quality lists the narrators")
+ok(client.get("/api/narrator-samples/NAR-05.m4a").status_code == 200 and client.get("/api/narrator-samples/Kore.m4a").status_code == 404,
+   "narrator samples are served, other names are not")
+runs = len(RP["runs"])
+ok(client.post("/api/voice/warm", headers=H).status_code == 200 and RP["runs"][runs:] == [{"task": "warmup"}], "choosing a file wakes the GPU")
+ok(client.post("/api/voice/warm").status_code == 401, "wake-up needs a login")
+
+# ---------- 2. a whole job voiced on the GPU ----------
+video = f"{tmp}/in.mp4"
+subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=blue:s=320x240:r=25:d=12", "-f", "lavfi", "-i",
+                "sine=frequency=300:duration=12", "-shortest", "-pix_fmt", "yuv420p", video], check=True)
+TEXT = "မင်္ဂလာပါ။ ဒီနေ့ အဆင်ပြေလား။"
+fake = [{"start": 0.1, "end": 3.0, "source_text": "a", "translated_text": TEXT},
+        {"start": 3.2, "end": 6.0, "source_text": "b", "translated_text": "အံ့သြစရာ ကောင်းတယ်။"},
+        {"start": 6.2, "end": 11.5, "source_text": "c", "translated_text": TEXT + " " + TEXT}]
+gemini_dub.dub = lambda path, target, **kw: ("zh", gemini_dub.finish_segments([dict(s) for s in fake], kw.get("scene_cuts") or []))
+synth_calls = []
+real_synth = pipeline.synthesize
+pipeline.synthesize = lambda text, voice, path, chooser=None, style=None, ladder=True: (synth_calls.append((text, voice)), real_synth(text, voice, path))[1]
+
+
+def upload(**data):
+    with open(video, "rb") as f:
+        return client.post("/api/jobs", headers=H, files={"video_file": ("in.mp4", f, "video/mp4")},
+                           data={"fit_translation": "false", "blur_subtitles": "false", "remove_watermark": "false", **data})
+
+
+def wait(job_id):
+    for _ in range(240):
+        j = client.get(f"/api/jobs/{job_id}", headers=H).json()
+        if j["status"] in ("done", "error", "failed", "cancelled"):
+            return j
+        time.sleep(0.5)
+    raise TimeoutError
+
+
+def params(job_id):
+    with Session() as s:
+        return s.get(Job, job_id).params
+
+
+def job_usage(job_id):
+    with Session() as s:
+        return (s.get(Job, job_id).data or {}).get("usage") or {}
+
+
+ok(len([x for x in RP["runs"] if x.get("task") == "warmup"]) == 1 and (client.post("/api/voice/warm", headers=H), 1)[1]
+   and len([x for x in RP["runs"] if x.get("task") == "warmup"]) == 1, "a second wake-up within a minute sends nothing (at most one a minute)")
+voxcpm_tts._last_wake[0] = 0.0
+runs = len(RP["runs"])
+r = upload(voice_type="NAR-02", voice_quality="premium")
+ok(r.status_code == 200, f"upload with a narrator accepted ({r.status_code} {r.text[:100]})")
+jid = r.json()["job_id"]
+p = params(jid)
+ok(p["voice_type"] == "NAR-02" and p["reserved_model"] == voxcpm_tts.MODEL and p["reserved_requests"] == 0,
+   "admitted on the GPU voice (no daily voice requests reserved)")
+job = wait(jid)
+ok(job["status"] == "done", f"GPU job finished ({job.get('error')})")
+voice_runs = [x for x in RP["runs"][runs:] if x.get("task") == "voice"]
+ok(len(voice_runs) == 1 and len(voice_runs[0]["lines"]) == 3 and voice_runs[0]["voice"] == "NAR-02" and voice_runs[0]["mode"] == "A",
+   "all 3 lines went to the GPU in ONE job, in the narrator's voice")
+ok({"task": "warmup"} in RP["runs"][runs:], "the upload also wakes the GPU")
+ok(synth_calls == [], "no Gemini / Azure / fake voice request was made")
+proj = job["result"]["project"]
+ok(proj["tts_model"] == voxcpm_tts.MODEL and proj["voice"] == "NAR-02", "project remembers the GPU voice (edits stay on it)")
+ok(all(s["audio_dur"] > 0.7 for s in proj["segments"]), "clip lengths come from the returned audio")
+u = job_usage(jid)
+ok(u.get(voxcpm_tts.MODEL, {}).get("gpu_s") == 3.0, f"GPU seconds recorded for the video's cost ({u})")
+thb = usage.cost_thb({voxcpm_tts.MODEL: {"gpu_s": 20.0}}, usd_thb=35.0)["thb"]
+ok(abs(thb - 20 * 0.00021 * 35) < 1e-6, f"20 GPU seconds cost {thb:.3f} THB at the L4 price")
+
+# ---------- 3. editor re-render: only the changed line on the GPU ----------
+runs = len(RP["runs"])
+lines = [{"start": s["start"], "text": s["text"]} for s in proj["segments"]]
+lines[1]["text"] = "စာကြောင်းအသစ်။"
+r = client.post(f"/api/jobs/{jid}/rerender", headers=H, json={"segments": lines})
+ok(r.status_code == 200, f"re-render accepted ({r.text[:100]})")
+job2 = wait(r.json()["job_id"])
+ok(job2["status"] == "done", f"re-render finished ({job2.get('error')})")
+voice_runs = [x for x in RP["runs"][runs:] if x.get("task") == "voice"]
+ok(len(voice_runs) == 1 and [ln["text"] for ln in voice_runs[0]["lines"]] == ["စာကြောင်းအသစ်။"], "only the edited line was voiced (others from the cache)")
+ok(job2["result"]["project"]["tts_model"] == voxcpm_tts.MODEL and synth_calls == [], "the edit stays on the GPU voice")
+
+# ---------- 4. other uploads keep the old voices ----------
+r = upload(voice_type="NAR-01", voice_quality="premium", mode="full")
+ok(r.status_code == 200 and params(r.json()["job_id"])["voice_type"] == "Charon" and params(r.json()["job_id"])["reserved_model"] != voxcpm_tts.MODEL,
+   "full movie with a narrator picked -> the Gemini voice of the same gender")
+wait(r.json()["job_id"])
+
+# ---------- 5. GPU fails -> the WHOLE video falls back ----------
+RP["fail"] = True
+for k, sg in enumerate(fake):   # new sentences (the old ones are in the clip cache and would need no voice at all)
+    sg["translated_text"] = f"စာကြောင်း နံပါတ် {k + 1} ဖြစ်ပါတယ်။"
+synth_calls.clear()
+cancelled = len(RP["cancelled"])
+r = upload(voice_type="NAR-02", voice_quality="premium")
+job3 = wait(r.json()["job_id"])
+RP["fail"] = False
+ok(job3["status"] == "done", f"the video still finished ({job3.get('error')})")
+ok(len(synth_calls) == 3 and all(v == "Kore" for _, v in synth_calls), f"all 3 lines voiced by the standby voice Kore ({synth_calls})")
+p3 = job3["result"]["project"]
+ok(p3["voice"] == "Kore" and p3["tts_model"] != voxcpm_tts.MODEL, "the project records the standby voice (edits do not try the GPU)")
+
+# ---------- 6. GPU speech removal through signed links ----------
+runs = len(RP["runs"])
+res = audio_tools.separate_background(video, f"{tmp}/out", "sep1")
+ok(os.path.isfile(res) and res.endswith("_gpu.wav"), "speech removed on the GPU, result decoded to wav")
+sep = [x for x in RP["runs"][runs:] if x.get("task") == "separate"]
+ok(len(sep) == 1 and sep[0]["audio_url"].startswith("https://example.test/api/gpu/") and ".in?" in sep[0]["audio_url"],
+   "the GPU got a signed link to the sound on our public address")
+ok(os.listdir(gpu_files.DIR) == [], "the sound and the result are removed afterwards")
+u = urlparse(sep[0]["upload_url"])
+ok(client.put(u.path + "?" + u.query, content=b"x" * 2000).status_code == 404, "an old upload link cannot be used again")
+tok2 = gpu_files.new_token()
+open(gpu_files.path_for(tok2, "in"), "wb").write(b"sound")
+good = urlparse(gpu_files.url(tok2, "in"))
+ok(client.get(good.path + "?" + good.query).status_code == 200, "a valid download link works")
+ok(client.get(good.path + "?" + good.query.replace("sig=", "sig=0")).status_code == 403, "a changed signature is refused")
+up = urlparse(gpu_files.url(tok2, "out"))
+ok(client.get(up.path + "?" + up.query).status_code == 403, "an upload link cannot download")
+ok(client.put(up.path + "?" + up.query, content=b"y" * 3000).status_code == 200, "the GPU may upload once")
+ok(client.put(up.path + "?" + up.query, content=b"y" * 3000).status_code == 409, "a second upload is refused")
+ok(client.put("/api/gpu/" + "0" * 32 + ".out?exp=1&sig=x", content=b"z").status_code == 403, "an expired link is refused")
+RP["fail"] = True
+called = []
+audio_tools._run_spleeter = lambda src, result, models: (called.append(1), subprocess.run(
+    ["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo:d=1", result], check=True))
+audio_tools._spleeter_models = lambda: ("a.onnx", "b.onnx")
+try:
+    res = audio_tools.separate_background(video, f"{tmp}/out", "sep2")
+    ok(called == [1] and res.endswith("_spleeter.wav"), "GPU down -> this server's Spleeter is used")
+except RuntimeError as exc:   # onnxruntime not installed here: the fallback was still tried after the GPU
+    ok("Spleeter" in str(exc) or "model" in str(exc), f"GPU down -> fell through to the local models ({exc})")
+RP["fail"] = False
+
+print(f"ALL OK ({passed} checks)")
+sys.exit(0)

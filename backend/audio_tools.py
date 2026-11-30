@@ -26,9 +26,12 @@ def _spleeter_models() -> tuple[str, str]:
 
 
 def separation_available() -> bool:
-    """True when either the light ONNX model or optional Demucs is ready to use."""
+    """True when Demucs on our GPU endpoint, the light ONNX model or optional local Demucs is ready to use."""
     if os.getenv("SEPARATION_PROVIDER", "auto").lower() == "off":
         return False
+    import voxcpm_tts
+    if os.getenv("SEPARATION_PROVIDER", "auto").lower() in ("auto", "gpu") and voxcpm_tts.separation_enabled():
+        return True
     provider = os.getenv("SEPARATION_PROVIDER", "auto").lower()
     models = _spleeter_models()
     spleeter_ready = bool(models[0] and models[1] and importlib.util.find_spec("onnxruntime")
@@ -153,9 +156,16 @@ def _run_spleeter(src_raw: str, result: str, model_paths: tuple[str, str]) -> No
 
 
 def separate_background(video_path: str, work_dir: str, tag: str, timeout: int = 1800) -> str:
-    """Return stereo music/effects with speech reduced (Spleeter ONNX; Demucs fallback)."""
+    """Return stereo music/effects with speech reduced. Order: Demucs on our GPU endpoint (best: the owner preferred it to Spleeter,
+    2026-12-01; 18 s for 15 min on a 4090) -> Spleeter ONNX on this CPU -> local Demucs."""
     work_dir = os.path.abspath(work_dir)
     provider = os.getenv("SEPARATION_PROVIDER", "auto").lower()
+    import voxcpm_tts
+    if provider in ("auto", "gpu") and voxcpm_tts.separation_enabled():
+        try:
+            return voxcpm_tts.separate(video_path, os.path.join(work_dir, f"{tag}_gpu.wav"))
+        except voxcpm_tts.Unavailable as exc:
+            print(f"  GPU speech removal not available ({exc}); using this server's model", flush=True)
     models = _spleeter_models()
     if provider not in ("demucs", "off") and models[0] and models[1] \
             and importlib.util.find_spec("onnxruntime") and importlib.util.find_spec("numpy"):
@@ -188,6 +198,7 @@ def separate_background(video_path: str, work_dir: str, tag: str, timeout: int =
 
 def cleanup_separation(work_dir: str, tag: str):
     for path in (os.path.join(os.path.abspath(work_dir), f"{tag}_demucs"),
+                 os.path.join(os.path.abspath(work_dir), f"{tag}_gpu.wav"),
                  os.path.join(os.path.abspath(work_dir), f"{tag}_spleeter.wav")):
         if os.path.isdir(path):
             shutil.rmtree(path, ignore_errors=True)

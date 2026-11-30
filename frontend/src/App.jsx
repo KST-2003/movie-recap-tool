@@ -319,6 +319,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   const [voiceGender, setVoiceGender] = useState('female');
   const [voiceQuality, setVoiceQuality] = useState('standard'); // default Standard when the server offers it (owner's rule 2026-11-13; without Azure `standard` below is false = High quality). 'premium' = Gemini (30 voices, emotion) | 'standard' = Azure (2 voices, cheaper, more usage)
   const [standardOk, setStandardOk] = useState(false);
+  const [narrators, setNarrators] = useState([]);   // High-quality recap narrators voiced on our GPU (VoxCPM2); empty = the 30 Gemini voices
   const [separationOk, setSeparationOk] = useState(true);   // can the server remove the original speech (Demucs)? the small server cannot
   const standard = voiceQuality === 'standard' && standardOk;
   const [playing, setPlaying] = useState(null);
@@ -336,7 +337,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   useEffect(() => {
     axios.get(`${API_BASE}/api/voices`).then((r) => setVoices(r.data)).catch(() => setVoices([]));
     axios.get(`${API_BASE}/api/looks`).then((r) => setLooks(r.data)).catch(() => setLooks([]));
-    axios.get(`${API_BASE}/api/voice-quality`).then((r) => { setStandardOk(!!r.data.standard); setSeparationOk(r.data.separation !== false); if (r.data.separation === false) setBgMode((m) => (m === 'separate' ? 'original' : m)); }).catch(() => setStandardOk(false));
+    axios.get(`${API_BASE}/api/voice-quality`).then((r) => { setStandardOk(!!r.data.standard); setNarrators(Array.isArray(r.data.narrators) ? r.data.narrators : []); setSeparationOk(r.data.separation !== false); if (r.data.separation === false) setBgMode((m) => (m === 'separate' ? 'original' : m)); }).catch(() => setStandardOk(false));
     return () => stopAudio();
   }, []);
 
@@ -433,6 +434,17 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   const [fitTranslation, setFitTranslation] = useState(true);
   const [keepBackground, setKeepBackground] = useState(false);
   const [filmMode, setFilmMode] = useState('recap'); // 'recap' = one narrator voice | 'full' = characters with their own voices
+  // High quality + recap = one of the GPU narrators (full movies keep the 30 Gemini voices with emotion). The chosen voice always matches the picker shown.
+  const gpuVoice = !standard && narrators.length > 0 && filmMode === 'recap';
+  useEffect(() => {
+    const isNarrator = narrators.some((n) => n.id === voiceType);
+    if (gpuVoice && !isNarrator) setVoiceType((narrators.find((n) => n.gender === voiceGender) || narrators[0]).id);
+    else if (!gpuVoice && isNarrator) setVoiceType(voiceGender === 'male' ? 'Charon' : 'Kore');
+  }, [gpuVoice, voiceType, voiceGender, narrators]);
+  // A chosen video wakes the GPU (a cold start takes about a minute) while the user sets up and uploads.
+  useEffect(() => {
+    if (videoFile && narrators.length > 0 && voiceQuality === 'premium') axios.post(`${API_BASE}/api/voice/warm`).catch(() => {});
+  }, [videoFile, narrators.length, voiceQuality]);
   const setOutputKind = (kind) => { setOutputKindRaw(kind); setFinish((f) => ({ ...f, enable_subtitles: kind !== 'voice' })); };
   const [outputKind, setOutputKindRaw] = useState('dub'); // 'voice' = Burmese voice-over WITHOUT our subtitles (sent as output=dub + enable_subtitles=false) | 'dub' = Burmese voice-over | 'subtitles' = keep original sound, subtitles only
   const [bgMode, setBgMode] = useState('separate'); // full mode: the film's own sounds ('separate' = effects kept, speech removed | 'original' = all lowered | 'off')
@@ -1205,7 +1217,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
               <label className="block text-sm font-medium text-ink-soft">{tr('Voice quality')}</label>
               <div className="grid gap-2 sm:grid-cols-2">
                 {[['standard', 'Standard', 'Two clear Burmese voices (female / male), no emotion. Cheaper and almost always available.'],
-                  ['premium', 'High quality', '30 voices to choose from, with emotion. Uses more of your allowance.']].map(([q, title, text]) => (
+                  ['premium', 'High quality', narrators.length ? 'Natural narrator voices for recaps, 30 voices with emotion for full movies.' : '30 voices to choose from, with emotion. Uses more of your allowance.']].map(([q, title, text]) => (
                   <button key={q} type="button" onClick={() => { setVoiceQuality(q); if (q === 'standard') { setVoiceType(voiceGender === 'male' ? 'Charon' : 'Kore'); } }}
                     aria-pressed={voiceQuality === q}
                     disabled={q === 'premium' && premiumBusy}
@@ -1241,6 +1253,24 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
                     </button>
                     <button type="button" onClick={() => playSample({ name: `azure-${g}`, sample_url: `/api/azure-samples/${g}.wav` })} className="mt-2 text-xs text-violet-600 hover:text-ink">
                       {playing === `azure-${g}` ? tr('■ Stop') : tr('▶ Play')}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : gpuVoice ? (
+            <div className="rounded-2xl border border-violet-400/30 bg-violet-100/30 p-4">
+              <p className="text-sm text-violet-600 mb-3">{tr('Choose the narrator who tells your recap. The same voice reads every line.')}</p>
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                {narrators.map((n) => (
+                  <div key={n.id} className={`p-2 rounded-2xl border transition-all ${voiceType === n.id
+                    ? 'border-violet-500 bg-violet-100 ring-2 ring-violet-400 shadow-pop' : 'border-violet-100 bg-white hover:bg-violet-50'}`}>
+                    <button type="button" onClick={() => { setVoiceType(n.id); setVoiceGender(n.gender); }} className="w-full text-left">
+                      <span className="font-semibold text-sm block">{tr(n.label)}</span>
+                      <span className="text-xs text-violet-600 capitalize">{tr('{gender} Burmese voice', { gender: tr(n.gender) })}</span>
+                    </button>
+                    <button type="button" onClick={() => playSample({ name: n.id, sample_url: n.sample_url })} className="mt-2 text-xs text-violet-600 hover:text-ink">
+                      {playing === n.id ? tr('■ Stop') : tr('▶ Play')}
                     </button>
                   </div>
                 ))}

@@ -65,6 +65,9 @@ app.add_middleware(
 
 app.include_router(admin_router)
 app.include_router(topup.router)
+import gpu_files  # noqa: E402  (signed links the GPU endpoint uses for speech removal)
+app.include_router(gpu_files.router)
+import voxcpm_tts  # noqa: E402  (VoxCPM2 narrator voice on the GPU endpoint)
 import posts  # noqa: E402  (banners made in the admin dashboard)
 app.include_router(posts.admin_router)
 app.include_router(posts.router)
@@ -308,7 +311,24 @@ def voice_quality_options():
     """Which voice qualities can be chosen: premium (Gemini) always, standard (Azure) only when it is set up."""
     import audio_tools
     import azure_tts
-    return {"premium": True, "standard": azure_tts.enabled(), "separation": audio_tools.separation_available()}
+    return {"premium": True, "standard": azure_tts.enabled(), "separation": audio_tools.separation_available(),
+            "narrators": voxcpm_tts.narrators() if voxcpm_tts.enabled() else []}   # High-quality recap voices on the GPU (empty = old 30-voice picker)
+
+
+@app.get("/api/narrator-samples/{voice}.m4a")
+def narrator_sample(voice: str):
+    """Sample of a GPU narrator voice (its reference clip, made once from the voice library; files in narrator_samples/)."""
+    if not voxcpm_tts.is_narrator(voice):
+        raise HTTPException(status_code=404, detail="No sample.")
+    return FileResponse(os.path.join("narrator_samples", f"{voice}.m4a"), media_type="audio/mp4",
+                        headers={"Cache-Control": "public, max-age=604800"})
+
+
+@app.post("/api/voice/warm")
+def warm_voice(user: User = Depends(auth.current_user)):
+    """The app calls this when a video file is chosen: the GPU worker starts (~55 s cold) while the user sets up and uploads."""
+    voxcpm_tts.wake()
+    return {"ok": True}
 
 
 @app.get("/api/azure-samples/{gender}.wav")
@@ -556,7 +576,10 @@ def create_job(
         raise HTTPException(status_code=400, detail="Unknown video size.")
     if output == "dub":
         _refuse_if_voice_limit()
-    if tts_provider() == "gemini" and voice_type != "su" and voice_type not in VOICE_NAMES:
+    use_gpu_voice = voxcpm_tts.usable_for(mode, output, voice_quality, voice_type)
+    if voxcpm_tts.is_narrator(voice_type) and not use_gpu_voice:
+        voice_type = voxcpm_tts.fallback_voice(voice_type)   # full movie / Standard / GPU off: the Gemini voice of the same gender
+    if tts_provider() == "gemini" and voice_type != "su" and voice_type not in VOICE_NAMES and not use_gpu_voice:
         raise HTTPException(status_code=400, detail=f"Unknown voice: {voice_type}")
     if tts_provider() == "elevenlabs" and voice_type != "su":
         raise HTTPException(status_code=400, detail=f"Unsupported voice selection: {voice_type}")
@@ -618,7 +641,7 @@ def create_job(
             cap = runtime_settings.global_daily_minutes()
             if cap and used_seconds_today(s, None, True) + seconds > cap * 60:
                 raise HTTPException(status_code=503, detail="We've reached today's capacity. Please try again tomorrow.")
-            verdict = capacity.decide(s, seconds, params.get("output"), params.get("voice_quality"))
+            verdict = capacity.decide(s, seconds, params.get("output"), params.get("voice_quality"), gpu_voice=use_gpu_voice)
             if not verdict["ok"]:
                 capacity.refuse(verdict["reason"], params.get("voice_quality"))
             params = {**params, "reserved_model": verdict["model"], "reserved_requests": verdict["requests"]}
@@ -636,6 +659,8 @@ def create_job(
             if p and os.path.exists(p):
                 os.remove(p)
         raise
+    if use_gpu_voice:
+        voxcpm_tts.wake()   # the GPU starts while the video is checked and translated
     jobs_queue.enqueue(job_id)
     return {"job_id": job_id}
 
@@ -840,6 +865,8 @@ def premium_busy(seconds: float | None = None) -> bool:
     (capacity.decide), so the app greys out "High quality" exactly when an upload with it would be refused. Unknown length = 1 minute."""
     secs = min(max(float(seconds or 60), 1.0), MAX_VIDEO_MINUTES * 60)
     need = capacity.est_requests(secs, "dub")
+    if voxcpm_tts.enabled():
+        return False   # recap High quality is voiced on the GPU (no daily request limit); full movies fall back to the upload's own check
     try:
         return need > 0 and capacity.tts_pool.admit(need, "premium") is None
     except Exception:
@@ -1101,6 +1128,8 @@ def rerender(job_id: str, body: RerenderBody, user: User = Depends(auth.current_
                     raise HTTPException(status_code=402, detail="Your available minutes are not enough for this edit. Please top up minutes to make it.")
         s.add(Job(id=new_id, user_id=user.id, status="queued", params=params, data={},
                   input_key=job.input_key, logo_key=job.logo_key, charged_seconds=charged, credit_seconds=credit_part))
+    if voxcpm_tts.is_vox(project.get("tts_model")):
+        voxcpm_tts.wake()   # changed lines are voiced on the GPU: start a worker now
     jobs_queue.enqueue(new_id)
     return {"job_id": new_id}
 

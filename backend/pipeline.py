@@ -17,6 +17,7 @@ import requests
 import bulk_tts
 import duration_model
 import tts_pool
+import voxcpm_tts
 import casting
 import looks
 import pitch
@@ -180,6 +181,8 @@ def clip_voice(voice: str, path: str | None = None, model: str | None = None) ->
     key, so Gemini and Azure clips are never mixed in one video through the cache."""
     import azure_tts
     model = model or (tts_pool.model_of(path) if path else None)
+    if voxcpm_tts.is_vox(model):
+        return f"{voice}|voxcpm"   # a GPU narrator clip (never reused by a Gemini / Azure video)
     # Azure has two voices: every Gemini voice name maps to Nilar (female) or Thiha (male), so the key uses the AZURE voice
     # (Puck and Charon lines with the same text are the same clip, and a Standard editor that offers only 2 voices hits the cache).
     return f"{azure_tts.azure_voice(voice)}|azure" if azure_tts.is_azure(model) else voice
@@ -240,6 +243,9 @@ def synthesize(text: str, voice: str, path: str, chooser=None, style: str | None
         fc += "".join(f"[a{i}]" for i in range(n_in)) + f"concat=n={n_in}:v=0:a=1[out]"
         subprocess.run(cmd + ["-filter_complex", fc, "-map", "[out]", path], check=True)
         return media_duration(path)
+    if voxcpm_tts.is_engine(chooser):   # one line on the GPU (editor preview of a GPU video)
+        return voxcpm_tts.voice_one(text, voice, path)
+    voice = voxcpm_tts.fallback_voice(voice)   # a GPU narrator reaching Gemini / Azure = the voice of the same gender
     if tts_provider() == "gemini":
         # "su" is the UI's default Burmese voice slot; map it to the configured Gemini voice.
         chooser = chooser or tts_pool.Chooser(1)
@@ -353,6 +359,11 @@ def voice_many(texts: list[str], paths: list[str], voice, model: dict, job_id: s
     instead of acting is detected by the clip length and dropped (written back into `styles`). Returns the durations."""
     n = len(texts)
     voices = list(voice) if isinstance(voice, (list, tuple)) else [voice] * n
+    if voxcpm_tts.is_engine(chooser):   # GPU narrator: every line in one go (raises voxcpm_tts.Unavailable)
+        durs = voxcpm_tts.voice_all(texts, voices, paths, check=(lambda: check_cancelled(job_id)) if job_id else None, progress=progress)
+        for i in range(n):
+            storage.put_clip(paths[i], clip_name(texts[i], clip_voice(voices[i], paths[i])))
+        return durs
     if styles is None:
         styles = [None] * n
     for i in range(n):
@@ -706,6 +717,7 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
             bg_state["path"] = bg_cache
         elif bg_choice == "separate":
             def _separate():
+                usage.start(job_id)   # the GPU seconds of a speech removal are part of this video's cost
                 try:
                     found_path = separate_background(video_path, OUTPUT_DIR, job_id)
                     shutil.copyfile(found_path, bg_cache)
@@ -816,26 +828,56 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
                             progress=35 + int(25 * done[0] / len(segments)))
 
                 set_job(job_id, stage=f"Voice-over 0/{len(segments)}", progress=35)  # show the new step right away
-                todo, paths = [], {}   # lines that really need the voice: unchanged lines come from the clip cache
-                for i, sg in enumerate(segments):
-                    path = os.path.join(OUTPUT_DIR, f"voice_{job_id}_{i + 1}{audio_ext()}")
-                    temp_paths.append(path)
-                    if storage.fetch_clip(clip_name(sg["translated_text"], clip_voice(sg["voice"], model=(edit or {}).get("tts_model")), sg.get("style")), path):
-                        sg["audio_path"], sg["audio_dur"] = path, media_duration(path)
-                        _progress(1)
-                    else:
-                        todo.append(i)
-                        paths[i] = path
-                print(f"  voice-over: {len(todo)} lines to voice ({len(segments) - len(todo)} from cache)", flush=True)
-                t_texts = [segments[i]["translated_text"] for i in todo]
-                t_voices = [segments[i]["voice"] for i in todo]
-                t_styles = [segments[i].get("style") for i in todo]
-                groups = len(plan_batches(t_texts, t_voices, t_styles))
-                chooser = (tts_pool.Chooser(groups + max(4, groups // 3), (edit or {}).get("tts_model") or p.get("reserved_model") or None, job_id, p.get("voice_quality"))
-                           if tts_provider() == "gemini" and todo else None)   # + room for the fit rewrites
+                # GPU narrator voice (VoxCPM2) for videos admitted with it (capacity.decide) and edits of such videos.
+                gpu_model = (edit or {}).get("tts_model") if edit else p.get("reserved_model")
+                gpu = voxcpm_tts.is_vox(gpu_model) and voxcpm_tts.enabled() \
+                    and all(voxcpm_tts.is_narrator(sg["voice"]) for sg in segments)
+
+                def _lookup(cache_model):
+                    done[0] = 0
+                    todo, paths = [], {}   # lines that really need the voice: unchanged lines come from the clip cache
+                    for i, sg in enumerate(segments):
+                        path = os.path.join(OUTPUT_DIR, f"voice_{job_id}_{i + 1}{audio_ext()}")
+                        if path not in temp_paths:
+                            temp_paths.append(path)
+                        if storage.fetch_clip(clip_name(sg["translated_text"], clip_voice(sg["voice"], model=cache_model), sg.get("style")), path):
+                            sg["audio_path"], sg["audio_dur"] = path, media_duration(path)
+                            _progress(1)
+                        else:
+                            todo.append(i)
+                            paths[i] = path
+                    print(f"  voice-over: {len(todo)} lines to voice ({len(segments) - len(todo)} from cache)", flush=True)
+                    return todo, paths
+
                 blocked_idx: list[int] = []
-                durs = voice_many(t_texts, [paths[i] for i in todo], t_voices, voice_model, job_id, _progress, chooser, t_styles,
-                                  blocked_idx)
+                chooser = None
+                if gpu:
+                    todo, paths = _lookup(voxcpm_tts.MODEL)
+                    t_texts = [segments[i]["translated_text"] for i in todo]
+                    t_voices = [segments[i]["voice"] for i in todo]
+                    t_styles = [None] * len(todo)
+                    try:
+                        chooser = voxcpm_tts.Engine()
+                        durs = voice_many(t_texts, [paths[i] for i in todo], t_voices, voice_model, job_id, _progress, chooser, t_styles) if todo else []
+                    except voxcpm_tts.Unavailable as exc:   # the WHOLE video falls back (one voice from start to end)
+                        print(f"  GPU voice not available ({exc}); voicing the whole video with the standby voice", flush=True)
+                        gpu, chooser = False, None
+                        for sg in segments:
+                            sg["voice"] = voxcpm_tts.fallback_voice(sg["voice"])
+                        p["voice_type"] = voxcpm_tts.fallback_voice(p["voice_type"])
+                        if edit:
+                            edit = {**edit, "tts_model": None}
+                if not gpu:
+                    todo, paths = _lookup((edit or {}).get("tts_model"))
+                    t_texts = [segments[i]["translated_text"] for i in todo]
+                    t_voices = [segments[i]["voice"] for i in todo]
+                    t_styles = [segments[i].get("style") for i in todo]
+                    groups = len(plan_batches(t_texts, t_voices, t_styles))
+                    reserved = p.get("reserved_model") if not voxcpm_tts.is_vox(p.get("reserved_model")) else None
+                    chooser = (tts_pool.Chooser(groups + max(4, groups // 3), (edit or {}).get("tts_model") or reserved or None, job_id, p.get("voice_quality"))
+                               if tts_provider() == "gemini" and todo else None)   # + room for the fit rewrites
+                    durs = voice_many(t_texts, [paths[i] for i in todo], t_voices, voice_model, job_id, _progress, chooser, t_styles,
+                                      blocked_idx)
                 for i, d, st in zip(todo, durs, t_styles):
                     segments[i]["audio_path"], segments[i]["audio_dur"], segments[i]["style"] = paths[i], d, st
                 for k in blocked_idx:   # silent lines: not cached, not fitted, reported
@@ -1091,7 +1133,11 @@ def preview_line(text: str, voice: str, style: str | None, model: dict, preferre
     path = os.path.join(tempfile.mkdtemp(), "preview" + audio_ext())
     if storage.fetch_clip(clip_name(text, clip_voice(voice, model=preferred_model), style), path):
         return path
-    chooser = tts_pool.Chooser(1, preferred_model, quality=quality) if tts_provider() == "gemini" else None
+    if voxcpm_tts.is_vox(preferred_model) and voxcpm_tts.is_narrator(voice):
+        chooser = voxcpm_tts.Engine()   # a GPU-voiced video: preview in the same voice (fails while the GPU is down)
+    else:
+        chooser = tts_pool.Chooser(1, preferred_model if not voxcpm_tts.is_vox(preferred_model) else None, quality=quality) \
+            if tts_provider() == "gemini" else None
     styles = [style]
     voice_many([text], [path], [voice], model, "", None, chooser, styles)
     if styles[0] != style:   # the direction was read aloud / bent the pitch and was dropped: also cache the plain clip under the old key

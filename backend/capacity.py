@@ -102,7 +102,7 @@ def budget(s) -> dict:
             "videos_priced_from_tokens": real, "videos_estimated": est_n}
 
 
-def decide(s, seconds: float, output: str | None, quality: str | None = None) -> dict:
+def decide(s, seconds: float, output: str | None, quality: str | None = None, gpu_voice: bool = False) -> dict:
     """-> {"ok": True, "model": str, "requests": int} or {"ok": False, "reason": str}. Call under `lock`, add the job before releasing it."""
     minutes = seconds / 60
     b = budget(s)
@@ -113,6 +113,9 @@ def decide(s, seconds: float, output: str | None, quality: str | None = None) ->
     if b["enabled"] and b["available_minutes"] < max(b["min_free_minutes"], minutes):
         return {"ok": False, "reason": (f"Budget: {b['available_minutes']:.0f} video minutes left in the voice/AI budget "
                                         f"(at least {max(b['min_free_minutes'], minutes):.0f} needed for this video).")}
+    if gpu_voice:   # VoxCPM2 on the GPU endpoint: no daily request quota to reserve (if it fails, the fallback takes what is free then)
+        import voxcpm_tts
+        return {"ok": True, "model": voxcpm_tts.MODEL, "requests": 0}
     need = est_requests(seconds, output)
     model = tts_pool.admit(need, quality)
     if model is None:
