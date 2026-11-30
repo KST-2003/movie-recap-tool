@@ -6,7 +6,7 @@ Files: `Dockerfile` (model baked in), `handler.py` (worker), `voices/` (referenc
 ## Deploy (RunPod builds the image from GitHub: the Mac cannot build a 15 GB x86 GPU image quickly)
 1. Push this branch to GitHub (needs the owner's OK).
 2. RunPod -> Serverless -> New Endpoint -> **GitHub repo** (connect GitHub once) -> this repo + branch `research/open-source-models`,
-   Dockerfile path `research/runpod/serverless/Dockerfile`, build context `research/runpod/serverless`. First build ~20-40 min.
+   Dockerfile path `research/runpod/serverless/Dockerfile` (RunPod builds from the repo root: COPY paths in the Dockerfile start there). First build ~20-40 min.
 3. Endpoint settings: GPU **24 GB** (RTX 4090 / L4 / A5000 class; NOT 16 GB), **Active workers 0**, Max workers 1 (2 later),
    Idle timeout 120 s, **FlashBoot on**, Execution timeout 600 s, Container disk 30 GB.
 4. Settings -> API Keys -> create a key. On the Mac:

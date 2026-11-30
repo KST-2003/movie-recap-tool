@@ -9,6 +9,7 @@ RUN pip install -q -U pip packaging ninja wheel \
  && pip install -q nano-vllm-voxcpm soundfile runpod huggingface_hub \
  && python -c "import torch, flash_attn, nanovllm_voxcpm; print('torch', torch.__version__, 'flash_attn', flash_attn.__version__)"
 RUN python -c "from huggingface_hub import snapshot_download; snapshot_download('openbmb/VoxCPM2', local_dir='/models/VoxCPM2')"
-COPY voices/ /voices/
-COPY handler.py /handler.py
+# RunPod builds with the REPO ROOT as context, so paths start at the repo root
+COPY research/runpod/serverless/voices/ /voices/
+COPY research/runpod/serverless/handler.py /handler.py
 CMD ["python", "-u", "/handler.py"]
