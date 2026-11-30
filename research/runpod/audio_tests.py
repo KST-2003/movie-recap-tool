@@ -15,8 +15,10 @@ os.makedirs(OUT, exist_ok=True)
 T = {'source': os.path.basename(SRC), 'gpu': torch.cuda.get_device_name(0)}
 
 def pcm(sr, ch):
-    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', SRC, '-vn', '-ac', str(ch), '-ar', str(sr), '-f', 'f32le', '-'],
-                         capture_output=True, check=True).stdout
+    r = subprocess.run(['ffmpeg', '-v', 'error', '-i', SRC, '-vn', '-ac', str(ch), '-ar', str(sr), '-f', 'f32le', '-'],
+                       capture_output=True)
+    if r.returncode: raise SystemExit(f'ffmpeg could not read {SRC}: {r.stderr.decode(errors="replace")[-600:]}')
+    raw = r.stdout
     return np.frombuffer(raw, dtype=np.float32).reshape(-1, ch)
 
 def save_ogg(path, wav, sr):
