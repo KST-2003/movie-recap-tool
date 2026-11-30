@@ -17,6 +17,9 @@ FX = {   # name: (what it is, ffmpeg -af chain)
  'robot':   ('robot: flat metallic',                          "afftfilt=real='hypot(re,im)*sin(0)':imag='hypot(re,im)*cos(0)':win_size=512:overlap=0.75,chorus=0.6:0.9:25:0.4:0.25:2"),
  'robot_d': ('combat robot: robot + lower',                   f"{pitch(0.85)},afftfilt=real='hypot(re,im)*sin(0)':imag='hypot(re,im)*cos(0)':win_size=512:overlap=0.75"),
  'robot_s': ('small robot: robot + higher',                   f"{pitch(1.3)},afftfilt=real='hypot(re,im)*sin(0)':imag='hypot(re,im)*cos(0)':win_size=512:overlap=0.75"),
+ 'robot2':  ('robot v2: metallic tube (short comb echo)',   'highpass=f=200,aecho=0.8:0.9:7|13:0.55|0.35,equalizer=f=2500:t=q:w=1:g=4'),
+ 'robot3':  ('robot v3: digital / bit-crushed',              'acrusher=bits=6:mode=log:aa=1:samples=2:mix=0.6,flanger=delay=1:depth=1:speed=2,highpass=f=150'),
+ 'robot4':  ('robot v4: ring shift + buzz',                  'afreqshift=shift=35,aecho=0.8:0.8:9:0.5,tremolo=f=60:d=0.25,highpass=f=150'),
  'alien':   ('alien: shifted, wavering',                      'afreqshift=shift=-120,flanger=delay=3:depth=4:speed=0.5,vibrato=f=4:d=0.25'),
  'ghost':   ('ghost: distant echo',                           f'{pitch(0.95)},lowpass=f=5000,aecho=0.8:0.85:250|500|900:0.45|0.3|0.2'),
  'synth':   ('AI: light synthetic shine',                     'chorus=0.7:0.9:20|35:0.35|0.3:0.3|0.5:2|2.5,highpass=f=120'),
@@ -33,7 +36,7 @@ TARGETS = {   # voice id: effects to try
  **{i: ['fairy', 'tiny'] for i in ('FAN-09', 'c_fairy')},
  **{i: ['ghost', 'growl'] for i in ('HOR-01', 'HOR-02', 'HOR-06', 'c_ghost', 'c_zombie')},
  **{i: ['synth', 'robot'] for i in ('SCI-01', 'SCI-05', 'c_ai')},
- **{i: ['robot', 'robot_d'] for i in ('SCI-02', 'SCI-03', 'c_robot')},
+ **{i: ['robot2', 'robot3', 'robot4'] for i in ('SCI-02', 'SCI-03', 'c_robot')},   # robot / robot_d rejected by the owner
  'SCI-04': ['robot_s', 'tiny'],
  **{i: ['alien', 'robot'] for i in ('SCI-06', 'c_alien')},
 }
