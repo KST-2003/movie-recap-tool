@@ -66,7 +66,7 @@ CHARACTERS = {
 }
 CANDIDATES.update(CHARACTERS)
 
-# --- Voice catalogue (optional): voice_catalog.tsv next to this script REPLACES the built-in lists above. ---
+# --- Voice catalogue (optional): voice_catalog.tsv next to this script is ADDED to the built-in lists above. ---
 # One voice per line, copied from the spreadsheet (tab separated, or 2+ spaces between columns):
 #   Name  Group  Description  Kind  Gender(F/M/N)  Age  Priority  Status  ID
 # Lines without 9 columns (header, blank) are skipped. Each voice is made TAKES times (env, default 2).
@@ -76,7 +76,7 @@ def load_catalog(path):
     out = {}
     for raw in open(path, encoding='utf-8'):
         cols = [c.strip() for c in re.split(r'\t|\s{2,}', raw.strip()) if c.strip()]
-        if len(cols) < 9 or cols[0].lower() == 'name': continue
+        if len(cols) < 9 or cols[0].lower() in ('name', 'voice label') or cols[8].upper() == 'ID': continue
         name, group, desc, kind, gender, age, prio, status, vid = cols[:9]
         vid = re.sub(r'[^A-Za-z0-9_-]', '_', vid)
         if vid in out: print('duplicate id, skipped:', vid); continue
@@ -84,9 +84,23 @@ def load_catalog(path):
         INFO[vid] = dict(name=name, group=group, desc=desc, kind=kind, gender=gender, age=age, prio=prio)
     return out
 if os.path.exists(CATALOG):
-    CANDIDATES = load_catalog(CATALOG)
-    print(f'catalogue: {len(CANDIDATES)} voices from voice_catalog.tsv')
-TAKES = int(os.getenv('TAKES', '2'))
+    _cat = load_catalog(CATALOG)
+    CANDIDATES.update(_cat)
+    print(f'catalogue: {len(_cat)} voices from voice_catalog.tsv, {len(CANDIDATES)} voices in total')
+
+# --- Tones (optional): voice_tones.tsv = "Tone<TAB>style words". Each tone is said by TONE_VOICES (cloned from their take 1)
+# at two strengths (cfg 2.0 and 3.0), so we hear which tones work and whether a stronger cfg helps (angry was too weak).
+TONES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'voice_tones.tsv')
+TONES = {}
+if os.path.exists(TONES_FILE):
+    for raw in open(TONES_FILE, encoding='utf-8'):
+        cols = [c.strip() for c in raw.rstrip('\n').split('\t')]
+        if cols and cols[0]: TONES[cols[0]] = cols[1] if len(cols) > 1 else ''
+TONE_VOICES = [v for v in os.getenv('TONE_VOICES', 'NAR-01,NAR-02').split(',') if v]
+TONE_LINE = "ငါ မင်းကို ဒီနေရာမှာ တွေ့လိမ့်မယ်လို့ တကယ် မထင်ထားခဲ့ဘူး။"   # "I really didn't expect to meet you here."
+TONE_CFGS = [2.0, 3.0]
+def tone_file(vid, tname, cfg): return f"tone_{vid}_{re.sub(r'[^A-Za-z0-9]+', '_', tname)}_cfg{cfg:g}.ogg"
+TAKES = int(os.getenv('TAKES', '2'))   # takes per voice (built-in and catalogue)
 SEEDS = list(range(1, TAKES + 1))
 def seeds_for(vid): return SEEDS
 OUT = 'voices_out'
@@ -110,11 +124,19 @@ def page():
                 n = f'{vid}_s{sd}'
                 h.append(f'<div>take {sd}: ' + ''.join(f'<audio controls preload="none" src="{n}_{k}"></audio>' for k in ('REF.wav', 'try1.ogg', 'try2.ogg')) + '</div>')
             h.append('</div>')
+    tv = [v for v in TONE_VOICES if v in CANDIDATES]
+    if TONES and tv:
+        h.append(f'<h2 id="tones">Tones ({len(TONES)})</h2><p>Line: {html.escape(TONE_LINE)} &mdash; cfg 2 = normal, cfg 3 = stronger</p>')
+        for t, w in TONES.items():
+            h.append(f'<div class="v"><b>{html.escape(t)}</b> <span class="d">{html.escape(w or "(no style words)")}</span>')
+            for v in tv:
+                h.append(f'<div>{html.escape(v)}: ' + ''.join(f'cfg {c:g} <audio controls preload="none" src="{tone_file(v, t, c)}"></audio>' for c in TONE_CFGS) + '</div>')
+            h.append('</div>')
     open(f'{OUT}/index.html', 'w', encoding='utf-8').write('\n'.join(h))
 
-async def gen(server, text, seed, **kw):
+async def gen(server, text, seed, cfg=2.0, **kw):
     buf = []
-    async for c in server.generate(target_text=text, cfg_value=2.0, seed=seed, **kw): buf.append(c)
+    async for c in server.generate(target_text=text, cfg_value=cfg, seed=seed, **kw): buf.append(c)
     return np.concatenate(buf, axis=0).astype(np.float32)
 
 async def main():
@@ -136,6 +158,17 @@ async def main():
                 sf.write(f'{OUT}/{name}_try{i+1}.ogg', await gen(server, line, i, ref_audio_latents=lat), sr, format='OGG', subtype='VORBIS')  # mode A = what the endpoint uses
         print('done', name, flush=True)
     await asyncio.gather(*(one(v, d, s) for v, d in CANDIDATES.items() for s in seeds_for(v)))
+    async def tone(vid, tname, words, cfg):
+        wav = open(f'{OUT}/{vid}_s1_REF.wav', 'rb').read()
+        lat = await server.encode_latents(wav, 'wav')
+        text = f'({words}){TONE_LINE}' if words else TONE_LINE
+        async with sem:
+            sf.write(f'{OUT}/' + tone_file(vid, tname, cfg), await gen(server, text, 1, cfg=cfg, ref_audio_latents=lat), sr,
+                     format='OGG', subtype='VORBIS')
+    tv = [v for v in TONE_VOICES if v in CANDIDATES]
+    if TONES and tv:
+        await asyncio.gather(*(tone(v, t, w, c) for v in tv for t, w in TONES.items() for c in TONE_CFGS))
+        print(f'tones done: {len(TONES)} tones x {len(tv)} voices x {len(TONE_CFGS)} strengths', flush=True)
     await server.stop()
     open(f'{OUT}/descriptions.txt', 'w', encoding='utf-8').write('\n'.join(f'{k}: {v}' for k, v in CANDIDATES.items()) + f'\n\nreference text: {REF_LINE}\n')
     page()

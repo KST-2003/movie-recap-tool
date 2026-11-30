@@ -1,0 +1,145 @@
+Voice label	Genre	Style prompt	Type	Gender	Age	Phase	Status	ID
+Recap narrator (male)	Narrator	adult man, clear confident storytelling voice, steady medium pace	Narrator	M	Adult	Launch	Not tested	NAR-01
+Recap narrator (female)	Narrator	adult woman, clear warm storytelling voice, steady medium pace	Narrator	F	Adult	Launch	Not tested	NAR-02
+Fast recap narrator	Narrator	young man, energetic, quick punchy delivery for short videos	Narrator	M	Young	Launch	Not tested	NAR-03
+Suspense narrator	Narrator	man, low tense voice, slow, with dramatic pauses	Narrator	M	Adult	Launch	Not tested	NAR-04
+Emotional narrator	Narrator	woman, soft heartfelt voice, gentle slow pace	Narrator	F	Adult	Launch	Not tested	NAR-05
+Comedy narrator	Narrator	man, playful teasing voice, lively comic timing	Narrator	M	Adult	Later	Not tested	NAR-06
+Documentary narrator	Narrator	mature man, calm authoritative voice, measured pace	Narrator	M	Middle	Later	Not tested	NAR-07
+Bedtime storyteller	Narrator	woman, soothing warm voice, very slow and soft	Narrator	F	Adult	Later	Not tested	NAR-08
+Movie-trailer announcer	Narrator	man, very deep booming cinematic voice, dramatic pauses	Narrator	M	Adult	Launch	Not tested	NAR-09
+Baby	All genres	baby, tiny high voice, babbling, simple sounds	Person	N	Baby	Later	Not tested	PPL-01
+Little boy	All genres	little boy, high bright voice, curious	Person	M	Child	Launch	Not tested	PPL-02
+Little girl	All genres	little girl, high sweet voice, cheerful	Person	F	Child	Launch	Not tested	PPL-03
+Teen boy	All genres	teenage boy, casual, slightly cracking voice	Person	M	Teen	Launch	Not tested	PPL-04
+Teen girl	All genres	teenage girl, bright, quick, expressive	Person	F	Teen	Launch	Not tested	PPL-05
+Young man	All genres	young man, natural friendly voice	Person	M	Young	Launch	Not tested	PPL-06
+Young woman	All genres	young woman, natural friendly voice	Person	F	Young	Launch	Not tested	PPL-07
+Middle-aged man	All genres	middle-aged man, firm grounded voice	Person	M	Middle	Launch	Not tested	PPL-08
+Middle-aged woman	All genres	middle-aged woman, composed practical voice	Person	F	Middle	Launch	Not tested	PPL-09
+Old man	All genres	old man, rough thin voice, slow	Person	M	Old	Launch	Not tested	PPL-10
+Old woman	All genres	old woman, shaky soft voice, slow	Person	F	Old	Launch	Not tested	PPL-11
+Father	Drama	father, deep caring but strict voice	Person	M	Middle	Launch	Not tested	DRM-01
+Mother	Drama	mother, warm worried tender voice	Person	F	Middle	Launch	Not tested	DRM-02
+Strict mother-in-law	Drama	older woman, sharp scolding critical voice	Person	F	Middle	Launch	Not tested	DRM-03
+Rich arrogant man	Drama	man, smug cold voice, slow and condescending	Person	M	Adult	Launch	Not tested	DRM-04
+Rich spoiled woman	Drama	young woman, haughty high mocking voice	Person	F	Young	Launch	Not tested	DRM-05
+Cold CEO	Drama	man, low controlled voice, few emotions, commanding	Person	M	Adult	Launch	Not tested	DRM-06
+Poor kind heroine	Drama	young woman, gentle humble sincere voice	Person	F	Young	Launch	Not tested	DRM-07
+Scheming rival	Drama	woman, sweet on the surface, sly undertone	Person	F	Young	Later	Not tested	DRM-08
+Gossiping neighbor	Drama	middle-aged woman, fast nosy chatty voice	Person	F	Middle	Later	Not tested	DRM-09
+Village elder	Drama	old man, calm respected voice, slow and thoughtful	Person	M	Old	Later	Not tested	DRM-10
+Romantic male lead	Romance	young man, soft deep tender voice	Person	M	Young	Launch	Not tested	ROM-01
+Romantic female lead	Romance	young woman, soft sincere affectionate voice	Person	F	Young	Launch	Not tested	ROM-02
+Shy lover	Romance	young adult, quiet hesitant nervous voice	Person	N	Young	Later	Not tested	ROM-03
+Playful flirt	Romance	young adult, light teasing confident voice	Person	N	Young	Later	Not tested	ROM-04
+Best friend	Romance	young woman, upbeat supportive talkative voice	Person	F	Young	Later	Not tested	ROM-05
+Action hero	Action	man, strong determined voice, firm	Hero	M	Adult	Launch	Not tested	ACT-01
+Action heroine	Action	woman, strong focused voice, confident	Hero	F	Adult	Launch	Not tested	ACT-02
+Military commander	Action	man, loud clipped commanding voice	Person	M	Middle	Launch	Not tested	ACT-03
+Soldier	Action	young man, tense disciplined voice, short phrases	Person	M	Young	Later	Not tested	ACT-04
+Mercenary	Action	man, gravelly dry cynical voice	Person	M	Adult	Later	Not tested	ACT-05
+Martial arts fighter	Action	young man, sharp intense voice, breathy effort	Person	M	Young	Later	Not tested	ACT-06
+Main villain (male)	Crime / Thriller	man, deep smooth menacing voice, slow	Villain	M	Adult	Launch	Not tested	CRM-01
+Main villain (female)	Crime / Thriller	woman, cool elegant threatening voice	Villain	F	Adult	Launch	Not tested	CRM-02
+Gang boss	Crime / Thriller	older man, husky heavy intimidating voice	Villain	M	Middle	Launch	Not tested	CRM-03
+Street thug	Crime / Thriller	young man, rough aggressive slangy voice	Villain	M	Young	Launch	Not tested	CRM-04
+Detective	Crime / Thriller	man, dry thoughtful low voice	Person	M	Middle	Launch	Not tested	CRM-05
+Police officer	Crime / Thriller	adult, firm official direct voice	Person	N	Adult	Launch	Not tested	CRM-06
+Nervous witness	Crime / Thriller	adult, shaky fast voice, stumbling	Person	N	Adult	Later	Not tested	CRM-07
+Judge	Crime / Thriller	older man, solemn formal weighty voice	Person	M	Old	Later	Not tested	CRM-08
+Lawyer	Crime / Thriller	woman, crisp persuasive voice	Person	F	Adult	Later	Not tested	CRM-09
+Psychopath	Crime / Thriller	man, unnervingly calm soft voice	Villain	M	Adult	Later	Not tested	CRM-10
+Ghost	Horror	hollow airy distant voice, slow	Creature	N	Ageless	Launch	Not tested	HOR-01
+Vengeful female spirit	Horror	woman, cold breathy wailing voice	Creature	F	Ageless	Launch	Not tested	HOR-02
+Creepy child	Horror	child, flat quiet eerie voice, too calm	Creature	N	Child	Launch	Not tested	HOR-03
+Demon	Horror	very deep distorted growling voice	Creature	N	Ageless	Launch	Not tested	HOR-04
+Witch	Horror	old woman, cackling raspy sly voice	Creature	F	Old	Launch	Not tested	HOR-05
+Zombie	Horror	slurred groaning broken voice	Creature	N	Ageless	Later	Not tested	HOR-06
+Monster	Horror	huge rough snarling voice	Creature	N	Ageless	Launch	Not tested	HOR-07
+Vampire	Horror	man, silky aristocratic low voice	Creature	M	Ageless	Later	Not tested	HOR-08
+Werewolf	Horror	man, strained growling feral voice	Creature	M	Adult	Later	Not tested	HOR-09
+Possessed person	Horror	voice switching between frail and deep guttural	Creature	N	Adult	Later	Not tested	HOR-10
+Cult leader	Horror	man, soft hypnotic persuasive voice	Villain	M	Middle	Later	Not tested	HOR-11
+Terrified victim	Horror	young woman, trembling breathless voice	Person	F	Young	Launch	Not tested	HOR-12
+Spirit medium	Horror	old woman, low chanting mysterious voice	Person	F	Old	Later	Not tested	HOR-13
+Anime young hero	Anime	young man, passionate determined voice, high energy	Hero	M	Teen	Launch	Not tested	ANI-01
+Anime heroine	Anime	young woman, bright clear expressive voice	Hero	F	Teen	Launch	Not tested	ANI-02
+Anime cool rival	Anime	young man, low aloof confident voice	Person	M	Teen	Launch	Not tested	ANI-03
+Anime shy girl	Anime	young woman, very soft timid voice	Person	F	Teen	Later	Not tested	ANI-04
+Anime tsundere	Anime	young woman, sharp defensive voice that softens	Person	F	Teen	Later	Not tested	ANI-05
+Anime hot-head	Anime	young man, loud impulsive shouting voice	Person	M	Teen	Later	Not tested	ANI-06
+Anime genius	Anime	young adult, calm precise fast voice	Person	N	Young	Later	Not tested	ANI-07
+Anime big sister	Anime	woman, relaxed mature teasing voice	Person	F	Adult	Later	Not tested	ANI-08
+Anime mentor	Anime	man, laid-back wise voice with quiet strength	Person	M	Middle	Launch	Not tested	ANI-09
+Anime dark lord	Anime	man, grand echoing arrogant voice	Villain	M	Ageless	Launch	Not tested	ANI-10
+Anime mascot	Anime	tiny squeaky cheerful voice	Creature	N	Ageless	Later	Not tested	ANI-11
+Cartoon character	Cartoon	exaggerated bouncy comic voice	Person	N	Ageless	Launch	Not tested	CAR-01
+Cartoon silly sidekick	Cartoon	nasal goofy fast voice	Person	N	Young	Launch	Not tested	CAR-02
+Cartoon grumpy character	Cartoon	low muttering irritated comic voice	Person	M	Middle	Later	Not tested	CAR-03
+Cartoon evil schemer	Cartoon	theatrical sneaky voice with comic laugh	Villain	N	Adult	Later	Not tested	CAR-04
+Cartoon big softie	Cartoon	large slow gentle goofy voice	Person	M	Adult	Later	Not tested	CAR-05
+Cartoon tiny hero	Cartoon	small high brave voice	Hero	N	Child	Later	Not tested	CAR-06
+Talking object	Cartoon	quirky bright voice, playful	Creature	N	Ageless	Later	Not tested	CAR-07
+Wise old master	Fantasy	very old man, serene slow wise voice	Person	M	Old	Launch	Not tested	FAN-01
+King	Fantasy	man, majestic resonant commanding voice	Person	M	Middle	Launch	Not tested	FAN-02
+Queen	Fantasy	woman, regal poised cool voice	Person	F	Adult	Launch	Not tested	FAN-03
+Prince	Fantasy	young man, refined polite voice	Person	M	Young	Later	Not tested	FAN-04
+Princess	Fantasy	young woman, graceful clear voice	Person	F	Young	Later	Not tested	FAN-05
+Knight	Fantasy	man, noble steady loyal voice	Hero	M	Adult	Later	Not tested	FAN-06
+Wizard	Fantasy	old man, deep mysterious deliberate voice	Person	M	Old	Later	Not tested	FAN-07
+Sorceress	Fantasy	woman, enchanting low powerful voice	Person	F	Adult	Later	Not tested	FAN-08
+Fairy	Fantasy	tiny light sparkling high voice	Creature	F	Ageless	Launch	Not tested	FAN-09
+Giant	Fantasy	enormous deep slow booming voice	Creature	M	Ageless	Launch	Not tested	FAN-10
+Dragon	Fantasy	ancient deep rumbling majestic voice	Creature	N	Ageless	Launch	Not tested	FAN-11
+Goblin	Fantasy	small screechy sneaky voice	Creature	N	Ageless	Later	Not tested	FAN-12
+Dwarf warrior	Fantasy	man, gruff hearty loud voice	Person	M	Middle	Later	Not tested	FAN-13
+Elf	Fantasy	soft elegant calm ethereal voice	Creature	N	Ageless	Later	Not tested	FAN-14
+God / deity	Fantasy	vast resonant slow otherworldly voice	Creature	N	Ageless	Later	Not tested	FAN-15
+Goddess	Fantasy	woman, luminous calm commanding voice	Creature	F	Ageless	Later	Not tested	FAN-16
+Emperor	Historical / Wuxia	man, solemn imperious slow voice	Person	M	Middle	Launch	Not tested	HIS-01
+Empress dowager	Historical / Wuxia	older woman, icy dignified voice	Person	F	Old	Later	Not tested	HIS-02
+Palace concubine	Historical / Wuxia	young woman, delicate measured sly voice	Person	F	Young	Later	Not tested	HIS-03
+General	Historical / Wuxia	man, powerful battle-hardened voice	Person	M	Middle	Launch	Not tested	HIS-04
+Court official	Historical / Wuxia	man, formal careful flattering voice	Person	M	Middle	Later	Not tested	HIS-05
+Young swordsman	Historical / Wuxia	young man, upright clear voice	Hero	M	Young	Launch	Not tested	HIS-06
+Swordswoman	Historical / Wuxia	young woman, cool sharp resolute voice	Hero	F	Young	Launch	Not tested	HIS-07
+Sect master	Historical / Wuxia	old man, grave powerful voice	Person	M	Old	Later	Not tested	HIS-08
+Monk	Historical / Wuxia	man, peaceful even slow voice	Person	M	Adult	Later	Not tested	HIS-09
+Servant	Historical / Wuxia	young adult, humble quick deferential voice	Person	N	Young	Later	Not tested	HIS-10
+AI assistant	Sci-Fi	smooth neutral polite synthetic-sounding voice	Machine	N	Ageless	Launch	Not tested	SCI-01
+Robot	Sci-Fi	flat mechanical monotone, evenly spaced words	Machine	N	Ageless	Launch	Not tested	SCI-02
+Combat robot	Sci-Fi	deep metallic clipped voice	Machine	N	Ageless	Later	Not tested	SCI-03
+Cute helper robot	Sci-Fi	small high chirpy synthetic voice	Machine	N	Ageless	Later	Not tested	SCI-04
+Rogue AI	Sci-Fi	calm cold precise menacing voice	Villain	N	Ageless	Later	Not tested	SCI-05
+Alien	Sci-Fi	strange wavering unusual intonation	Creature	N	Ageless	Launch	Not tested	SCI-06
+Scientist	Sci-Fi	adult, quick intelligent excited voice	Person	N	Adult	Later	Not tested	SCI-07
+Mad scientist	Sci-Fi	man, manic high-strung voice	Villain	M	Middle	Later	Not tested	SCI-08
+Spaceship captain	Sci-Fi	adult, calm decisive voice	Hero	N	Adult	Later	Not tested	SCI-09
+PA / radio announcement	Sci-Fi	flat clear announcement voice, formal	Machine	N	Adult	Later	Not tested	SCI-10
+Clown	Comedy	man, silly exaggerated high-low voice	Person	M	Adult	Later	Not tested	COM-01
+Chatterbox	Comedy	woman, very fast breathless talking	Person	F	Young	Later	Not tested	COM-02
+Clumsy man	Comedy	man, flustered awkward voice	Person	M	Young	Later	Not tested	COM-03
+Boastful braggart	Comedy	man, loud puffed-up voice	Person	M	Adult	Later	Not tested	COM-04
+Deadpan character	Comedy	flat dry unimpressed voice	Person	N	Adult	Later	Not tested	COM-05
+Funny auntie	Comedy	middle-aged woman, loud lively comic voice	Person	F	Middle	Launch	Not tested	COM-06
+Funny uncle	Comedy	middle-aged man, jolly teasing voice	Person	M	Middle	Launch	Not tested	COM-07
+Cat	Animals	sly purring light voice	Animal	N	Ageless	Later	Not tested	ANM-01
+Dog	Animals	eager friendly panting energetic voice	Animal	N	Ageless	Later	Not tested	ANM-02
+Small critter	Animals	tiny fast squeaky voice	Animal	N	Ageless	Later	Not tested	ANM-03
+Bird	Animals	high chirpy quick voice	Animal	N	Ageless	Later	Not tested	ANM-04
+Fox	Animals	smooth clever cunning voice	Animal	N	Ageless	Later	Not tested	ANM-05
+Bear	Animals	deep slow warm heavy voice	Animal	N	Ageless	Later	Not tested	ANM-06
+Wolf	Animals	low rough watchful voice	Animal	N	Ageless	Later	Not tested	ANM-07
+Lion	Animals	deep proud regal voice	Animal	M	Ageless	Later	Not tested	ANM-08
+Snake	Animals	hissing slow slippery voice	Animal	N	Ageless	Later	Not tested	ANM-09
+Monkey	Animals	fast mischievous high voice	Animal	N	Ageless	Later	Not tested	ANM-10
+Sports commentator	Sports	man, rapid excited voice rising at big moments	Narrator	M	Adult	Later	Not tested	OTH-01
+Coach	Sports	man, loud motivating hoarse voice	Person	M	Middle	Later	Not tested	OTH-02
+News anchor	Supporting roles	adult, neutral crisp broadcast voice	Person	N	Adult	Later	Not tested	SUP-01
+Doctor	Supporting roles	adult, calm reassuring professional voice	Person	N	Adult	Launch	Not tested	SUP-02
+Teacher	Supporting roles	adult, patient clear voice	Person	N	Adult	Later	Not tested	SUP-03
+Boss	Supporting roles	man, impatient demanding voice	Person	M	Middle	Later	Not tested	SUP-04
+Shopkeeper	Supporting roles	middle-aged adult, friendly sales voice	Person	N	Middle	Later	Not tested	SUP-05
+Crowd voice (male)	Supporting roles	man, ordinary raised voice, brief lines	Person	M	Adult	Launch	Not tested	SUP-06
+Crowd voice (female)	Supporting roles	woman, ordinary raised voice, brief lines	Person	F	Adult	Launch	Not tested	SUP-07
