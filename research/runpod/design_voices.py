@@ -169,11 +169,11 @@ async def main():
     if TONES and tv:
         await asyncio.gather(*(tone(v, t, w, c) for v in tv for t, w in TONES.items() for c in TONE_CFGS))
         print(f'tones done: {len(TONES)} tones x {len(tv)} voices x {len(TONE_CFGS)} strengths', flush=True)
-    await server.stop()
     open(f'{OUT}/descriptions.txt', 'w', encoding='utf-8').write('\n'.join(f'{k}: {v}' for k, v in CANDIDATES.items()) + f'\n\nreference text: {REF_LINE}\n')
     page()
     shutil.make_archive('voices', 'zip', OUT)
     print(f'\nDONE -> voices.zip ({sum(len(seeds_for(v)) for v in CANDIDATES)} candidate voices)')
+    await server.stop()   # last: on 2026-11-30 the run seemed to stop here before the page was written
 
 if __name__ == '__main__':
     asyncio.run(main())
