@@ -22,7 +22,11 @@ def pcm(sr, ch):
     return np.frombuffer(raw, dtype=np.float32).reshape(-1, ch)
 
 def save_ogg(path, wav, sr):
-    sf.write(path, np.clip(wav, -1, 1), sr, format='OGG', subtype='VORBIS')
+    # libsndfile's OGG writer segfaulted on a 15-min file (2026-12-01): write WAV, let ffmpeg make Opus
+    tmp = path[:-4] + '.tmp.wav'
+    sf.write(tmp, np.clip(wav, -1, 1), sr, subtype='PCM_16')
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', tmp, '-c:a', 'libopus', '-b:a', '160k', path], check=True)
+    os.remove(tmp)
 
 def mem():
     return round(torch.cuda.max_memory_allocated() / 2**30, 2)
