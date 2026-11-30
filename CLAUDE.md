@@ -754,9 +754,11 @@ Owner wants high quality at a much lower / "unlimited" cost. Notes, scripts and 
 (Apache-2.0) transcribed the Thai 30 s clip almost word for word on the M2 Air (0.34x real time); VoxCPM2 (Apache-2.0, Burmese listed)
 does NOT fit the 8 GB Mac (out of memory, disk nearly full: deleted again) -> Colab notebook `research/voxcpm_colab.ipynb` for a free
 GPU test. edge-tts rejected (Microsoft terms). Translation stays on Gemini (open models weak in Burmese); Gemini Flex (50% off) is the
-next cheap test. **Flex tested 2026-11-26: same Burmese, but 14 s -> 197 s and one run failed on 503: not for live use.** VoxCPM2 on the Mac CPU (bf16) also filled the disk via swap: stopped + deleted; needs a real GPU. Rented GPUs are NOT free (~$0.30-0.70/h for an RTX 4090). Watch the Mac's free disk (~13 GB) before any download.
+next cheap test. **Flex tested 2026-11-26: same Burmese, but 14 s -> 197 s and one run failed on 503: not for live use.** VoxCPM2 on the Mac CPU (bf16) also filled the disk via swap: stopped + deleted; needs a real GPU. Rented GPUs are NOT free (~$0.30-0.70/h for an RTX 4090). Watch the Mac's free disk (~13 GB) before any download. **2026-11-30, measured on a RunPod RTX 4090 with nano-vllm-voxcpm (MIT): 96 Burmese lines (8 min of voice) in 9.6 s, 16 at once = 50x real time, ~0.08 THB of GPU per video (busy GPU, cold start not counted); load 38 s. Details `research/README.md`. Cloning (one reference clip per voice, `clone_test.py`): owner heard the SAME person on every line (female and male), ~10-20% slower than without cloning; emotion (angry) too weak so far.**
 
 ## 8. Changelog
+
+- 2026-11-30: research: VoxCPM2 on nano-vllm-voxcpm measured on a RunPod 4090 (50x real time, cloning keeps one voice, clarity 0.98); serverless worker in `research/runpod/serverless/` (not deployed, not used by the app).
 
 - 2026-11-26: research branch for open-source replacements: Qwen3-ASR tested on the Mac, VoxCPM2 Colab notebook (not used by the app).
 
