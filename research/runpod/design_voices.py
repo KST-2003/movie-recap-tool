@@ -27,7 +27,46 @@ CANDIDATES = {   # id: description (English works best)
  'm_old':      'Elderly man around 70, low, slow and slightly hoarse',
  'child':      'Small child about 8 years old, high-pitched and curious',
 }
+# Character voices (same idea as the app's Gemini "looks" in backend/looks.py). VoxCPM2 was trained on human speech, so
+# creatures / animals come out as a HUMAN acting the character: listen, keep what works, the rest can get audio effects later.
+# Styles only, never a copy of a real actor or a named anime/cartoon character.
+CHARACTERS = {
+ 'c_baby':       'Very young child about 4, high, cute and babyish',
+ 'c_boy':        'Little boy about 7, bright, excited and fast',
+ 'c_girl':       'Little girl about 7, sweet and high-pitched',
+ 'c_teen_boy':   'Teenage boy, voice cracking, restless and moody',
+ 'c_wise':       'Wise old master, very calm, slow and deep',
+ 'c_monster':    'Huge monster, extremely deep, growling and rough, menacing',
+ 'c_giant':      'Giant, enormous slow rumbling voice, very low',
+ 'c_demon':      'Demon, low, hissing and menacing, evil',
+ 'c_dragon':     'Ancient dragon, vast, proud, deep and smoky',
+ 'c_goblin':     'Goblin, squeaky, cackling, sneaky and nasal',
+ 'c_zombie':     'Zombie, slow, groaning, dragging and hoarse',
+ 'c_ghost':      'Ghost, eerie, hollow, breathy whisper',
+ 'c_witch':      'Old witch, raspy, cackling and wicked',
+ 'c_fairy':      'Tiny fairy, very high, light, tinkling and magical',
+ 'c_alien':      'Alien, strange, flat and otherworldly, unusual rhythm',
+ 'c_robot':      'Robot, flat, monotone, mechanical and precise',
+ 'c_ai':         'AI assistant, calm, smooth, emotionless and polite',
+ 'c_cat':        'Talking cat, haughty, smug and purring',
+ 'c_dog':        'Talking dog, eager, happy, panting and friendly',
+ 'c_critter':    'Small talking animal, squeaky, quick and playful',
+ 'c_bird':       'Little bird, chirpy, high and very fast-talking',
+ 'c_fox':        'Sly fox, smooth, sneaky and scheming',
+ 'c_bear':       'Big bear, gruff, slow and very low',
+ 'c_villain':    'Cold villain, quiet, calm and menacing',
+ 'c_hero':       'Brave hero, firm, strong and determined',
+ 'c_whisper':    'Close breathy whisper, secretive',
+ 'c_drunk':      'Drunk man, slurred, rambling and slow',
+ 'c_sleepy':     'Sleepy person, slow, yawning, half asleep',
+ 'c_trailer':    'Dramatic movie-trailer announcer, deep, loud and epic',
+ 'c_anime_girl': 'Anime-style heroine, very bright, high, cute and energetic',
+ 'c_anime_boy':  'Anime-style young hero, passionate, clear and energetic',
+ 'c_cartoon':    'Cartoon character, exaggerated, bouncy and funny',
+}
+CANDIDATES.update(CHARACTERS)
 SEEDS = [1, 2, 3]   # 3 takes per description: same words, different voice
+def seeds_for(vid): return [1, 2] if vid.startswith('c_') else SEEDS   # 2 takes per character
 OUT = 'voices_out'
 
 async def gen(server, text, seed, **kw):
@@ -53,11 +92,11 @@ async def main():
             async with sem:
                 sf.write(f'{OUT}/{name}_try{i+1}.wav', await gen(server, line, i, ref_audio_latents=lat), sr)  # mode A = what the endpoint uses
         print('done', name, flush=True)
-    await asyncio.gather(*(one(v, d, s) for v, d in CANDIDATES.items() for s in SEEDS))
+    await asyncio.gather(*(one(v, d, s) for v, d in CANDIDATES.items() for s in seeds_for(v)))
     await server.stop()
     open(f'{OUT}/descriptions.txt', 'w').write('\n'.join(f'{k}: {v}' for k, v in CANDIDATES.items()) + f'\n\nreference text: {REF_LINE}\n')
     shutil.make_archive('voices', 'zip', OUT)
-    print(f'\nDONE -> voices.zip ({len(CANDIDATES) * len(SEEDS)} candidate voices)')
+    print(f'\nDONE -> voices.zip ({sum(len(seeds_for(v)) for v in CANDIDATES)} candidate voices)')
 
 if __name__ == '__main__':
     asyncio.run(main())
