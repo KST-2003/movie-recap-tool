@@ -12,6 +12,11 @@ VARIANTS = [   # (id, what it tests, text)
  ('b1', 'original: စာတစ်စောင်', 'စားပွဲပေါ်မှာ စာတစ်စောင် ချန်ထားခဲ့တယ်။'),
  ('b2', 'space: စာ တစ်စောင်', 'စားပွဲပေါ်မှာ စာ တစ်စောင် ချန်ထားခဲ့တယ်။'),
  ('b3', 'other word: စာတစ်ရွက်', 'စားပွဲပေါ်မှာ စာတစ်ရွက် ချန်ထားခဲ့တယ်။'),
+ ('d1', 'by sound: အံ့အော', 'နောက်ပိုင်းမှာတော့ အံ့အောစရာတွေ အများကြီး ဖြစ်လာပါတယ်။'),
+ ('d2', 'by sound, spaced: အံ့ အော', 'နောက်ပိုင်းမှာတော့ အံ့ အော စရာတွေ အများကြီး ဖြစ်လာပါတယ်။'),
+ ('d3', 'by sound: အန့်အော', 'နောက်ပိုင်းမှာတော့ အန့်အောစရာတွေ အများကြီး ဖြစ်လာပါတယ်။'),
+ ('d4', 'spaced ဩ: အံ့ ဩ', 'နောက်ပိုင်းမှာတော့ အံ့ ဩ စရာတွေ အများကြီး ဖြစ်လာပါတယ်။'),
+ ('d5', 'by sound: အံ့အော်', 'နောက်ပိုင်းမှာတော့ အံ့အော်စရာတွေ အများကြီး ဖြစ်လာပါတယ်။'),
  ('c1', 'original: ညီမဖြစ်သူက (FAN-02 said ညီမိ)', 'ညီမဖြစ်သူက ဝက်ပေါင်ကို အငမ်းမရ စားနေတယ်။'),
  ('c2', 'space: ညီမ ဖြစ်သူက', 'ညီမ ဖြစ်သူက ဝက်ပေါင်ကို အငမ်းမရ စားနေတယ်။'),
  ('c3', 'other word: ညီမလေးက', 'ညီမလေးက ဝက်ပေါင်ကို အငမ်းမရ စားနေတယ်။'),
@@ -25,6 +30,8 @@ def call(path, data=None):
                                  headers={'Authorization': f'Bearer {KEY}', 'Content-Type': 'application/json'})
     return json.load(urllib.request.urlopen(req, timeout=120))
 
+ONLY = os.getenv('ONLY', '')   # e.g. ONLY=d -> only the d* variants
+if ONLY: VARIANTS = [v for v in VARIANTS if v[0].startswith(tuple(ONLY.split(',')))]
 os.makedirs(OUT, exist_ok=True)
 for voice in VOICES:
     lines = [{'id': f'{vid}_s{s}', 'text': text, 'seed': s} for vid, _, text in VARIANTS for s in SEEDS]
