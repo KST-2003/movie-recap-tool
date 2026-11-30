@@ -48,12 +48,10 @@ async def main():
             ref = await gen(server, f'({desc}){REF_LINE}', seed)
             sf.write(f'{OUT}/{name}_REF.wav', ref, sr)
         wav = open(f'{OUT}/{name}_REF.wav', 'rb').read()
-        pid = await server.add_prompt(wav, 'wav', REF_LINE)
         lat = await server.encode_latents(wav, 'wav')
         for i, line in enumerate(TRY):
             async with sem:
-                sf.write(f'{OUT}/{name}_try{i+1}.wav', await gen(server, line, i, prompt_id=pid, ref_audio_latents=lat), sr)
-        await server.remove_prompt(pid)
+                sf.write(f'{OUT}/{name}_try{i+1}.wav', await gen(server, line, i, ref_audio_latents=lat), sr)  # mode A = what the endpoint uses
         print('done', name, flush=True)
     await asyncio.gather(*(one(v, d, s) for v, d in CANDIDATES.items() for s in SEEDS))
     await server.stop()
