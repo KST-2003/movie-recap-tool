@@ -70,6 +70,7 @@ def main():
                  f'<audio controls preload="none" src="../{vid}_{t}_try1.ogg"></audio>'
                  + ''.join(f'{n}<audio controls preload="none" src="{vid}_{t}_{n}.ogg"></audio>' for n in names) + '</div>')
     open(os.path.join(out, 'index.html'), 'w', encoding='utf-8').write('\n'.join(h))
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import add_review; add_review.add(os.path.join(out, 'index.html'))
     print(f'{len(jobs) - len(errors)} effect clips for {len(rows)} voices -> {out}/index.html')
     for e in errors: print('ERROR', *e)
 
