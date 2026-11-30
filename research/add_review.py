@@ -11,7 +11,7 @@ KIT = MARK + r'''
 .rv button{border:1px solid #bbb;background:#fff;border-radius:6px;padding:2px 8px;cursor:pointer;font-size:13px}
 .rv button.on.good{background:#1f9d55;color:#fff;border-color:#1f9d55}
 .rv button.on.bad{background:#d64545;color:#fff;border-color:#d64545}
-.rvnote{width:220px;margin-left:6px;font-size:13px;padding:2px 6px}
+.rvnote{width:130px;margin-left:6px;font-size:13px;padding:2px 6px}
 #rvbar{position:sticky;top:0;z-index:9;background:#fffbe6;border:1px solid #e6d58a;border-radius:8px;padding:8px 10px;margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 #rvbar button{padding:6px 14px;border-radius:6px;border:0;background:#5b3df5;color:#fff;font-weight:600;cursor:pointer}
 #rvbar .sec{background:#eee;color:#333;font-weight:400}
@@ -39,17 +39,10 @@ KIT = MARK + r'''
   }
   // rows: every element whose own children include <audio>
   const rows = new Set([...document.querySelectorAll('audio')].map(a => a.parentElement));
-  for (const row of rows) {
-    const auds = [...row.children].filter(e => e.tagName === 'AUDIO');
-    const ref = auds.find(a => /_REF\.wav$/.test(a.getAttribute('src')));
-    if (ref) {                       // a voice take: one mark for the whole take (e.g. NAR-01_s2)
-      const id = name(ref).replace(/_REF$/, '');
-      row.appendChild(buttons(id, id));
-    } else {                         // effects / tones: one mark per clip, except the "original"
-      for (const a of auds) {
-        if (/\/?\.\.\//.test(a.getAttribute('src')) || /_try1$/.test(name(a))) continue;
-        a.after(buttons(name(a), name(a)));
-      }
+  for (const row of rows) {          // one mark per clip (REF, try1, try2, each tone, each effect); the effects page's "original" has none
+    for (const a of [...row.children].filter(e => e.tagName === 'AUDIO')) {
+      if (/^\.\.\//.test(a.getAttribute('src'))) continue;
+      a.after(buttons(name(a), name(a)));
     }
   }
   const bar = document.createElement('div'); bar.id = 'rvbar';
