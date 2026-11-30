@@ -1,7 +1,7 @@
 """Which spelling does VoxCPM2 read correctly? Sends each variant to the endpoint (2 seeds x 2 voices) and writes
 spelling_out/index.html to listen.  Run on the Mac (stdlib only):
   RUNPOD_API_KEY=... RUNPOD_ENDPOINT_ID=... python3 spelling_test.py
-Found 2026-11-30: every designed voice read အံ့သြ as "အံ့သာ"; one clip read စာတစ်စောင် as "စတစ်စောင်"."""
+Found 2026-11-30: every designed voice read အံ့သြ as "အံ့သာ"; one clip read စာတစ်စောင် as "စတစ်စောင်"; FAN-02 read ညီမ as "ညီမိ"."""
 import base64, html, json, os, time, urllib.request
 KEY, EP = os.environ['RUNPOD_API_KEY'], os.environ['RUNPOD_ENDPOINT_ID']
 VARIANTS = [   # (id, what it tests, text)
@@ -12,6 +12,9 @@ VARIANTS = [   # (id, what it tests, text)
  ('b1', 'original: စာတစ်စောင်', 'စားပွဲပေါ်မှာ စာတစ်စောင် ချန်ထားခဲ့တယ်။'),
  ('b2', 'space: စာ တစ်စောင်', 'စားပွဲပေါ်မှာ စာ တစ်စောင် ချန်ထားခဲ့တယ်။'),
  ('b3', 'other word: စာတစ်ရွက်', 'စားပွဲပေါ်မှာ စာတစ်ရွက် ချန်ထားခဲ့တယ်။'),
+ ('c1', 'original: ညီမဖြစ်သူက (FAN-02 said ညီမိ)', 'ညီမဖြစ်သူက ဝက်ပေါင်ကို အငမ်းမရ စားနေတယ်။'),
+ ('c2', 'space: ညီမ ဖြစ်သူက', 'ညီမ ဖြစ်သူက ဝက်ပေါင်ကို အငမ်းမရ စားနေတယ်။'),
+ ('c3', 'other word: ညီမလေးက', 'ညီမလေးက ဝက်ပေါင်ကို အငမ်းမရ စားနေတယ်။'),
 ]
 VOICES = ['test_female', 'test_male']
 SEEDS = [1, 2]
