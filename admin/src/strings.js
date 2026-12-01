@@ -16,6 +16,7 @@ export const ADMIN_MY = {
   "GPU videos per day": "တစ်ရက်ချင်း GPU ဗီဒီယိုများ",
   "Estimated GPU bill per day": "တစ်ရက်ချင်း ခန့်မှန်း GPU ကုန်ကျစရိတ်",
   "Estimate = GPU run time + worker start-ups + one idle period ({idle} s) per start-up. Compare with RunPod → Billing; set GPU_IDLE_SECONDS to the endpoint’s idle timeout.": "ခန့်မှန်းချက် = GPU အလုပ်လုပ်ချိန် + စက်စတင်ချိန် + စတင်မှုတစ်ကြိမ်လျှင် အားနေချိန် ({idle} စက္ကန့်)။ RunPod → Billing နှင့် တိုက်စစ်ပါ။ GPU_IDLE_SECONDS ကို endpoint ၏ idle timeout နှင့် ညီအောင် ထားပါ။",
+  "Please log in again.": "ကျေးဇူးပြု၍ ပြန်လည် ဝင်ရောက်ပါ။",
   "{email} deleted their own account": "{email} သည် ကိုယ့်အကောင့်ကို ကိုယ်တိုင်ဖျက်ခဲ့သည်",
   "Presets": "ပရီဆက်များ",
   "New preset": "ပရီဆက်အသစ်",

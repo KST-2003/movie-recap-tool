@@ -85,7 +85,11 @@ export default function App() {
     if (!token) return;
     axios.get('/api/auth/me').then((r) => {
       if (r.data.is_admin) setAccount(r.data); else { logout(); setProblem(tr('This account is not an admin.')); }
-    }).catch((e) => { if (e.response?.status !== 401) setProblem(tr('Could not reach the server.')); });
+    }).catch((e) => {
+      // a saved login the server no longer accepts (expired, signed out on another device): back to the sign-in page.
+      // Before 2026-12-01 a 401 here was ignored and the app waited on "…" forever.
+      if (e.response?.status === 401) { logout(); setProblem(tr('Please log in again.')); } else setProblem(tr('Could not reach the server.'));
+    });
   }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!token) return <><Login onLogin={login} />{problem && <p className="fixed inset-x-0 bottom-4 text-center text-sm text-rose-500">{problem}</p>}</>;

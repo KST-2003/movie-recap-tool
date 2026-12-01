@@ -749,40 +749,42 @@ Live server = Contabo `root@13.140.249.146` (hostname `vmi3749589`), SSH key log
 A push whose changed files are all documentation (e.g. only `CLAUDE.md`) changes nothing the server runs, so it needs no deploy; see step 0 above. This also means a deploy never has to wait for, or be repeated because of, a note added to `CLAUDE.md`.
 **Never do without asking the owner first:** change Nginx (`deploy/nginx-frontend-locations.conf` still needs the owner's review: edit only with `nginx -t` first, then `systemctl reload nginx`), touch `.env` / `data/` / the database, touch the old droplet `157.230.34.59`, restart the service while a video runs, create deploy keys or CI secrets, rotate or print secrets. The native Android / iOS apps are NOT updated by this deploy (new store/native build or OTA publish needed). Report any step that failed or was skipped; never say "deployed" for something that was not verified.
 
-### GPU narrator voice (VoxCPM2) + GPU speech removal (Demucs) (2026-12-01, branch `feature/voxcpm-voice`, NOT deployed)
-Owner's decisions (2026-12-01): High quality = VoxCPM2 narrators on our RunPod Serverless endpoint (research on branch `research/open-source-models`,
-endpoint `voxcpm-tts`, id `st9ota8k6kx0ds`, L4 24 GB), Gemini / Azure = the FALLBACK for the WHOLE video (never mixed), no third voice option,
-Standard (Azure) unchanged, Demucs speech removal on the SAME endpoint (owner: Demucs sounds better than Spleeter). Qwen3-ASR NOT built (small
-saving, risk at the first step; revisit if Gemini's daily limits bite).
-- **Voices:** 9 narrators NAR-01..09 (`voxcpm_tts.NARRATORS`: gender, standby Gemini voice, label), reference clips baked into the endpoint image;
-  samples `backend/narrator_samples/*.m4a` (`GET /api/narrator-samples/{id}.m4a`). Only for **High quality + Recap + voice-over** with a narrator
-  (`voxcpm_tts.usable_for`). Full movie keeps the 30 Gemini voices (narrator picked -> Gemini voice of the same gender at upload).
-- **Upload:** `main.create_job` -> `capacity.decide(gpu_voice=True)` admits it with `reserved_model = voxcpm/voxcpm2`, 0 requests (no daily quota);
-  `premium_busy` is always false when the GPU voice is set up. The upload and `POST /api/voice/warm` (the app calls it when a video is CHOSEN)
-  send a `warmup` job (at most one a minute) so the cold start (~55 s) overlaps with upload + translation. Re-renders of GPU videos wake it too.
-- **Voice step** (`pipeline.run_job`): all lines that are not in the clip cache go to the GPU (`voxcpm_tts.voice_all`: one job per 60 lines, sent
-  together, polled, 48 kHz Opus -> 24 kHz wav; seed = hash of the text so a re-voiced line sounds the same). Any failure / not done within
-  `VOXCPM_TIMEOUT` (240 s) -> jobs cancelled, every line's voice mapped to the standby Gemini voice and the WHOLE video voiced the old way
-  (the project then stores the Gemini voice, so edits do not try the GPU). Fit rounds voice their rewrites on the GPU too (a GPU failure there
-  just skips fitting). `voxcpm_tts.Engine` stands where a `tts_pool.Chooser` stands; `voice_many` routes a batch to the GPU when it sees one.
-  Clip cache key `<narrator>|voxcpm`. Editor preview of a GPU video = one GPU line (fails while the GPU is down).
-- **Respelling** happens on the endpoint (`handler.RESPELL`: သြ -> ဩ, voice only; subtitles keep the script). Not built: heard-back check +
-  re-voice with another seed (voice-specific slips like ညီမ -> "ညီမိ").
-- **Speech removal** (`audio_tools.separate_background`): GPU first when `PUBLIC_API_BASE` is set (`voxcpm_tts.separate`: sound extracted to
-  Opus, the GPU fetches it from a signed `GET /api/gpu/<token>.in` link and PUTs the music back to `/api/gpu/<token>.out` (`gpu_files.py`: HMAC
-  links, 30 min, upload once, <= 80 MB, guard rule without login), then Spleeter on this server, then local Demucs. The endpoint starts VoxCPM2
-  with `GPU_MEMORY_UTILIZATION` 0.7 (was 0.9) so Demucs (~4.2 GB) fits beside it on the L4: VoxCPM2 speed with 0.7 NOT re-measured.
-- **Cost:** GPU seconds per job (`executionTime`) recorded per video as `gpu_s` under `voxcpm/voxcpm2` / `voxcpm/demucs`; price = USD per 1M
-  GPU-seconds (210 = L4 $0.00021/s, assumed, check RunPod billing); admin Real cost has a "GPU seconds" column; cold-start / idle time is NOT in it.
-- **Server settings to add (owner, never in git):** `RUNPOD_API_KEY`, `VOXCPM_ENDPOINT_ID=st9ota8k6kx0ds`, `PUBLIC_API_BASE=https://movie-recap.bronicon.co`
-  (`backend/.env.example`). RunPod endpoint settings: idle timeout 180 s, max workers 5, FlashBoot on.
-- Tests: `test_voxcpm.py` (38 checks, fake RunPod API: admission, one GPU job per video, edit re-voices only the changed line, whole-video fallback,
-  GPU cost, signed links, Spleeter fallback). NOT verified: a real run against the endpoint (needs the rebuilt image with Demucs), the upload form
-  in a browser / phone, Burmese UI texts (AI-written), VoxCPM2 speed and memory with Demucs beside it, cold start under load.
+### GPU voice (VoxCPM2) + GPU speech removal (Demucs) (2026-12-01, branch `feature/voxcpm-voice`)
+Owner's decisions (2026-12-01): High quality = VoxCPM2 voices on our RunPod Serverless endpoint (research branch `research/open-source-models`,
+endpoint `voxcpm-tts`, id `st9ota8k6kx0ds`, L4 24 GB; a push to that branch REBUILDS the endpoint image), Gemini / Azure = the FALLBACK for the
+WHOLE video (never mixed), Standard (Azure) unchanged, Demucs speech removal on the SAME endpoint (owner: sounds better than Spleeter).
+Qwen3-ASR not built.
+- **Two voice sets in Full movie (High quality):** set A = the 30 Gemini voices + looks, badge "Recommended" (unchanged path); set B = GPU, badge
+  "Beta". Recap mode with a narrator = GPU.
+- **GPU voices:** 9 narrators NAR-01..09 (`voxcpm_tts.NARRATORS`, standby Gemini voice per narrator) + 28 character voices cloned from the Gemini
+  looks (`voxcpm_tts.GPU_LOOKS`; app voice string `look:<id>`, endpoint id `LK-<id>`, references baked in the image from the owner's Good GPU
+  clips; Gemini fallback plays the same look). The 30 plain Gemini voices cloned on the GPU were REJECTED (too alike). Samples
+  `backend/narrator_samples/{NAR-xx,LK-xx}.m4a` all say the same standard line. **Open: Google's terms on reusing Gemini voices this way.**
+- **Set B casting** (`casting._assign_narrators`): main character = the chosen narrator; others = Gemini's `llm_choice` pick when it is a GPU look,
+  else `casting.AGE_LOOKS` by gender + age, else a narrator of the same gender. Casting runs BEFORE pre-fit so the fit knows each line's voice.
+- **Per-voice speed:** `voxcpm_tts.GPU_MODEL` (0.180 s/syllable + 0.37) x `voxcpm_tts.SPEED[voice]` (measured, NAR-01 0.77 ... goblin ~1.18);
+  `pipeline._m(model, voice)` uses it in pre-fit, fit and the rewrite targets. `FIT_LAST_ROUND_MIN`=3: a later fit round with <= 3 lines is skipped.
+- **One GPU job per film:** every line carries its own `voice`; `voxcpm_tts.CHUNK` 200 lines. The endpoint answers `voices_per_line: true`; an answer
+  without it on a mixed-voice job (old image) = whole-film fallback.
+- **Wake-up:** ONE warmup after transcription (`voxcpm_tts.wake(min_gap=30)`) and at pre-fit start, so the ~55-110 s cold start overlaps with
+  translation / fitting. No wake at file choice or upload any more (`/api/voice/warm` is a no-op kept for old app bundles).
+- **Fallback:** any GPU failure / `VOXCPM_TIMEOUT` (240 s) -> jobs cancelled, lines mapped to the standby Gemini voice, WHOLE video voiced the old way.
+- **Speech removal:** `audio_tools.separate_background`: GPU first (signed `/api/gpu/<token>.in|.out` links, `gpu_files.py`) when `PUBLIC_API_BASE`
+  is set, then Spleeter on the server, then local Demucs.
+- **Cost (measured 2026-12-01, the owner's $5 of tests):** RunPod bills start-up + run + idle per worker, so a film costs about the same as Gemini at
+  low volume (set B ~3.2 THB vs set A ~3.3 THB per 215 s film incl. Gemini text), ~1.8 THB when the GPU stays busy. Earlier "15-25x cheaper" was
+  WRONG (it counted only run time). Logged per GPU job: `GPU job: waited Xs ... ran Ys, worker W`. **Admin Overview -> "GPU voice" card**
+  (`GET /api/admin/gpu`, `admin/src/GpuCard.jsx`): GPU videos per set, cold starts (wait > 10 s), waits, estimated bill = run + cold start-ups +
+  one idle period (`GPU_IDLE_SECONDS`, default 60 = keep equal to the endpoint's idle timeout) per start-up, fallbacks. Compare with RunPod Billing.
+- **Server settings (in the Contabo `.env` since 2026-12-01):** `RUNPOD_API_KEY`, `VOXCPM_ENDPOINT_ID`, `PUBLIC_API_BASE`. RunPod endpoint:
+  active workers 0, max 2, idle timeout 60 s, FlashBoot on.
+- Tests: `test_voxcpm.py` (61 checks, fake RunPod API). Real runs: 3 set B films against the real endpoint on the Mac (215 s film 221-358 s total).
+  NOT verified: a real film on the live server, phones, Burmese UI texts (AI-written).
 
 ## 8. Changelog
 
-- 2026-12-01: High quality recap voice = 9 VoxCPM2 narrators on our RunPod GPU (Gemini/Azure = whole-video fallback), GPU wake-up at file choice, Demucs speech removal on the GPU with signed sound links (Spleeter fallback), GPU cost per video. Branch feature/voxcpm-voice, not deployed.
+- 2026-12-01: GPU voice (VoxCPM2 on RunPod): recap narrators + Full movie set B (9 narrators + 28 cloned character voices, Beta), one GPU job per film, per-voice speed in the fit, wake after transcription, Demucs on the GPU, admin GPU card; Gemini/Azure = whole-video fallback.
+- 2026-12-01: admin app no longer hangs on "…" when its saved login is refused (401 on start = back to the sign-in page with "Please log in again."); seen after the old droplet DNS record for recap-admin was removed. DNS for recap-admin now Contabo only.
 - 2026-11-23: High quality card disabled with a red Busy tag when the Gemini voice is fully booked for the chosen video voice reservation per video minute 6 -> 4 (measured). Deployed (web, backend, OTA `ota-202611230745`).
 - 2026-11-20: Added local, Git-ignored Android upload-key configuration for signed release bundles; see `frontend/android/RELEASE.md`.
 
