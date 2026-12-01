@@ -10,7 +10,9 @@ from concurrent.futures import ThreadPoolExecutor
 from gemini_tts import get_text_client as _get_client
 
 MODEL = os.getenv("GEMINI_DUB_MODEL", "gemini-3.8-flash")
-CHUNK_SECONDS = float(os.getenv("GEMINI_DUB_CHUNK_SECONDS", "75"))
+# 50 s (was 75): a real 215 s film was cut 0-102 s (music left no silence near 75 s) and Gemini stopped writing lines after
+# 67 s of that long part, in two runs: 36 lines. With 50 s parts the same film gave 60 lines and nothing was missing (2026-12-01).
+CHUNK_SECONDS = float(os.getenv("GEMINI_DUB_CHUNK_SECONDS", "50"))
 THINKING_BUDGET = int(os.getenv("GEMINI_THINKING_BUDGET", "0"))  # 0 = no hidden reasoning: several times faster
 WORKERS = int(os.getenv("GEMINI_DUB_WORKERS", "6"))
 LANGUAGE_NAMES = {"my": "Burmese (Myanmar)", "en": "English", "th": "Thai", "zh": "Chinese"}
