@@ -69,6 +69,16 @@ def gpu_looks() -> list[dict]:
              "sample_url": f"/api/narrator-samples/LK-{i}.m4a"} for i, grp, label, _, _ in looks.LOOKS if i in GPU_LOOKS]
 
 
+# Speaking speed of each GPU voice relative to the average one (measured 2026-12-01: 20 real lines x 37 voices; 1.10 = takes 10 %
+# longer). Pre-fit and the fit rounds use it, so a fast voice's lines are not cut too short and a slow voice's are not left too long.
+GPU_MODEL = {"a": 0.180, "b": 0.37}   # average GPU voice: seconds per syllable + per clip
+SPEED = {"NAR-01": 0.77, "NAR-02": 0.95, "NAR-03": 0.78, "NAR-04": 1.03, "NAR-05": 1.08, "NAR-06": 0.85, "NAR-07": 0.92, "NAR-08": 1.09, "NAR-09": 0.99, "look:ai": 1.00, "look:alien": 0.93, "look:baby": 1.17, "look:bear": 1.00, "look:bird": 1.03, "look:cat": 1.02, "look:child_girl": 1.12, "look:demon": 1.13, "look:dog": 1.06, "look:dragon": 1.14, "look:drunk": 1.02, "look:fairy": 1.06, "look:fox": 0.96, "look:ghost": 0.96, "look:giant": 0.99, "look:goblin": 1.18, "look:hero": 0.94, "look:monster": 0.97, "look:old_man": 1.13, "look:old_woman": 0.96, "look:small_animal": 0.95, "look:teen_boy": 0.90, "look:teen_girl": 0.95, "look:villain": 1.01, "look:whisper": 1.07, "look:wise_elder": 0.89, "look:witch": 0.87, "look:zombie": 1.14}
+
+
+def speed_factor(voice: str | None) -> float:
+    return SPEED.get(voice, 1.0)
+
+
 class Unavailable(RuntimeError):
     """The endpoint could not voice / separate this time (not set up, error, timeout): use the fallback."""
 

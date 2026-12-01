@@ -211,6 +211,20 @@ ok(len(gl) == 28 and all(os.path.exists(os.path.join("narrator_samples", u["samp
    and client.get(gl[0]["sample_url"]).status_code == 200 and client.get("/api/narrator-samples/LK-robot.m4a").status_code == 404,
    "28 GPU look voices, each with a sample; a look without a GPU voice has none")
 ok(len(client.get("/api/voice-quality").json().get("gpu_looks") or []) == 28, "the app gets the GPU look voices")
+# per-voice speaking speed: the same line is predicted shorter for a fast narrator, longer for a slow one
+import duration_model  # noqa: E402
+t = "ဒီဇာတ်လမ်းလေးက ရိုးရိုးလေးနဲ့ စခဲ့ပေမယ့် နောက်ပိုင်းမှာတော့ အံ့ဩစရာတွေ ဖြစ်လာတယ်။"
+fast, slow = (duration_model.predict(t, pipeline._m(voxcpm_tts.GPU_MODEL, {"voice": v})) for v in ("NAR-01", "look:goblin"))
+ok(fast < duration_model.predict(t, voxcpm_tts.GPU_MODEL) < slow and pipeline._m(voxcpm_tts.GPU_MODEL, {"voice": "Puck"}) == voxcpm_tts.GPU_MODEL,
+   f"line length predicted per GPU voice ({fast:.2f}s NAR-01 < {slow:.2f}s goblin; Gemini voices unchanged)")
+calls = []
+real_rewrite = pipeline._rewrite_lines
+pipeline._rewrite_lines = lambda segs, todo, *a, **k: calls.append(dict(todo)) or {i: segs[i]["translated_text"] for i in todo}
+sgs = [{"start": k * 3.0, "end": k * 3.0 + 2.5, "translated_text": t, "voice": v} for k, v in enumerate(["NAR-01", "look:goblin"])]
+pipeline.prefit_segments(sgs, 6.0, "x", "my", voxcpm_tts.GPU_MODEL, None, (1.3, 1.2))
+pipeline._rewrite_lines = real_rewrite
+ok(calls and list(calls[0]) == [1], f"pre-fit shortens the slow voice's line, keeps the fast narrator's ({calls})")
+ok(pipeline.FIT_LAST_ROUND_MIN == 3, "a later fit round for 3 lines or fewer is skipped")
 for k, sg in enumerate(fake):
     sg.update(speaker="AB"[k % 2], gender=("female", "male")[k % 2], emotion="angry")
     sg["translated_text"] = f"ဇာတ်ကား စာကြောင်း {k + 1} ပါ။"

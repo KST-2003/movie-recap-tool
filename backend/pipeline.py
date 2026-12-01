@@ -311,6 +311,7 @@ def synthesize(text: str, voice: str, path: str, chooser=None, style: str | None
 FIT_FILL = float(os.getenv("FIT_FILL_RATIO", "0.85"))   # a voice shorter than this share of the original speech gets lengthened
 FIT_MIN_GAP = float(os.getenv("FIT_MIN_GAP_SECONDS", "0.5"))  # ...but only if that leaves at least this much dead air
 FIT_ROUNDS = int(os.getenv("FIT_ROUNDS", "2"))
+FIT_LAST_ROUND_MIN = int(os.getenv("FIT_LAST_ROUND_MIN", "3"))   # a later round for this few lines costs ~30 s and one LLM call: skipped
 # Drawn Burmese text is ~1.45x taller than its font size (stacked letters): 0.8 makes our captions ~15% taller than the
 # original subtitle's text box ("slightly bigger"). Tune with CAPTION_SIZE_FACTOR after looking at a result.
 CAPTION_SIZE_FACTOR = float(os.getenv("CAPTION_SIZE_FACTOR", "0.8"))
@@ -472,6 +473,12 @@ def fit_stretch(p) -> tuple[float, float]:
     return keep, 0.95 + (keep - 1.0) * max(FIT_STRETCH_SHARE, 0.0) if keep > 1.0 else 0.95
 
 
+def _m(model: dict, sg: dict) -> dict:
+    """The duration model for ONE line: the job's model scaled by the speed of the line's voice (GPU voices differ up to +-25 %)."""
+    f = voxcpm_tts.speed_factor(sg.get("voice"))
+    return model if f == 1.0 else {"a": model["a"] * f, "b": model["b"] * f}
+
+
 def _plan(dur, upper, want, lengthen=True, stretch=(1.0, 0.95)):
     keep, target = stretch
     if dur > upper * (keep * 1.03 if keep > 1.0 else 1.05):
@@ -485,15 +492,15 @@ def _rewrite_lines(segments, todo, model, language, job_id, time_left=None):
     """todo: {index: (mode, target seconds)}. Asks the LLM for all of them in bulk (~20 lines per request) and checks
     every answer with the duration model; answers that miss the target are re-asked once (text only, no voice).
     Returns {index: new text}."""
-    def target_chars(text, seconds):
-        syll = max((seconds - model["b"]) / model["a"], 1.0)
+    def target_chars(text, seconds, m):
+        syll = max((seconds - m["b"]) / m["a"], 1.0)
         return max(4, int(syll * len(text) / max(duration_model.syllables(text), 1)))
 
     current = {i: segments[i]["translated_text"] for i in todo}
     pending = dict(todo)
     for _ask in range(2):
         items = [{"id": i, "source": segments[i].get("source_text", ""), "current": current[i], "mode": mode,
-                  "target_chars": target_chars(current[i], tgt)} for i, (mode, tgt) in pending.items()]
+                  "target_chars": target_chars(current[i], tgt, _m(model, segments[i]))} for i, (mode, tgt) in pending.items()]
         result = fit_text.rewrite_many(items, language)
         check_cancelled(job_id)
         pending = {}
@@ -502,7 +509,7 @@ def _rewrite_lines(segments, todo, model, language, job_id, time_left=None):
             if not new:
                 continue
             current[i] = new
-            pred = duration_model.predict(new, model)
+            pred = duration_model.predict(new, _m(model, segments[i]))
             if abs(pred - tgt) > 0.15 * tgt:
                 pending[i] = ("shorten" if pred > tgt else "lengthen", tgt)
         if not pending or (time_left and time_left() < 60):
@@ -516,7 +523,7 @@ def prefit_segments(segments, video_duration, job_id, target_language, model, ti
     todo = {}
     for i, sg in enumerate(segments):
         upper, want = _slot_bounds(segments, i, video_duration)
-        plan = _plan(duration_model.predict(sg["translated_text"], model), upper, want, lengthen=False, stretch=stretch)
+        plan = _plan(duration_model.predict(sg["translated_text"], _m(model, sg)), upper, want, lengthen=False, stretch=stretch)
         if plan:
             todo[i] = plan
     print(f"  pre-fit: {len(todo)} of {len(segments)} lines predicted too long for their scene", flush=True)
@@ -528,8 +535,8 @@ def prefit_segments(segments, video_duration, job_id, target_language, model, ti
     new = _rewrite_lines(segments, todo, model, target_language, job_id, time_left)
     kept = 0
     for i in todo:
-        if new[i] != segments[i]["translated_text"] and duration_model.predict(new[i], model) < duration_model.predict(
-                segments[i]["translated_text"], model):
+        if new[i] != segments[i]["translated_text"] and duration_model.predict(new[i], _m(model, segments[i])) < duration_model.predict(
+                segments[i]["translated_text"], _m(model, segments[i])):
             segments[i]["translated_text"] = new[i]
             kept += 1
     print(f"  pre-fit: {kept} lines shortened before voicing", flush=True)
@@ -554,6 +561,9 @@ def fit_segments_to_slots(segments, video_duration, job_id, voice, target_langua
                 todo[i] = plan
         if not todo:
             break
+        if round_no and len(todo) <= FIT_LAST_ROUND_MIN:
+            print(f"  fit round {round_no + 1} skipped: only {len(todo)} line(s) left (the timeline speeds them up)", flush=True)
+            break
         if time_left and time_left() < 75:  # a round needs roughly 20 s of LLM + 30 s of voice
             print(f"  fit round {round_no + 1} skipped: time budget (the timeline will speed up / slow down instead)", flush=True)
             break
@@ -565,7 +575,7 @@ def fit_segments_to_slots(segments, video_duration, job_id, voice, target_langua
         for i, (mode, tgt) in todo.items():
             if current[i] == segments[i]["translated_text"]:
                 continue
-            pred = duration_model.predict(current[i], model)
+            pred = duration_model.predict(current[i], _m(model, segments[i]))
             if (mode == "shorten" and pred < segments[i]["audio_dur"]) or (
                     mode == "lengthen" and pred > segments[i]["audio_dur"]):
                 voiced.append(i)
@@ -780,20 +790,8 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
                     print(f"  {name} transcribe/translate failed ({exc}); trying {order[i + 1]}", flush=True)
         segments.sort(key=lambda s: s["start"])
 
-        # 3b. Shorten lines that will not fit their scene BEFORE paying for any voice.
-        voice_model = dict(edit["voice_model"]) if edit and edit.get("voice_model") else duration_model.default_for(p.get("voice_quality"))
-        stretch = fit_stretch(p)
-        if p["fit_translation"] and fit_available() and not edit and dub:
-            set_job(job_id, stage="Shortening long lines to fit their scenes", progress=31)
-            with pipeline_stage("Pre-fit Translation"):
-                try:
-                    prefit_segments(segments, video_duration, job_id, p["target_language"], voice_model, time_left, stretch)
-                except (JobCancelled, JobTooSlow, gemini_tts.QuotaExceeded):
-                    raise
-                except Exception as exc:   # optional polishing: the film is still made without it
-                    print(f"  pre-fit failed ({exc}); continuing without it", flush=True)
-
-        # 3c. Casting: every line gets its voice. Full movie: one fixed voice per character (the most talkative one gets
+        # 3b. Casting (before pre-fit, which predicts each line with its own voice's speed): every line gets its voice.
+        # Full movie: one fixed voice per character (the most talkative one gets
         # the voice the user picked); lines with a clear emotion get a delivery direction (capped: one request each).
         speakers = None
         chooser = None
@@ -815,6 +813,20 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
         else:
             for sg in segments:
                 sg["voice"] = p["voice_type"]
+
+        # 3c. Shorten lines that will not fit their scene BEFORE paying for any voice.
+        voice_model = dict(edit["voice_model"]) if edit and edit.get("voice_model") else (
+            dict(voxcpm_tts.GPU_MODEL) if voxcpm_tts.is_vox(p.get("reserved_model")) else duration_model.default_for(p.get("voice_quality")))
+        stretch = fit_stretch(p)
+        if p["fit_translation"] and fit_available() and not edit and dub:
+            set_job(job_id, stage="Shortening long lines to fit their scenes", progress=31)
+            with pipeline_stage("Pre-fit Translation"):
+                try:
+                    prefit_segments(segments, video_duration, job_id, p["target_language"], voice_model, time_left, stretch)
+                except (JobCancelled, JobTooSlow, gemini_tts.QuotaExceeded):
+                    raise
+                except Exception as exc:   # optional polishing: the film is still made without it
+                    print(f"  pre-fit failed ({exc}); continuing without it", flush=True)
 
         if dub:
             # 4. Voice-over.
@@ -898,7 +910,8 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
             if p["fit_translation"] and fit_available() and not edit and dub:
                 set_job(job_id, stage="Fitting translation to scene timing", progress=62)
                 with pipeline_stage("Fit Translation To Timing"):
-                    voice_model = duration_model.fit([(sg["translated_text"], sg["audio_dur"]) for sg in segments], voice_model)
+                    voice_model = duration_model.fit([(sg["translated_text"], sg["audio_dur"] / voxcpm_tts.speed_factor(sg.get("voice")))
+                                                       for sg in segments], voice_model)
                     print(f"  voice duration model: {voice_model['a']:.3f}s/syllable + {voice_model['b']:.2f}s", flush=True)
                     try:
                         fit_segments_to_slots(segments, video_duration, job_id, p["voice_type"], p["target_language"],
@@ -1007,7 +1020,8 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
         video_key = None if device else storage.put_output(output_path)  # s3: uploads and removes the local copy
         srt_key = storage.put_output(srt_path)
 
-        voice_model = duration_model.fit([(sg["translated_text"], sg["audio_dur"]) for sg in segments], voice_model)
+        voice_model = duration_model.fit([(sg["translated_text"], sg["audio_dur"] / voxcpm_tts.speed_factor(sg.get("voice")))
+                                                       for sg in segments], voice_model)
         by_index = {sc.audio_index: sc for sc in scenes if sc.audio_index is not None}
         if chooser is not None and chooser.switches and VOICE_SWITCH_WARNING not in warn:
             warn.append(VOICE_SWITCH_WARNING)   # shown with the result (English + Burmese): the voice changed mid-video
