@@ -829,6 +829,7 @@ When a rule in this file changes (keeping days, free re-renders, limits), update
 
 - 2026-12-01: GPU voice (VoxCPM2 on RunPod): recap narrators + Full movie set B (9 narrators + 28 cloned character voices, Beta), one GPU job per film, per-voice speed in the fit, wake after transcription, Demucs on the GPU, admin GPU card; Gemini/Azure = whole-video fallback.
 - 2026-12-01: admin app no longer hangs on "…" when its saved login is refused (401 on start = back to the sign-in page with "Please log in again."); seen after the old droplet DNS record for recap-admin was removed. DNS for recap-admin now Contabo only.
+- 2026-12-01: OTA bundle `ota-202612011241` published (GPU voice UI, referral login field + invite code, Help & FAQ); previous manifest kept as `latest.json.before-202612011241`.
 - 2026-12-01: admin can watch the reviewed video from the Reviews page.
 - 2026-12-01: Help & FAQ page (25 questions, search, no model names / prices); superadmin makes referral codes for admins.
 - 2026-12-01: referral codes (admins make codes, normal users get a personal invite code, accounts carry one via Add user / Manage / the user once in the app, superadmin sees users per admin); admin Add user form crash fixed.
