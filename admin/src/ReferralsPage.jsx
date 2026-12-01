@@ -43,6 +43,7 @@ export default function ReferralsPage() {
   const { data, error, loading, reload } = useApi(`/api/admin/referral-codes${adminFilter ? `?admin_id=${adminFilter}` : ''}`);
   const [note, setNote] = useState('');
   const [own, setOwn] = useState('');   // the admin's own code text (empty = random)
+  const [forAdmin, setForAdmin] = useState('');   // superadmin: make the code for this admin ('' = for yourself)
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -50,7 +51,7 @@ export default function ReferralsPage() {
   const all = !!data?.can_see_all;
 
   const run = async (fn) => { setBusy(true); setErr(''); try { await fn(); await reload(); } catch (e) { setErr(trs(errText(e))); } finally { setBusy(false); } };
-  const create = (e) => { e.preventDefault(); run(async () => { await axios.post('/api/admin/referral-codes', { note: note.trim() || null, code: own.trim() || null }); setNote(''); setOwn(''); }); };
+  const create = (e) => { e.preventDefault(); run(async () => { await axios.post('/api/admin/referral-codes', { note: note.trim() || null, code: own.trim() || null, admin_id: forAdmin ? Number(forAdmin) : null }); setNote(''); setOwn(''); }); };
   const toggle = (c) => run(() => axios.patch(`/api/admin/referral-codes/${c.id}`, { active: !c.active }));
   const remove = (c) => { if (window.confirm(tr('Delete the code {c}? It has not been used yet.', { c: c.code }))) run(() => axios.delete(`/api/admin/referral-codes/${c.id}`)); };
 
@@ -90,6 +91,12 @@ export default function ReferralsPage() {
 
       <Card title={tr('New code')}>
         <form onSubmit={create} className="flex flex-col gap-2 sm:flex-row">
+          {all && data?.admins?.length > 1 && (
+            <select className={`${field} sm:w-44`} value={forAdmin} onChange={(e) => setForAdmin(e.target.value)} aria-label={tr('Code for')}>
+              <option value="">{tr('For me')}</option>
+              {data.admins.map((a) => <option key={a.id} value={a.id}>{tr('For {a}', { a: a.label })}</option>)}
+            </select>
+          )}
           <div className="flex shrink-0 items-center rounded-2xl border border-violet-200 bg-violet-50 pl-3 sm:w-56">
             <span className="font-mono text-sm text-ink-soft">RC-</span>
             <input className="min-w-0 flex-1 bg-transparent px-1 py-2 font-mono text-sm uppercase text-ink outline-none placeholder:font-sans placeholder:normal-case" maxLength={12}

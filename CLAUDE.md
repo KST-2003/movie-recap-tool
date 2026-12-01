@@ -224,6 +224,8 @@ Owner: admins bring in users; the owner wants to know who brought whom. **No rew
   Only the superadmin sees user-owned codes (sky "user" tag on the Referrals page, `owner_is_user`); other admins see only their own codes. No reward yet.
 - **Admins choose their own code or a random one (owner, 2026-12-01):** the "New code" form has an optional `RC-` field: 4-12 letters / numbers (e.g. their name,
   `KYAW2026`; `referrals.custom_code`, taken = 409), empty = random 8 characters. Typed codes are found with or without `RC-` (`find_active` tries both).
+- **The superadmin can make a code FOR an admin (owner, 2026-12-01):** "New code" has a "For me / For <admin>" select (superadmin only, `NewCode.admin_id`; the code
+  belongs to that admin, who sees it as their own; audit `for_admin`). Admins can still make their own.
 - **Where a user types a code = the LOGIN page (owner, 2026-12-01):** users only ever log in with the username + password the admin gave them, so the login form has
   an optional "Referral code (optional)" field (`Credentials.referral_code` -> `referrals.use_on_login`): used only when the account has no code yet (an account that
   has one ignores the field, e.g. on another device); a wrong or own code answers 400 and the login does not finish (the user fixes or clears the field); 10 tries an
@@ -814,8 +816,16 @@ Qwen3-ASR not built.
 
 ## 8. Changelog
 
+### Help & FAQ page in the user app (2026-12-01)
+`frontend/src/FaqPage.jsx`: 25 questions in 5 groups (getting started, making a video, editing, minutes, my videos & account), English + Burmese in the file
+itself (Burmese AI-written, needs a native read), search box (all words must appear in the question or answer, either language), tap to open. Menu: "Help & FAQ"
+in the desktop sidebar; on phones in the account sheet (the bottom bar stays at 5 tabs). **Rule: the texts never name the AI models / providers (Gemini, Azure,
+VoxCPM, RunPod, Google...) and never quote prices (owner: confidential).** Phone app texts differ where the app does (no links, top up on the website).
+When a rule in this file changes (keeping days, free re-renders, limits), update the FAQ too.
+
 - 2026-12-01: GPU voice (VoxCPM2 on RunPod): recap narrators + Full movie set B (9 narrators + 28 cloned character voices, Beta), one GPU job per film, per-voice speed in the fit, wake after transcription, Demucs on the GPU, admin GPU card; Gemini/Azure = whole-video fallback.
 - 2026-12-01: admin app no longer hangs on "…" when its saved login is refused (401 on start = back to the sign-in page with "Please log in again."); seen after the old droplet DNS record for recap-admin was removed. DNS for recap-admin now Contabo only.
+- 2026-12-01: Help & FAQ page (25 questions, search, no model names / prices); superadmin makes referral codes for admins.
 - 2026-12-01: referral codes (admins make codes, normal users get a personal invite code, accounts carry one via Add user / Manage / the user once in the app, superadmin sees users per admin); admin Add user form crash fixed.
 - 2026-11-23: High quality card disabled with a red Busy tag when the Gemini voice is fully booked for the chosen video voice reservation per video minute 6 -> 4 (measured). Deployed (web, backend, OTA `ota-202611230745`).
 - 2026-11-20: Added local, Git-ignored Android upload-key configuration for signed release bundles; see `frontend/android/RELEASE.md`.

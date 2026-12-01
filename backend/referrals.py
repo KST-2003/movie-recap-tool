@@ -253,19 +253,28 @@ def list_codes(admin_id: int | None = None, admin: User = Depends(_require_admin
             out["by_admin"] = sorted(summary.values(), key=lambda a: (-a["users"], a["admin_label"] or ""))
             out["referred_total"] = int(s.execute(select(func.count()).select_from(User).where(User.referral_code_id.is_not(None))).scalar_one())
             out["users_total"] = int(s.execute(select(func.count()).select_from(User).where(User.is_admin.is_(False))).scalar_one())
+            out["admins"] = [{"id": i, "label": e} for i, e in s.execute(select(User.id, User.email).where(User.is_admin.is_(True)).order_by(User.email)).all()]
         return out
 
 
 class NewCode(BaseModel):
     note: str | None = Field(None, max_length=120)
     code: str | None = Field(None, max_length=40)   # optional: the admin's own code (empty = a random one)
+    admin_id: int | None = None                      # superadmin only: make the code FOR this admin (owner, 2026-12-01)
 
 
 @admin_router.post("")
 def create_code(body: NewCode, admin: User = Depends(_require_admin)):
     from admin.routes import _audit
     with Session() as s:
-        have = s.execute(select(func.count()).select_from(ReferralCode).where(ReferralCode.admin_id == admin.id)).scalar_one()
+        owner = admin
+        if body.admin_id is not None and body.admin_id != admin.id:
+            if not admin.is_superadmin:
+                raise HTTPException(status_code=403, detail="Only the owner can make codes for other admins.")
+            owner = s.get(User, body.admin_id)
+            if owner is None or not owner.is_admin:
+                raise HTTPException(status_code=400, detail="Codes can only be given to admin accounts.")
+        have = s.execute(select(func.count()).select_from(ReferralCode).where(ReferralCode.admin_id == owner.id)).scalar_one()
         if have >= MAX_CODES_PER_ADMIN:
             raise HTTPException(status_code=400, detail=f"You can have at most {MAX_CODES_PER_ADMIN} referral codes.")
         if (body.code or "").strip():
@@ -274,10 +283,10 @@ def create_code(body: NewCode, admin: User = Depends(_require_admin)):
                 raise HTTPException(status_code=409, detail=TAKEN)
         else:
             code = make_code(s)
-        row = ReferralCode(code=code, admin_id=admin.id, admin_label=admin.email, note=(body.note or "").strip() or None, active=True)
+        row = ReferralCode(code=code, admin_id=owner.id, admin_label=owner.email, note=(body.note or "").strip() or None, active=True)
         s.add(row)
         s.flush()
-        _audit(s, admin, "referral.create", "referral", row.id, row.code, {"note": row.note})
+        _audit(s, admin, "referral.create", "referral", row.id, row.code, {"note": row.note, **({"for_admin": owner.email} if owner.id != admin.id else {})})
         s.commit()
         return _row(row, 0, 0)
 

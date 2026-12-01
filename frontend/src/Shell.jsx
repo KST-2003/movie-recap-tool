@@ -10,6 +10,7 @@ const ICONS = {
   history: <><rect x="3" y="5" width="18" height="14" rx="3" /><path d="M10 9.5v5l4.5-2.5z" /></>,
   topup: <><rect x="3" y="6" width="18" height="13" rx="3" /><path d="M3 10.5h18M7 15h3" /></>,
   usage: <path d="M5 19V11M12 19V5M19 19v-6" />,
+  help: <><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.3 2.4c-.5.2-.8.6-.8 1.1v.5M12 16.5h.01" /></>,
   presets: <><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></>,
 };
 const NAV = [
@@ -18,6 +19,7 @@ const NAV = [
   ['history', 'My videos', 'Videos'],
   ['topup', 'Top up', 'Top up'],
   ['usage', 'My usage', 'Usage'],
+  ['help', 'Help & FAQ', 'Help'],
 ];
 function Icon({ name, className = 'h-5 w-5' }) {
   return <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICONS[name]}</svg>;
@@ -26,6 +28,7 @@ function Icon({ name, className = 'h-5 w-5' }) {
 // The store app (Capacitor) has no Top up page and shows no bought-minutes balance for now: Apple / Google want their own in-app purchase for
 // digital goods, so the bank-QR top-up stays on the website until that is decided. (App.jsx also hides the page itself.)
 const NAV_SHOWN = isNative ? NAV.filter(([key]) => key !== 'topup') : NAV;
+const TABS = NAV_SHOWN.filter(([key]) => key !== 'help');   // phone bottom bar: Help is in the account sheet instead (no room for a 6th tab)
 
 const mins = (seconds) => Math.max(0, seconds || 0) / 60;
 
@@ -97,7 +100,7 @@ function ReferralBox({ account, onReferral }) {
   );
 }
 
-function AccountBox({ account, onLogout, onDeleteAccount, onReferral, onInvite }) {
+function AccountBox({ account, onLogout, onDeleteAccount, onReferral, onInvite, onHelp }) {
   const { tr } = useI18n();
   const [appVersion, setAppVersion] = useState(null);   // phone app only: app version + OTA bundle
   useEffect(() => { nativeVersionLabel().then(setAppVersion); }, []);
@@ -127,6 +130,7 @@ function AccountBox({ account, onLogout, onDeleteAccount, onReferral, onInvite }
         </div>
       )}
       <div className="mt-auto space-y-3">
+        {onHelp && <button type="button" onClick={onHelp} className="block text-sm font-medium text-violet-600 hover:underline">{tr('Help & FAQ')}</button>}
         {account && <p className="text-xs text-ink-soft break-all">{account.email}</p>}
         <div className="flex items-center justify-between">
           <LangSwitch />
@@ -191,7 +195,7 @@ export default function Shell({ view, setView, account, onLogout, onDeleteAccoun
               <Brand size="text-lg" icon="h-9 w-9" />
               <button type="button" aria-label={tr('Close menu')} onClick={() => setOpen(false)} className="h-8 w-8 rounded-full bg-violet-50 text-ink-soft">✕</button>
             </div>
-            <AccountBox account={account} onLogout={onLogout} onReferral={onReferral} onInvite={onInvite} onDeleteAccount={() => { setOpen(false); onDeleteAccount?.(); }} />
+            <AccountBox account={account} onLogout={onLogout} onReferral={onReferral} onInvite={onInvite} onHelp={() => { setOpen(false); setView('help'); }} onDeleteAccount={() => { setOpen(false); onDeleteAccount?.(); }} />
           </div>
         </div>
       )}
@@ -200,7 +204,7 @@ export default function Shell({ view, setView, account, onLogout, onDeleteAccoun
 
       {/* Phones: bottom tab bar */}
       <nav className="lg:hidden fixed inset-x-0 bottom-0 z-30 flex items-stretch justify-around gap-1 rounded-t-[1.75rem] border-t border-violet-100 bg-white/95 px-3 pt-2 pb-[max(0.5rem,var(--safe-bottom))] shadow-[0_-10px_30px_-12px_rgba(139,92,246,0.3)] backdrop-blur">
-        {NAV_SHOWN.map(([key, label, short]) => (
+        {TABS.map(([key, label, short]) => (
           <button key={key} type="button" onClick={() => setView(key)} aria-label={tr(label)} aria-current={view === key ? 'page' : undefined}
             className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-medium ${view === key ? 'bg-violet-100 text-violet-600' : 'text-ink-faint'}`}>
             <Icon name={key} className={`h-5 w-5 transition-transform duration-300 ${view === key ? 'scale-110 -translate-y-0.5' : ''}`} />

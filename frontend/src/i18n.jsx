@@ -195,6 +195,11 @@ const MY = {
   // referral code (Shell.jsx ReferralBox)
   'Referral code': 'ရည်ညွှန်းကုဒ်',
   'Referral code (optional)': 'ရည်ညွှန်းကုဒ် (မထည့်လည်းရ)',
+  'Help & FAQ': 'အကူအညီ နှင့် မေးလေ့ရှိသောမေးခွန်းများ',
+  'Help': 'အကူအညီ',
+  'Answers to common questions about Recat Studio.': 'Recat Studio နှင့်ပတ်သက်၍ မေးလေ့ရှိသော မေးခွန်းများ၏ အဖြေများ။',
+  'Search questions…': 'မေးခွန်းများ ရှာရန်…',
+  'No questions match. Try other words, or contact the admin.': 'ကိုက်ညီသော မေးခွန်း မရှိပါ။ အခြားစကားလုံးဖြင့် ရှာကြည့်ပါ သို့မဟုတ် admin ကို ဆက်သွယ်ပါ။',
   'Get my invite code': 'ကျွန်ုပ်၏ ဖိတ်ခေါ်ကုဒ် ယူရန်',
   'My invite code': 'ကျွန်ုပ်၏ ဖိတ်ခေါ်ကုဒ်',
   'Copied': 'ကူးယူပြီး',

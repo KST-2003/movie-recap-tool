@@ -159,4 +159,12 @@ ok(c.post("/api/referral", json={"code": "kyaw2026"}, headers=Z["zed"]).json().g
 ok(c.post("/api/referral", json={"code": "RC-KYAW2026"}, headers=Z["zoe"]).json().get("referral_code") == "RC-KYAW2026", "... or with RC-")
 ok(c.post("/api/referral", json={"code": "RC-RCMOVIE"}, headers=Z["zia"]).json().get("referral_code") == rc["code"], "a custom code starting with RC is found too")
 
+# ---------- the owner makes a code FOR an admin ----------
+g = c.post("/api/admin/referral-codes", json={"admin_id": ids["ben"], "code": "BEN2026"}, headers=BOSS)
+ok(g.status_code == 200 and g.json()["admin_id"] == ids["ben"] and g.json()["admin_label"] == "ben", "the owner gives Ben a code")
+ok(any(i["code"] == "RC-BEN2026" for i in c.get("/api/admin/referral-codes", headers=BEN).json()["items"]), "Ben sees it as his own code")
+ok(c.post("/api/admin/referral-codes", json={"admin_id": ids["ben"]}, headers=ANN).status_code == 403, "an admin cannot make codes for another admin")
+ok(c.post("/api/admin/referral-codes", json={"admin_id": ids["uma"]}, headers=BOSS).status_code == 400, "codes are only given to admins")
+ok(any(a["label"] == "ben" for a in c.get("/api/admin/referral-codes", headers=BOSS).json()["admins"]), "the owner gets the list of admins to choose from")
+
 print("all referral checks passed")

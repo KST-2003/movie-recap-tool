@@ -2,6 +2,11 @@
 // Merged into MY by i18n.jsx (a key that already exists there keeps its old text).
 // NOTE: written by an AI assistant: have a native Burmese speaker review the wording before launch.
 export const ADMIN_MY = {
+  "Code for": "ကုဒ် ပိုင်ရှင်",
+  "For me": "ကျွန်ုပ်အတွက်",
+  "For {a}": "{a} အတွက်",
+  "Only the owner can make codes for other admins.": "အခြား admin များအတွက် ကုဒ်ကို ပိုင်ရှင်သာ ပြုလုပ်နိုင်သည်။",
+  "Codes can only be given to admin accounts.": "ကုဒ်များကို admin အကောင့်များကိုသာ ပေးနိုင်သည်။",
   "Your code (optional)": "ကိုယ်ပိုင်ကုဒ် (မထည့်လည်းရ)",
   "Choose your own code (4-12 letters or numbers, e.g. KYAW2026) or leave it empty for a random one.": "ကိုယ်ပိုင်ကုဒ် (စာလုံး သို့မဟုတ် ဂဏန်း ၄ မှ ၁၂ လုံး၊ ဥပမာ KYAW2026) ရွေးပါ၊ သို့မဟုတ် ကျပန်းကုဒ်အတွက် ဗလာထားပါ။",
   "A code is 4 to 12 letters or numbers, e.g. KYAW2026.": "ကုဒ်သည် စာလုံး သို့မဟုတ် ဂဏန်း ၄ မှ ၁၂ လုံး ဖြစ်ရမည်၊ ဥပမာ KYAW2026။",

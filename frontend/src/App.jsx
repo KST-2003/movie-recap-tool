@@ -17,6 +17,7 @@ import UsageDashboard from './UsageDashboard.jsx';
 import HistoryPage from './HistoryPage.jsx';
 import TopUpPage from './TopUpPage.jsx';
 import PresetsPage from './PresetsPage.jsx';
+import FaqPage from './FaqPage.jsx';
 import DeleteAccountDialog from './DeleteAccountDialog.jsx';
 import PresetPicker from './PresetPicker.jsx';
 import PostBanner from './PostBanner.jsx';
@@ -1584,6 +1585,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       </div>
       {(view === 'history' || visitedPages.history) && <div hidden={view !== 'history'}><HistoryPage apiBase={API_BASE} active={view === 'history'} refreshKey={usageKey} onOpen={openJob} /></div>}
       {!isNative && (view === 'topup' || visitedPages.topup) && <div hidden={view !== 'topup'}><TopUpPage apiBase={API_BASE} active={view === 'topup'} onChanged={refreshAccount} /></div>}
+      {view === 'help' && <FaqPage />}
       {(view === 'usage' || visitedPages.usage) && <div hidden={view !== 'usage'}><UsageDashboard apiBase={API_BASE} active={view === 'usage'} refreshKey={usageKey} /></div>}
       {(view === 'presets' || visitedPages.presets) && <div ref={presetsPageRef} hidden={view !== 'presets'}><PresetsPage apiBase={API_BASE} active={view === 'presets'} onUse={(p) => { applyPreset(p); setView('create'); }} /></div>}
     </Shell>
