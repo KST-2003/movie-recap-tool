@@ -60,7 +60,8 @@ def current() -> str | None:
     return _job.get()
 
 
-def add(model: str, *, inp=0, audio_in=0, out=0, audio_out=0, chars=0, gpu_s=0.0, est=False, job_id: str | None = None):
+def add(model: str, *, inp=0, audio_in=0, out=0, audio_out=0, chars=0, gpu_s=0.0, est=False, job_id: str | None = None,
+        wait_s: float | None = None, cold: bool = False):
     job_id = job_id or _job.get()
     if not job_id or not model:
         return
@@ -74,6 +75,12 @@ def add(model: str, *, inp=0, audio_in=0, out=0, audio_out=0, chars=0, gpu_s=0.0
         m["chars"] = m.get("chars", 0) + int(chars or 0)
         if gpu_s:
             m["gpu_s"] = round(m.get("gpu_s", 0.0) + float(gpu_s), 3)   # GPU seconds on our RunPod endpoint (voxcpm_tts)
+        if wait_s is not None:   # RunPod job: seconds it waited for a worker; cold = a worker had to start (start-up is billed)
+            m["wait_s"] = round(m.get("wait_s", 0.0) + float(wait_s), 2)
+            m["wait_max"] = round(max(m.get("wait_max", 0.0), float(wait_s)), 2)
+            if cold:
+                m["cold"] = m.get("cold", 0) + 1
+                m["cold_wait_s"] = round(m.get("cold_wait_s", 0.0) + float(wait_s), 2)
         m["est"] += 1 if est else 0
 
 

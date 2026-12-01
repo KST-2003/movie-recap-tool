@@ -328,5 +328,21 @@ except RuntimeError as exc:   # onnxruntime not installed here: the fallback was
     ok("Spleeter" in str(exc) or "model" in str(exc), f"GPU down -> fell through to the local models ({exc})")
 RP["fail"] = False
 
+# ---------- admin GPU card: waits, cold starts, estimated bill ----------
+import usage  # noqa: E402
+from db import User  # noqa: E402
+with Session() as s:
+    s.query(User).filter(User.email == "t@example.com").update({"is_admin": True}); s.commit()
+with Session() as s:
+    gj = next(j.id for j in s.query(Job).all() if (j.params or {}).get("reserved_model") == voxcpm_tts.MODEL)
+usage.add(voxcpm_tts.MODEL, job_id=gj, gpu_s=20.0, wait_s=75.0, cold=True)
+usage.flush(gj, force=True)
+g = client.get("/api/admin/gpu?days=2", headers=H).json()
+t = g["total"]
+ok(t["gpu_videos"] >= 3 and t["set_b"] >= 1 and t["recap_gpu"] >= 1 and t["cold"] >= 1 and t["wait_max"] >= 75.0
+   and t["billed_s"] >= t["run_s"] + 75.0 + g["idle_seconds"] and t["est_thb"] > 0,
+   f"admin GPU card: videos per set, cold starts, longest wait, estimated bill incl. start-up + idle ({t})")
+ok(client.get("/api/admin/gpu").status_code == 401, "GPU card needs an admin login")
+
 print(f"ALL OK ({passed} checks)")
 sys.exit(0)

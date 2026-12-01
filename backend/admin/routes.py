@@ -1,5 +1,6 @@
 """Admin API for the dashboard (/api/admin/*). Every route needs a logged-in user with is_admin = True
 (make one with `python manage.py create-user EMAIL PASSWORD --admin`)."""
+import os
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -67,6 +68,60 @@ def _iso(dt):
 
 
 # ---------- overview ----------
+
+GPU_IDLE_SECONDS = float(os.getenv("GPU_IDLE_SECONDS", "60"))   # = the endpoint's idle timeout (RunPod -> endpoint -> Edit)
+
+
+@router.get("/gpu")
+def gpu_stats(days: int = 14):
+    """GPU voice (RunPod) per day, from each video's recorded usage: videos by voice set, cold starts, waits, GPU seconds and an
+    ESTIMATED bill = run time + cold start-ups (their wait) + one idle period per cold start (each started worker idles once
+    before it stops). Compare with RunPod -> Billing; the real idle time depends on how close videos come."""
+    import voxcpm_tts
+    days = min(max(days, 1), 90)
+    first = _day_start() - timedelta(days=days - 1)
+    table, rate = usage_log.prices(), runtime_settings.usd_thb()
+    price = ((table.get(voxcpm_tts.MODEL) or {}).get("gpu_s") or 0.0) / 1e6   # USD per GPU second
+    zero = {"set_a": 0, "set_b": 0, "recap_gpu": 0, "fallbacks": 0, "gpu_jobs": 0, "cold": 0, "wait_s": 0.0, "wait_max": 0.0,
+            "run_s": 0.0, "cold_wait_s": 0.0, "demucs_jobs": 0}
+    series = {(first + timedelta(days=i)).date().isoformat(): dict(zero) for i in range(days)}
+    with Session() as s:
+        rows = s.execute(select(Job.created_at, Job.status, Job.params, Job.data).where(Job.created_at >= first)).all()
+    for created, status, params, data in rows:
+        d = series.get(created.date().isoformat())
+        if d is None:
+            continue
+        p, data = params or {}, data or {}
+        u = data.get("usage") or {}
+        planned = voxcpm_tts.is_vox(p.get("reserved_model"))
+        if planned:
+            d["recap_gpu" if p.get("mode") != "full" else "set_b"] += 1
+            proj = ((data.get("result") or {}).get("project") or {})
+            if status == "done" and proj and not voxcpm_tts.is_vox(proj.get("tts_model")):
+                d["fallbacks"] += 1
+        elif p.get("mode") == "full" and p.get("voice_quality") != "standard" and p.get("output") != "subtitles" and not p.get("edit"):
+            d["set_a"] += 1
+        for model in (voxcpm_tts.MODEL, voxcpm_tts.DEMUCS):
+            g = u.get(model) or {}
+            d["gpu_jobs"] += g.get("calls", 0)
+            d["demucs_jobs"] += g.get("calls", 0) if model == voxcpm_tts.DEMUCS else 0
+            d["cold"] += g.get("cold", 0)
+            d["wait_s"] += g.get("wait_s", 0.0)
+            d["wait_max"] = max(d["wait_max"], g.get("wait_max", 0.0))
+            d["run_s"] += g.get("gpu_s", 0.0)
+            d["cold_wait_s"] += g.get("cold_wait_s", 0.0)
+    out = []
+    for day, d in series.items():
+        billed = d["run_s"] + d["cold_wait_s"] + d["cold"] * GPU_IDLE_SECONDS
+        out.append({"day": day, **{k: round(v, 1) if isinstance(v, float) else v for k, v in d.items()},
+                    "gpu_videos": d["set_b"] + d["recap_gpu"], "billed_s": round(billed, 1), "est_thb": round(billed * price * rate, 2)})
+    tot = {k: sum(x[k] for x in out) for k in ("set_a", "set_b", "recap_gpu", "fallbacks", "gpu_jobs", "cold", "run_s", "billed_s", "est_thb", "gpu_videos", "demucs_jobs")}
+    tot["wait_avg"] = round(sum(x["wait_s"] for x in out) / tot["gpu_jobs"], 1) if tot["gpu_jobs"] else 0.0
+    tot["wait_max"] = max((x["wait_max"] for x in out), default=0.0)
+    tot["thb_per_gpu_video"] = round(tot["est_thb"] / tot["gpu_videos"], 2) if tot["gpu_videos"] else None
+    return {"enabled": voxcpm_tts.enabled(), "idle_seconds": GPU_IDLE_SECONDS, "usd_per_gpu_second": price, "usd_thb": rate,
+            "series": out, "total": {k: round(v, 2) if isinstance(v, float) else v for k, v in tot.items()}}
+
 
 @router.get("/overview")
 def overview(days: int = 14):

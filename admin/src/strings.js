@@ -2,6 +2,20 @@
 // Merged into MY by i18n.jsx (a key that already exists there keeps its old text).
 // NOTE: written by an AI assistant: have a native Burmese speaker review the wording before launch.
 export const ADMIN_MY = {
+  "GPU voice (last 14 days)": "GPU အသံ (နောက်ဆုံး ၁၄ ရက်)",
+  "GPU videos": "GPU ဗီဒီယိုများ",
+  "set B {b} · recap {r} · set A {a}": "set B {b} · recap {r} · set A {a}",
+  "Cold starts": "စက်အသစ်စတင်ရမှု",
+  "{pct}% of {n} GPU jobs": "GPU အလုပ် {n} ခုအနက် {pct}%",
+  "Wait for a worker": "စက်စောင့်ချိန်",
+  "longest {s} s": "အကြာဆုံး {s} စက္ကန့်",
+  "Estimated GPU bill": "ခန့်မှန်း GPU ကုန်ကျစရိတ်",
+  "{thb} THB per GPU video": "GPU ဗီဒီယိုတစ်ခုလျှင် {thb} THB",
+  "Fell back to Gemini": "Gemini သို့ ပြောင်းသုံးရမှု",
+  "{n} speech removals on the GPU": "GPU ဖြင့် စကားသံဖယ်ရှားမှု {n} ကြိမ်",
+  "GPU videos per day": "တစ်ရက်ချင်း GPU ဗီဒီယိုများ",
+  "Estimated GPU bill per day": "တစ်ရက်ချင်း ခန့်မှန်း GPU ကုန်ကျစရိတ်",
+  "Estimate = GPU run time + worker start-ups + one idle period ({idle} s) per start-up. Compare with RunPod → Billing; set GPU_IDLE_SECONDS to the endpoint’s idle timeout.": "ခန့်မှန်းချက် = GPU အလုပ်လုပ်ချိန် + စက်စတင်ချိန် + စတင်မှုတစ်ကြိမ်လျှင် အားနေချိန် ({idle} စက္ကန့်)။ RunPod → Billing နှင့် တိုက်စစ်ပါ။ GPU_IDLE_SECONDS ကို endpoint ၏ idle timeout နှင့် ညီအောင် ထားပါ။",
   "{email} deleted their own account": "{email} သည် ကိုယ့်အကောင့်ကို ကိုယ်တိုင်ဖျက်ခဲ့သည်",
   "Presets": "ပရီဆက်များ",
   "New preset": "ပရီဆက်အသစ်",

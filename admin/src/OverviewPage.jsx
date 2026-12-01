@@ -2,6 +2,7 @@ import React from 'react';
 import { RefreshCw, AlertTriangle as TriangleAlert } from 'lucide-react';
 import { useI18n } from './i18n.jsx';
 import { Card, Stat, DayBars, useApi, ErrorBox, Loading } from './ui.jsx';
+import GpuCard from './GpuCard.jsx';
 
 export default function Overview({ go }) {
   const { tr } = useI18n();
@@ -60,6 +61,7 @@ export default function Overview({ go }) {
           <DayBars series={data.series} valueKey="minutes" unit={tr('min')} color="#38bdf8" />
         </Card>
       </div>
+      <GpuCard />
     </div>
   );
 }

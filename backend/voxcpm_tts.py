@@ -194,11 +194,15 @@ def _wait(job_ids: list[str], deadline: float, check=None, on_done=None) -> dict
         raise
 
 
+COLD_WAIT_SECONDS = 10.0   # a job that waited longer for a worker counts as a cold start (a warm worker answers in < 1 s)
+
+
 def _record(model: str, st: dict):
     """GPU seconds of one finished job -> this video's cost (worker run time; the cold-start part of delayTime is not counted)."""
     try:
         import usage
-        usage.add(model, gpu_s=float(st.get("executionTime") or 0) / 1000.0)
+        wait = float(st.get("delayTime") or 0) / 1000.0
+        usage.add(model, gpu_s=float(st.get("executionTime") or 0) / 1000.0, wait_s=wait, cold=wait > COLD_WAIT_SECONDS)
     except Exception:
         pass
 
