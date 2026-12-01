@@ -928,7 +928,11 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   const maintenance = !!queue?.maintenance && !loading && !resultVideoUrl;
 
   return (
-    <Shell view={view} setView={setView} menuOpen={menuOpen} onMenuChange={setMenuOpen} account={account} onLogout={() => logout()} onDeleteAccount={() => setShowDelete(true)}>
+    <Shell view={view} setView={setView} menuOpen={menuOpen} onMenuChange={setMenuOpen} account={account} onLogout={() => logout()} onDeleteAccount={() => setShowDelete(true)}
+      onReferral={async (code) => {
+        try { const { data } = await axios.post(`${API_BASE}/api/referral`, { code }); setAccount((a) => (a ? { ...a, referral_code: data.referral_code } : a)); }
+        catch (e) { throw new Error(e?.response?.data?.detail || 'Request failed'); }
+      }}>
       {showDelete && <DeleteAccountDialog apiBase={API_BASE} onClose={() => setShowDelete(false)} onDeleted={() => { setShowDelete(false); logout(tr('Your account was deleted. Thank you for using Recat.')); }} />}
       {splash && <Splash onDone={() => setSplash(false)} />}
       {dragOver && view === 'create' && (

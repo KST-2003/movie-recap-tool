@@ -1,0 +1,245 @@
+"""Referral codes: an admin makes a code and gives it to people they bring in; an account that uses the code is counted as that admin's.
+No reward is attached (yet): it only tells the owner which admin brought which users.
+
+A code reaches an account in two ways:
+  - the admin types it in "Add user" (or later in Manage) when making the login, or
+  - the user enters it once in the user app (account box -> "Referral code").
+Admins see their own codes and the accounts that used them; the superadmin sees every admin's codes and totals.
+Codes are never deleted once used (switched off instead), so the history stays."""
+import re
+import secrets
+from datetime import timezone
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+
+import auth
+import ratelimit
+from db import ReferralCode, Session, User, utcnow
+
+CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"   # no 0/O/1/I/L: easy to read out or type from a message
+CODE_PREFIX = "RC-"
+CODE_RE = re.compile(r"^RC-[A-Z0-9]{4,12}$")
+MAX_CODES_PER_ADMIN = 50
+INVALID = "That referral code is not valid."
+ALREADY = "Your account already has a referral code."
+
+router = APIRouter()
+admin_router = APIRouter(prefix="/api/admin/referral-codes")
+
+
+def _iso(dt):
+    if not dt:
+        return None
+    return (dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt).isoformat()
+
+
+def normalize(code: str | None) -> str:
+    """Users type codes in any case, with spaces or without the prefix: 'rc k7m2 pq9x', 'K7M2PQ9X' -> 'RC-K7M2PQ9X'."""
+    alnum = re.sub(r"[^A-Z0-9]", "", (code or "").upper())
+    if len(alnum) == 10 and alnum.startswith("RC"):
+        alnum = alnum[2:]
+    return CODE_PREFIX + alnum if alnum else ""
+
+
+def make_code(s) -> str:
+    while True:
+        code = CODE_PREFIX + "".join(secrets.choice(CODE_ALPHABET) for _ in range(8))
+        if not s.execute(select(ReferralCode.id).where(ReferralCode.code == code)).first():
+            return code
+
+
+def find_active(s, code: str | None):
+    """The active code row for what was typed, or None."""
+    c = normalize(code)
+    if not c or not CODE_RE.match(c):
+        return None
+    return s.execute(select(ReferralCode).where(ReferralCode.code == c, ReferralCode.active.is_(True))).scalar_one_or_none()
+
+
+def attach(user: User, row: ReferralCode) -> None:
+    user.referral_code_id = row.id
+    user.referred_at = utcnow()
+
+
+def info(row: ReferralCode | None) -> dict | None:
+    if row is None:
+        return None
+    return {"code_id": row.id, "code": row.code, "admin_id": row.admin_id, "admin_label": row.admin_label, "note": row.note}
+
+
+def info_map(s, users) -> dict[int, dict]:
+    """{user id: referral info} for the given users (only those that have a code)."""
+    ids = {u.referral_code_id for u in users if u.referral_code_id}
+    if not ids:
+        return {}
+    rows = {r.id: r for r in s.execute(select(ReferralCode).where(ReferralCode.id.in_(ids))).scalars().all()}
+    return {u.id: info(rows.get(u.referral_code_id)) for u in users if u.referral_code_id in rows}
+
+
+def visible_to(viewer: User, ref: dict | None) -> dict | None:
+    """The superadmin sees every account's referral; an admin only those that came with one of THEIR codes."""
+    if ref is None:
+        return None
+    return ref if viewer.is_superadmin or ref.get("admin_id") == viewer.id else None
+
+
+def code_of(user: User) -> str | None:
+    """For /api/auth/me: the code the user's account carries (the user sees only the code, not who owns it)."""
+    if not user.referral_code_id:
+        return None
+    with Session() as s:
+        row = s.get(ReferralCode, user.referral_code_id)
+        return row.code if row else None
+
+
+# ---------- user side ----------
+
+class UseCode(BaseModel):
+    code: str = Field(..., min_length=1, max_length=40)
+
+
+@router.post("/api/referral")
+def use_code(body: UseCode, user: User = Depends(auth.current_user)):
+    if user.is_admin:
+        raise HTTPException(status_code=400, detail="Admin accounts do not use referral codes.")
+    ratelimit.referral_attempt(user.id)   # 10 tries an hour: codes cannot be guessed by trying
+    from admin.routes import _audit_self
+    with Session() as s:
+        u = s.get(User, user.id)
+        if u.referral_code_id:
+            raise HTTPException(status_code=409, detail=ALREADY)
+        row = find_active(s, body.code)
+        if row is None:
+            raise HTTPException(status_code=400, detail=INVALID)
+        attach(u, row)
+        _audit_self(s, u, "referral.use", {"code": row.code, "admin": row.admin_label})
+        s.commit()
+        return {"referral_code": row.code}
+
+
+# ---------- admin side ----------
+
+def _require_admin(user: User = Depends(auth.current_user)) -> User:
+    if not user.is_admin:
+        raise HTTPException(status_code=403, detail="Admins only.")
+    return user
+
+
+def _row(r: ReferralCode, users: int, users_month: int) -> dict:
+    return {"id": r.id, "code": r.code, "admin_id": r.admin_id, "admin_label": r.admin_label, "note": r.note, "active": bool(r.active),
+            "created_at": _iso(r.created_at), "users": users, "users_month": users_month}
+
+
+def _counts(s, ids):
+    if not ids:
+        return {}, {}
+    month = utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    total = dict(s.execute(select(User.referral_code_id, func.count()).where(User.referral_code_id.in_(ids)).group_by(User.referral_code_id)).all())
+    recent = dict(s.execute(select(User.referral_code_id, func.count()).where(User.referral_code_id.in_(ids), User.referred_at >= month)
+                            .group_by(User.referral_code_id)).all())
+    return total, recent
+
+
+def _own_or_super(admin: User, row: ReferralCode | None) -> ReferralCode:
+    if row is None or (row.admin_id != admin.id and not admin.is_superadmin):
+        raise HTTPException(status_code=404, detail="Unknown referral code.")
+    return row
+
+
+@admin_router.get("")
+def list_codes(admin_id: int | None = None, admin: User = Depends(_require_admin)):
+    """An admin: their own codes. The superadmin: every code (or one admin's with ?admin_id=) + a summary per admin."""
+    with Session() as s:
+        q = select(ReferralCode).order_by(ReferralCode.id.desc())
+        if not admin.is_superadmin:
+            q = q.where(ReferralCode.admin_id == admin.id)
+        elif admin_id is not None:
+            q = q.where(ReferralCode.admin_id == admin_id)
+        rows = s.execute(q).scalars().all()
+        total, recent = _counts(s, [r.id for r in rows])
+        items = [_row(r, int(total.get(r.id, 0)), int(recent.get(r.id, 0))) for r in rows]
+        out = {"items": items, "can_see_all": bool(admin.is_superadmin), "max_codes": MAX_CODES_PER_ADMIN}
+        if admin.is_superadmin:
+            summary: dict[int, dict] = {}
+            for it in items:
+                a = summary.setdefault(it["admin_id"], {"admin_id": it["admin_id"], "admin_label": it["admin_label"], "codes": 0, "users": 0, "users_month": 0})
+                a["codes"] += 1
+                a["users"] += it["users"]
+                a["users_month"] += it["users_month"]
+            live = dict(s.execute(select(User.id, User.email).where(User.id.in_(list(summary)))).all()) if summary else {}
+            for a in summary.values():
+                a["admin_label"] = live.get(a["admin_id"], a["admin_label"])
+                a["admin_deleted"] = a["admin_id"] not in live
+            out["by_admin"] = sorted(summary.values(), key=lambda a: (-a["users"], a["admin_label"] or ""))
+            out["referred_total"] = int(s.execute(select(func.count()).select_from(User).where(User.referral_code_id.is_not(None))).scalar_one())
+            out["users_total"] = int(s.execute(select(func.count()).select_from(User).where(User.is_admin.is_(False))).scalar_one())
+        return out
+
+
+class NewCode(BaseModel):
+    note: str | None = Field(None, max_length=120)
+
+
+@admin_router.post("")
+def create_code(body: NewCode, admin: User = Depends(_require_admin)):
+    from admin.routes import _audit
+    with Session() as s:
+        have = s.execute(select(func.count()).select_from(ReferralCode).where(ReferralCode.admin_id == admin.id)).scalar_one()
+        if have >= MAX_CODES_PER_ADMIN:
+            raise HTTPException(status_code=400, detail=f"You can have at most {MAX_CODES_PER_ADMIN} referral codes.")
+        row = ReferralCode(code=make_code(s), admin_id=admin.id, admin_label=admin.email, note=(body.note or "").strip() or None, active=True)
+        s.add(row)
+        s.flush()
+        _audit(s, admin, "referral.create", "referral", row.id, row.code, {"note": row.note})
+        s.commit()
+        return _row(row, 0, 0)
+
+
+class CodePatch(BaseModel):
+    note: str | None = Field(None, max_length=120)
+    active: bool | None = None
+
+
+@admin_router.patch("/{code_id}")
+def update_code(code_id: int, body: CodePatch, admin: User = Depends(_require_admin)):
+    from admin.routes import _audit
+    with Session() as s:
+        row = _own_or_super(admin, s.get(ReferralCode, code_id))
+        changes = {}
+        if body.note is not None and (body.note.strip() or None) != row.note:
+            changes["note"] = {"from": row.note, "to": body.note.strip() or None}
+            row.note = body.note.strip() or None
+        if body.active is not None and body.active != bool(row.active):
+            changes["active"] = {"from": bool(row.active), "to": body.active}
+            row.active = body.active
+        if changes:
+            _audit(s, admin, "referral.update", "referral", row.id, row.code, changes)
+        s.commit()
+        total, recent = _counts(s, [row.id])
+        return _row(row, int(total.get(row.id, 0)), int(recent.get(row.id, 0)))
+
+
+@admin_router.delete("/{code_id}")
+def delete_code(code_id: int, admin: User = Depends(_require_admin)):
+    """Only a code nobody used yet (a mistake); a used code is switched off instead, so the record stays."""
+    from admin.routes import _audit
+    with Session() as s:
+        row = _own_or_super(admin, s.get(ReferralCode, code_id))
+        if s.execute(select(User.id).where(User.referral_code_id == row.id).limit(1)).first():
+            raise HTTPException(status_code=400, detail="This code has been used, so it cannot be deleted. Switch it off instead.")
+        _audit(s, admin, "referral.delete", "referral", row.id, row.code, {"note": row.note})
+        s.delete(row)
+        s.commit()
+        return {"ok": True}
+
+
+@admin_router.get("/{code_id}/users")
+def code_users(code_id: int, admin: User = Depends(_require_admin)):
+    with Session() as s:
+        row = _own_or_super(admin, s.get(ReferralCode, code_id))
+        users = s.execute(select(User).where(User.referral_code_id == row.id).order_by(User.referred_at.desc())).scalars().all()
+        return {"code": _row(row, len(users), 0), "users": [
+            {"id": u.id, "email": u.email, "status": u.status, "is_trial": bool(u.is_trial), "created_at": _iso(u.created_at),
+             "referred_at": _iso(u.referred_at)} for u in users]}

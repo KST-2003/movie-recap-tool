@@ -47,7 +47,35 @@ function Meter({ label, used, limit }) {
   );
 }
 
-function AccountBox({ account, onLogout, onDeleteAccount }) {
+// Referral code from an admin: entered once; afterwards only shown. onReferral(code) sends it (App.jsx) and throws the server's text on refusal.
+function ReferralBox({ account, onReferral }) {
+  const { tr, trs } = useI18n();
+  const [code, setCode] = useState('');
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  if (account.referral_code) {
+    return <div className="flex justify-between gap-2 text-[11px] text-ink-soft"><span>{tr('Referral code')}</span><span className="font-mono font-medium text-ink">{account.referral_code}</span></div>;
+  }
+  if (!open) return <button type="button" onClick={() => setOpen(true)} className="text-left text-[11px] font-medium text-violet-600 hover:underline">{tr('Have a referral code?')}</button>;
+  const save = async (e) => {
+    e.preventDefault(); setBusy(true); setErr('');
+    try { await onReferral(code.trim()); setOpen(false); setCode(''); } catch (ex) { setErr(trs(ex.message)); } finally { setBusy(false); }
+  };
+  return (
+    <form onSubmit={save} className="space-y-1.5">
+      <p className="text-[11px] text-ink-soft">{tr('Enter the code the admin gave you. It can be entered only once.')}</p>
+      <div className="flex gap-1.5">
+        <input value={code} onChange={(e) => setCode(e.target.value)} maxLength={40} autoCapitalize="characters" spellCheck={false} placeholder="RC-XXXXXXXX"
+          className="min-w-0 flex-1 rounded-xl border border-violet-200 bg-white px-2 py-1.5 font-mono text-xs uppercase text-ink outline-none focus:border-violet-400" />
+        <button disabled={busy || !code.trim()} className="rounded-xl bg-violet-500 px-3 text-xs font-medium text-white disabled:opacity-50">{tr('Save')}</button>
+      </div>
+      {err && <p className="text-[11px] text-rose-600">{err}</p>}
+    </form>
+  );
+}
+
+function AccountBox({ account, onLogout, onDeleteAccount, onReferral }) {
   const { tr } = useI18n();
   const [appVersion, setAppVersion] = useState(null);   // phone app only: app version + OTA bundle
   useEffect(() => { nativeVersionLabel().then(setAppVersion); }, []);
@@ -57,6 +85,7 @@ function AccountBox({ account, onLogout, onDeleteAccount }) {
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-center">
           <p className="text-sm font-semibold text-amber-700">{tr('Trial User')}</p>
           <p className="mt-1 text-[11px] text-amber-700/80">{tr('Trial accounts cannot make videos. Ask the admin to upgrade your account.')}</p>
+          {onReferral && <div className="mt-2 text-left"><ReferralBox account={account} onReferral={onReferral} /></div>}
         </div>
       )}
       {account && !account.is_trial && (
@@ -64,6 +93,7 @@ function AccountBox({ account, onLogout, onDeleteAccount }) {
           <Meter label={tr('Today')} used={mins(account.used_seconds)} limit={account.daily_minutes} />
           <Meter label={tr('This month')} used={mins(account.month_used_seconds)} limit={account.monthly_minutes} />
           {!isNative && <div className="flex justify-between text-[11px] text-ink-soft"><span>{tr('Bought minutes')}</span><span className="text-ink font-medium">{Math.floor(mins(account.credit_seconds))} {tr('min')}</span></div>}
+          {!account.is_admin && onReferral && <ReferralBox account={account} onReferral={onReferral} />}
           {account.expires_at && (() => {
             const days = Math.ceil((new Date(account.expires_at) - Date.now()) / 86400000);
             return (
@@ -88,7 +118,7 @@ function AccountBox({ account, onLogout, onDeleteAccount }) {
   );
 }
 
-export default function Shell({ view, setView, account, onLogout, onDeleteAccount, children, menuOpen, onMenuChange }) {
+export default function Shell({ view, setView, account, onLogout, onDeleteAccount, onReferral, children, menuOpen, onMenuChange }) {
   const { tr } = useI18n();
   const [internalOpen, setInternalOpen] = useState(false);
   const open = menuOpen ?? internalOpen;
@@ -119,7 +149,7 @@ export default function Shell({ view, setView, account, onLogout, onDeleteAccoun
             </button>
           ))}
         </nav>
-        <AccountBox account={account} onLogout={onLogout} onDeleteAccount={() => { setOpen(false); onDeleteAccount?.(); }} />
+        <AccountBox account={account} onLogout={onLogout} onReferral={onReferral} onDeleteAccount={() => { setOpen(false); onDeleteAccount?.(); }} />
       </aside>
 
       {/* Phones: top bar */}
@@ -138,7 +168,7 @@ export default function Shell({ view, setView, account, onLogout, onDeleteAccoun
               <Brand size="text-lg" icon="h-9 w-9" />
               <button type="button" aria-label={tr('Close menu')} onClick={() => setOpen(false)} className="h-8 w-8 rounded-full bg-violet-50 text-ink-soft">✕</button>
             </div>
-            <AccountBox account={account} onLogout={onLogout} onDeleteAccount={() => { setOpen(false); onDeleteAccount?.(); }} />
+            <AccountBox account={account} onLogout={onLogout} onReferral={onReferral} onDeleteAccount={() => { setOpen(false); onDeleteAccount?.(); }} />
           </div>
         </div>
       )}

@@ -55,6 +55,8 @@ class User(Base):
     fail_reset_at = Column(DateTime(timezone=True))                 # an admin approved an unlock request at this time: failed videos before it no longer count toward the pause
     is_trial = Column(Boolean, default=False, nullable=False)       # trial account: any number of devices, but NO videos (the admin upgrades it later)
     expires_at = Column(DateTime(timezone=True))                    # the login works until then (months chosen by the admin); empty = no end date
+    referral_code_id = Column(Integer, index=True)                  # the admin's referral code this account came with (referrals.py); empty = none
+    referred_at = Column(DateTime(timezone=True))                   # when the code was attached
     created_at = Column(DateTime(timezone=True), default=utcnow)
 
 
@@ -205,6 +207,18 @@ class TopupRequest(Base):
     decided_by = Column(String(255))
 
 
+class ReferralCode(Base):
+    """A code an admin hands out; an account that uses it is counted as brought in by that admin (no reward yet, only for knowing)."""
+    __tablename__ = "referral_codes"
+    id = Column(Integer, primary_key=True)
+    code = Column(String(16), unique=True, index=True, nullable=False)   # e.g. "RC-K7M2PQ9X", stored upper case
+    admin_id = Column(Integer, index=True, nullable=False)              # the admin who owns it (may be deleted later: admin_label stays)
+    admin_label = Column(String(255))                                   # the admin's login name when the code was made
+    note = Column(String(120))                                          # the admin's own note ("Facebook group", "Mandalay shop")
+    active = Column(Boolean, default=True, nullable=False)              # false = no NEW accounts can use it; accounts already counted stay
+    created_at = Column(DateTime(timezone=True), default=utcnow, index=True)
+
+
 class UnlockRequest(Base):
     """A user whose uploads are paused (5 failed / cancelled videos in a row) asks an admin to review and let them continue before the wait ends."""
     __tablename__ = "unlock_requests"
@@ -230,7 +244,8 @@ _user_cols = {c["name"] for c in inspect(engine).get_columns("users")}
 for _col, _ddl in (("is_superadmin", "is_superadmin BOOLEAN NOT NULL DEFAULT 0" if DATABASE_URL.startswith("sqlite") else "is_superadmin BOOLEAN NOT NULL DEFAULT FALSE"),
                    ("status", "status VARCHAR(16) NOT NULL DEFAULT 'active'"), ("status_reason", "status_reason VARCHAR(300)"),
                    ("device_limit", "device_limit INTEGER NOT NULL DEFAULT 0"), ("expires_at", "expires_at TIMESTAMP"), ("fail_reset_at", "fail_reset_at TIMESTAMP"),
-                   ("is_trial", "is_trial BOOLEAN NOT NULL DEFAULT 0" if DATABASE_URL.startswith("sqlite") else "is_trial BOOLEAN NOT NULL DEFAULT FALSE")):
+                   ("is_trial", "is_trial BOOLEAN NOT NULL DEFAULT 0" if DATABASE_URL.startswith("sqlite") else "is_trial BOOLEAN NOT NULL DEFAULT FALSE"),
+                   ("referral_code_id", "referral_code_id INTEGER"), ("referred_at", "referred_at TIMESTAMP")):
     if _col not in _user_cols:
         with engine.begin() as _conn:
             _conn.execute(text(f"ALTER TABLE users ADD COLUMN {_ddl}"))

@@ -204,6 +204,26 @@ Why watermark blur defaults OFF: it is a FIXED box (25% x 12%, bottom-right of t
 **Original sound level**: separated music/effects used to be mixed at 0.35 (and 0.5 ducked) with sidechain ratio 12 = effects (thunder) too quiet. Now default 0.8 (0.7 when the whole original track is kept under the voice),
 ratio 4, user slider `bg_volume` 0-1.5. Known limit: Demucs `no_vocals` treats screams/ghost voices as vocals and removes them (use "Keep everything, lowered" to keep those, original speech then stays faintly audible).
 
+### Referral codes: which admin brought which user (2026-12-01, branch `feature/referral-codes`, NOT deployed)
+Owner: admins bring in users; the owner wants to know who brought whom. **No reward / benefit is attached yet** (only for knowing).
+- **Codes** (`backend/referrals.py`, table `referral_codes` = `db.ReferralCode`, made by `create_all`): every admin (and the superadmin) makes codes on the admin
+  page **"Referrals"** (`admin/src/ReferralsPage.jsx`): `RC-` + 8 characters without 0/O/1/I/L, optional note ("Facebook group"), on/off switch (off = no NEW
+  accounts can use it; counted accounts stay), delete only while unused, max 50 per admin. Typed codes are normalised (`rc k7m2 pq9x`, `K7M2PQ9X` -> `RC-K7M2PQ9X`).
+- **An account gets a code** (`users.referral_code_id` + `referred_at`, auto-migrated): (1) the admin types it in **Add user** ("Referral code (optional)"),
+  (2) later in **Manage -> Referral** (an admin may only ADD one to an account that has none; only the superadmin changes / removes it), or (3) the **user enters it once**
+  in the user app's account box ("Have a referral code?", `POST /api/referral`, 10 tries an hour per user = `REFERRAL_PER_USER`, so codes cannot be guessed;
+  `/api/auth/me` returns `referral_code`). Admin accounts never get a code.
+- **Who sees what:** the superadmin sees every code, a "Users brought in, per admin" table (codes, users, this month; deleted admins stay listed by name), the
+  admin's name as a pink tag in the Users list and in Manage, and can filter `GET /api/admin/users?referred_by=<admin id>` / `referral_code_id=`. An admin sees only
+  their own codes, who used them, and the tag on their own referred users; on someone else's referred user Manage only says "another admin's code" (`has_referral`).
+- API: `GET/POST /api/admin/referral-codes`, `PATCH/DELETE /api/admin/referral-codes/{id}`, `GET /api/admin/referral-codes/{id}/users`. Audit: `referral.create|update|delete`,
+  `referral.use` (by the user), `user.create` / `user.update` carry `referral_code`.
+- Also fixed on this branch: the admin "Add user" form referenced `user` / `locked` (Manage-only variables) in its body, which would throw when the form opens with
+  trial off; the Full / Trial picker had slipped out of Manage. Moved back where it belongs.
+Tests: `test_referrals.py` (40 checks, offline); test_admin / accounts / unlock / roles / ratelimit / expiry / trial / delete_account still pass; both apps build, frontend
+tests pass. NOT verified in a browser (Referrals page, Add user / Manage referral box, user-app account box), Burmese AI-written. Not built: rewards, a referral link
+(`?ref=`), sign-up with a code (sign-up is closed), CSV export.
+
 ### Admin dashboard (2026-11-09, branch `feature/admin-dashboard`) - a SEPARATE app: `admin/`
 Three top-level folders: `backend/` (API), `frontend/` (the user app, port 3000), **`admin/` (owner dashboard, own Vite app, dev port 3001, deployed on its own sub-domain, e.g. admin.example.com)**.
 Details for running/deploying: `admin/README.md`. Both browser apps call the same API; the backend must allow both origins (`CORS_ORIGINS=https://app...,https://admin...`; dev defaults include :3000 and :3001, checked with a real preflight).
@@ -750,6 +770,8 @@ A push whose changed files are all documentation (e.g. only `CLAUDE.md`) changes
 **Never do without asking the owner first:** change Nginx (`deploy/nginx-frontend-locations.conf` still needs the owner's review: edit only with `nginx -t` first, then `systemctl reload nginx`), touch `.env` / `data/` / the database, touch the old droplet `157.230.34.59`, restart the service while a video runs, create deploy keys or CI secrets, rotate or print secrets. The native Android / iOS apps are NOT updated by this deploy (new store/native build or OTA publish needed). Report any step that failed or was skipped; never say "deployed" for something that was not verified.
 
 ## 8. Changelog
+
+- 2026-12-01: referral codes (admins make codes, accounts carry one via Add user / Manage / the user once in the app, superadmin sees users per admin); admin Add user form crash fixed (branch feature/referral-codes, not deployed).
 
 - 2026-11-23: High quality card disabled with a red Busy tag when the Gemini voice is fully booked for the chosen video voice reservation per video minute 6 -> 4 (measured). Deployed (web, backend, OTA `ota-202611230745`).
 - 2026-11-20: Added local, Git-ignored Android upload-key configuration for signed release bundles; see `frontend/android/RELEASE.md`.

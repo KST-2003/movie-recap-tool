@@ -31,6 +31,7 @@ LOGIN_PER_ACCOUNT = (int(os.getenv("LOGIN_PER_ACCOUNT", "20")), 900)
 LOGIN_PER_PAIR = (int(os.getenv("LOGIN_PER_PAIR", "5")), 900)
 REGISTER_PER_IP = (int(os.getenv("REGISTER_PER_IP", "10")), 3600)
 PASSWORD_CHECK_PER_USER = (int(os.getenv("PASSWORD_CHECK_PER_USER", "5")), 900)
+REFERRAL_PER_USER = (int(os.getenv("REFERRAL_PER_USER", "10")), 3600)   # referral code tries by one user (stops guessing codes)
 MAX_PASSWORD_CHARS = 256
 MAX_KEYS = int(os.getenv("RATE_LIMIT_MAX_KEYS", "20000"))
 MAX_NAME_CHARS = 100          # a login name longer than this is cut for the counters (the real lookup still uses the whole name)
@@ -82,7 +83,7 @@ class _Store:
             self._hits.clear()
 
     def _sweep(self, now: float) -> None:
-        longest = max(LOGIN_PER_IP[1], LOGIN_PER_ACCOUNT[1], LOGIN_PER_PAIR[1], REGISTER_PER_IP[1], PASSWORD_CHECK_PER_USER[1])
+        longest = max(LOGIN_PER_IP[1], LOGIN_PER_ACCOUNT[1], LOGIN_PER_PAIR[1], REGISTER_PER_IP[1], PASSWORD_CHECK_PER_USER[1], REFERRAL_PER_USER[1])
         for k in [k for k, q in self._hits.items() if not q or now - q[-1] >= longest]:
             del self._hits[k]
         if len(self._hits) > MAX_KEYS:   # still too many live keys (a flood from many addresses): forget the oldest half
@@ -137,6 +138,12 @@ def password_check_attempt(user_id: int) -> str:
     if wait:
         _refuse(wait)
     return key
+
+
+def referral_attempt(user_id: int) -> None:
+    wait = _store.take(f"referral:user:{user_id}", *REFERRAL_PER_USER)
+    if wait:
+        _refuse(wait)
 
 
 def password_check_ok(key: str) -> None:

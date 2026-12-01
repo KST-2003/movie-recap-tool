@@ -22,6 +22,11 @@ function describe(tr, e) {
     lines.push(tr(e.action === 'topup.approve' ? 'Approved top-up of {email}' : 'Rejected top-up of {email}', { email: e.target_label }) + `: ${d.minutes} ${tr('min')} · ${d.amount_thb} THB${d.reason ? ` · ${d.reason}` : ''}`);
   } else if (e.action === 'unlock.approve' || e.action === 'unlock.reject') {
     lines.push(tr(e.action === 'unlock.approve' ? 'Approved the unlock request of {email}' : 'Rejected the unlock request of {email}', { email: e.target_label }) + (d.reason ? ` · ${d.reason}` : ''));
+  } else if (e.action === 'referral.use') {
+    lines.push(tr('{email} entered referral code {c}', { email: e.target_label, c: d.code }) + (d.admin ? ` · ${d.admin}` : ''));
+  } else if (e.action.startsWith('referral.')) {
+    lines.push(tr({ 'referral.create': 'Made referral code {c}', 'referral.update': 'Changed referral code {c}', 'referral.delete': 'Deleted referral code {c}' }[e.action] || e.action, { c: e.target_label }) + (d.note ? ` · ${d.note}` : ''));
+    if (e.action === 'referral.update' && d.active) lines.push(tr(d.active.to ? 'Code switched on' : 'Code switched off'));
   } else if (e.action === 'credit.adjust') {
     lines.push(tr('Bought minutes of {email}', { email: e.target_label }) + `: ${d.minutes > 0 ? '+' : ''}${d.minutes} ${tr('min')}${d.note ? ` · ${d.note}` : ''}`);
   } else if (e.action.startsWith('preset.')) {
@@ -47,6 +52,7 @@ function describe(tr, e) {
       else if (k === 'keep_source_days') lines.push(tr('Keep source videos + voice clips (days)') + `: ${v.from} → ${v.to}`);
       else if (k === 'is_admin') lines.push(v.to ? tr('Made admin') : tr('Removed admin'));
       else if (k === 'password_reset') lines.push(tr('Password reset'));
+      else if (k === 'referral_code') lines.push(tr('Referral code') + `: ${v.from || '–'} → ${v.to || '–'}`);
       else if (k === 'maintenance') lines.push(v.to ? tr('Maintenance mode turned on') : tr('Maintenance mode turned off'));
       else if (k === 'global_daily_minutes') lines.push(tr('Global daily ceiling: {from} → {to} min', { from: v.from, to: v.to }));
       else lines.push(`${k}: ${JSON.stringify(v)}`);
@@ -70,7 +76,7 @@ export default function AuditPage() {
     <div>
       <p className="mb-3 text-sm text-ink-soft">{tr('Every change made from this dashboard: who did it, what changed, and when. Passwords are never recorded.')}</p>
       <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0">
-        {['', ...(data?.actions || ['user.create', 'user.update', 'user.device', 'topup.approve', 'topup.reject', 'unlock.approve', 'unlock.reject', 'credit.adjust', 'job.cancel', 'user.delete', 'user.self_delete', 'post.create', 'post.update', 'post.delete', 'preset.create', 'preset.update', 'preset.delete', 'settings.update'])].map((a) => (
+        {['', ...(data?.actions || ['user.create', 'user.update', 'user.device', 'topup.approve', 'topup.reject', 'unlock.approve', 'unlock.reject', 'credit.adjust', 'job.cancel', 'user.delete', 'user.self_delete', 'post.create', 'post.update', 'post.delete', 'preset.create', 'preset.update', 'preset.delete', 'referral.create', 'referral.update', 'referral.delete', 'referral.use', 'settings.update'])].map((a) => (
           <button key={a || 'all'} onClick={() => { setAction(a); setPage(1); }}
             className={`flex-shrink-0 rounded-full px-3 py-1.5 text-xs ${action === a ? 'bg-violet-500 text-white' : 'bg-violet-50 text-ink-soft hover:bg-violet-100'}`}>{tr(a || 'all')}</button>
         ))}
