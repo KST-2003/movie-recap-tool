@@ -57,11 +57,30 @@ def make_code(s) -> str:
 
 
 def find_active(s, code: str | None):
-    """The active code row for what was typed, or None."""
-    c = normalize(code)
-    if not c or not CODE_RE.match(c):
+    """The active code row for what was typed, or None. Custom codes have any length 4-12, so 'RC-KYAW' / 'rckyaw' / 'kyaw' all find RC-KYAW
+    (and a custom code that itself starts with RC, e.g. RC-RCMOVIE, is still found when typed in full)."""
+    alnum = re.sub(r"[^A-Z0-9]", "", (code or "").upper())
+    tries = [CODE_PREFIX + alnum] + ([CODE_PREFIX + alnum[2:]] if alnum.startswith("RC") else [])
+    tries = [t for t in tries if CODE_RE.match(t)]
+    if not tries:
         return None
-    return s.execute(select(ReferralCode).where(ReferralCode.code == c, ReferralCode.active.is_(True))).scalar_one_or_none()
+    rows = s.execute(select(ReferralCode).where(ReferralCode.code.in_(tries), ReferralCode.active.is_(True))).scalars().all()
+    return next((r for t in tries for r in rows if r.code == t), None)
+
+
+CUSTOM_BAD = "A code is 4 to 12 letters or numbers, e.g. KYAW2026."
+TAKEN = "That code is already taken. Please choose another."
+
+
+def custom_code(text: str) -> str:
+    """An admin's own code: 'kyaw2026', 'RC-KYAW2026', 'Kyaw 2026' -> 'RC-KYAW2026'. 400 when it is not 4-12 letters / numbers."""
+    t = (text or "").strip().upper()
+    if t.startswith(("RC-", "RC ")):
+        t = t[3:]
+    t = re.sub(r"[\s-]", "", t)
+    if not re.fullmatch(r"[A-Z0-9]{4,12}", t):
+        raise HTTPException(status_code=400, detail=CUSTOM_BAD)
+    return CODE_PREFIX + t
 
 
 def attach(user: User, row: ReferralCode) -> None:
@@ -239,6 +258,7 @@ def list_codes(admin_id: int | None = None, admin: User = Depends(_require_admin
 
 class NewCode(BaseModel):
     note: str | None = Field(None, max_length=120)
+    code: str | None = Field(None, max_length=40)   # optional: the admin's own code (empty = a random one)
 
 
 @admin_router.post("")
@@ -248,7 +268,13 @@ def create_code(body: NewCode, admin: User = Depends(_require_admin)):
         have = s.execute(select(func.count()).select_from(ReferralCode).where(ReferralCode.admin_id == admin.id)).scalar_one()
         if have >= MAX_CODES_PER_ADMIN:
             raise HTTPException(status_code=400, detail=f"You can have at most {MAX_CODES_PER_ADMIN} referral codes.")
-        row = ReferralCode(code=make_code(s), admin_id=admin.id, admin_label=admin.email, note=(body.note or "").strip() or None, active=True)
+        if (body.code or "").strip():
+            code = custom_code(body.code)
+            if s.execute(select(ReferralCode.id).where(ReferralCode.code == code)).first():
+                raise HTTPException(status_code=409, detail=TAKEN)
+        else:
+            code = make_code(s)
+        row = ReferralCode(code=code, admin_id=admin.id, admin_label=admin.email, note=(body.note or "").strip() or None, active=True)
         s.add(row)
         s.flush()
         _audit(s, admin, "referral.create", "referral", row.id, row.code, {"note": row.note})

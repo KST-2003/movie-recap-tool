@@ -42,6 +42,7 @@ export default function ReferralsPage() {
   const [adminFilter, setAdminFilter] = useState(null);
   const { data, error, loading, reload } = useApi(`/api/admin/referral-codes${adminFilter ? `?admin_id=${adminFilter}` : ''}`);
   const [note, setNote] = useState('');
+  const [own, setOwn] = useState('');   // the admin's own code text (empty = random)
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -49,7 +50,7 @@ export default function ReferralsPage() {
   const all = !!data?.can_see_all;
 
   const run = async (fn) => { setBusy(true); setErr(''); try { await fn(); await reload(); } catch (e) { setErr(trs(errText(e))); } finally { setBusy(false); } };
-  const create = (e) => { e.preventDefault(); run(async () => { await axios.post('/api/admin/referral-codes', { note: note.trim() || null }); setNote(''); }); };
+  const create = (e) => { e.preventDefault(); run(async () => { await axios.post('/api/admin/referral-codes', { note: note.trim() || null, code: own.trim() || null }); setNote(''); setOwn(''); }); };
   const toggle = (c) => run(() => axios.patch(`/api/admin/referral-codes/${c.id}`, { active: !c.active }));
   const remove = (c) => { if (window.confirm(tr('Delete the code {c}? It has not been used yet.', { c: c.code }))) run(() => axios.delete(`/api/admin/referral-codes/${c.id}`)); };
 
@@ -89,10 +90,15 @@ export default function ReferralsPage() {
 
       <Card title={tr('New code')}>
         <form onSubmit={create} className="flex flex-col gap-2 sm:flex-row">
+          <div className="flex shrink-0 items-center rounded-2xl border border-violet-200 bg-violet-50 pl-3 sm:w-56">
+            <span className="font-mono text-sm text-ink-soft">RC-</span>
+            <input className="min-w-0 flex-1 bg-transparent px-1 py-2 font-mono text-sm uppercase text-ink outline-none placeholder:font-sans placeholder:normal-case" maxLength={12}
+              placeholder={tr('Your code (optional)')} value={own} onChange={(e) => setOwn(e.target.value.replace(/[^A-Za-z0-9]/g, ''))} />
+          </div>
           <input className={field} placeholder={tr('Note for yourself (optional), e.g. Facebook group')} value={note} maxLength={120} onChange={(e) => setNote(e.target.value)} />
           <button className={`${btnPrimary} shrink-0`} disabled={busy}><Plus size={16} />{tr('Make a code')}</button>
         </form>
-        <p className="mt-2 text-[11px] text-ink-faint">{tr('A code belongs to you. Switch it off to stop new accounts using it; accounts already counted stay counted.')}</p>
+        <p className="mt-2 text-[11px] text-ink-faint">{tr('Choose your own code (4-12 letters or numbers, e.g. KYAW2026) or leave it empty for a random one.')} {tr('A code belongs to you. Switch it off to stop new accounts using it; accounts already counted stay counted.')}</p>
       </Card>
 
       <ErrorBox error={error} onRetry={reload} />

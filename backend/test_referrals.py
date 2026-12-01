@@ -142,4 +142,21 @@ ok(login(referral_code="RC-WRONG777").status_code == 200, "an account that alrea
 r = c.post("/api/auth/login", json={"email": "wes", "password": "x", "referral_code": w1["code"]})
 ok(r.status_code == 401, "a wrong password is still just a wrong password")
 
+# ---------- admins choose their own code (or a random one) ----------
+k = c.post("/api/admin/referral-codes", json={"code": "kyaw 2026", "note": "my name"}, headers=ANN)
+ok(k.status_code == 200 and k.json()["code"] == "RC-KYAW2026", "an admin sets their own code (any case, spaces ignored)")
+ok(c.post("/api/admin/referral-codes", json={"code": "RC-KYAW2026"}, headers=BEN).status_code == 409, "a taken code is refused")
+for bad in ("AB", "THISISWAYTOOLONG", "KYAW!"):
+    r = c.post("/api/admin/referral-codes", json={"code": bad}, headers=ANN)
+    ok(r.status_code == 400 and r.json()["detail"] == referrals.CUSTOM_BAD, f"a bad own code is refused ({bad})")
+ok(c.post("/api/admin/referral-codes", json={"code": ""}, headers=ANN).json()["code"].startswith("RC-"), "empty = random code")
+rc = c.post("/api/admin/referral-codes", json={"code": "RCMOVIE"}, headers=ANN).json()
+ratelimit.reset_all()
+with Session() as s:
+    s.add(User(email="zed", password_hash="x")); s.add(User(email="zoe", password_hash="x")); s.add(User(email="zia", password_hash="x")); s.commit()
+    Z = {e: {"Authorization": f"Bearer {auth.make_token(s.query(User).filter_by(email=e).one())}"} for e in ("zed", "zoe", "zia")}
+ok(c.post("/api/referral", json={"code": "kyaw2026"}, headers=Z["zed"]).json().get("referral_code") == "RC-KYAW2026", "a user types it without RC-")
+ok(c.post("/api/referral", json={"code": "RC-KYAW2026"}, headers=Z["zoe"]).json().get("referral_code") == "RC-KYAW2026", "... or with RC-")
+ok(c.post("/api/referral", json={"code": "RC-RCMOVIE"}, headers=Z["zia"]).json().get("referral_code") == rc["code"], "a custom code starting with RC is found too")
+
 print("all referral checks passed")
