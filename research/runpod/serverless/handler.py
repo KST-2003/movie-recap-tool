@@ -1,13 +1,15 @@
 """RunPod Serverless worker: voices ALL lines of one video in one job, 16 at a time, every line cloned from one reference voice.
 
 input = {
-  "lines": [{"id": "1", "text": "<Burmese>", "style": "", "seed": 1}, ...],   # style = optional "(...)" prefix, e.g. "shouting angrily"
+  "lines": [{"id": "1", "text": "<Burmese>", "style": "", "seed": 1, "voice": "NAR-01"}, ...],   # style = optional "(...)" prefix;
+                                             # voice per line (optional, baked-in id): a whole film's characters in ONE job (2026-12-01)
   "voice": "f_warm_s2"                       # a voice baked into /voices (f_warm_s2.wav + f_warm_s2.txt = its exact text)
         | {"wav_b64": "...", "text": "..."}, # or a reference clip sent with the job
   "mode": "A",                               # A = copy the voice only (best clarity 0.99 in tests), B = continue the clip, C = both
   "cfg_value": 2.0, "format": "ogg"          # ogg (Opus, small) | wav
 }
-output = {"clips": [{"id", "audio_b64", "seconds"}], "sample_rate", "format", "gpu_seconds", "audio_seconds", "warm"}
+output = {"clips": [{"id", "audio_b64", "seconds"}], "sample_rate", "format", "gpu_seconds", "audio_seconds", "warm",
+          "voices_per_line": true}   # the app checks this flag before trusting per-line voices (an older image would ignore them)
 
 Other tasks (input "task"):
   "warmup"   -> {"ready": true}: the app sends it at upload so a worker is started while Gemini translates (cold start ~55 s).
@@ -70,12 +72,18 @@ def encode(wav, fmt):
     return base64.b64encode(b.getvalue()).decode()
 
 async def _job(inp):
-    key, wav, text = load_voice(inp['voice'])
-    pid, lat = await _voice(key, wav, text)
     lines, cfg, fmt = inp['lines'], float(inp.get('cfg_value', 2.0)), inp.get('format', 'ogg')
     mode = inp.get('mode', 'A')
-    clone = {'A': dict(ref_audio_latents=lat), 'B': dict(prompt_id=pid), 'C': dict(prompt_id=pid, ref_audio_latents=lat)}[mode]
+    if mode not in ('A', 'B', 'C'): raise ValueError('mode must be A, B or C')
     if not lines or len(lines) > MAX_LINES: raise ValueError(f'1..{MAX_LINES} lines per job')
+    clones = {}
+    async def clone_of(v):                # every voice of the job encoded once (and cached by the worker)
+        key, wav, text = load_voice(v)
+        if key not in clones:
+            pid, lat = await _voice(key, wav, text)
+            clones[key] = {'A': dict(ref_audio_latents=lat), 'B': dict(prompt_id=pid), 'C': dict(prompt_id=pid, ref_audio_latents=lat)}[mode]
+        return clones[key]
+    per_line = [await clone_of(ln['voice'] if ln.get('voice') else inp['voice']) for ln in lines]
     sem = asyncio.Semaphore(CONCURRENCY)
     async def one(i, ln):
         style = (ln.get('style') or '').strip()
@@ -83,7 +91,7 @@ async def _job(inp):
         target = f'({style}){text}' if style else text
         async with sem:
             buf = []
-            async for c in server.generate(target_text=target, cfg_value=cfg, seed=int(ln.get('seed', i)), **clone):
+            async for c in server.generate(target_text=target, cfg_value=cfg, seed=int(ln.get('seed', i)), **per_line[i]):
                 buf.append(c)
         w = np.concatenate(buf, axis=0).astype(np.float32)
         return {'id': str(ln.get('id', i)), 'audio_b64': encode(w, fmt), 'seconds': round(len(w) / sample_rate, 3)}
@@ -144,7 +152,7 @@ def handler(job):
     jobs_done += 1
     return {'clips': clips, 'sample_rate': sample_rate, 'format': job['input'].get('format', 'ogg'),
             'gpu_seconds': round(secs, 2), 'audio_seconds': round(sum(c['seconds'] for c in clips), 1),
-            'warm': jobs_done > 1}
+            'warm': jobs_done > 1, 'voices_per_line': True}
 
 if __name__ == '__main__':      # required: the engine spawns worker processes that re-import this file
     threading.Thread(target=loop.run_forever, daemon=True).start()
