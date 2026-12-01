@@ -78,7 +78,7 @@ def fake_call(path, data=None, timeout=30.0):
         clips = [{"id": ln["id"], "audio_b64": base64.b64encode(ogg(0.8 + len(ln["text"]) * 0.01)).decode(), "seconds": 1.0}
                  for ln in inp["lines"]]
         return {"id": rest, "status": "COMPLETED", "executionTime": 3000, "delayTime": 500,
-                "output": {"clips": clips, "gpu_seconds": 2.5}}
+                "output": {"clips": clips, "gpu_seconds": 2.5, **({"voices_per_line": True} if RP.get("per_line", True) else {})}}
     raise AssertionError(path)
 
 
@@ -205,7 +205,8 @@ runs = len(RP["runs"]); synth_calls.clear()
 jf = wait(r.json()["job_id"])
 ok(jf["status"] == "done", f"full movie on the GPU finished ({jf.get('error')})")
 vr = [x for x in RP["runs"][runs:] if x.get("task") == "voice"]
-ok(sorted(x["voice"] for x in vr) == ["NAR-01", "NAR-02"] and synth_calls == [], f"one GPU job per character voice, no Gemini ({[x['voice'] for x in vr]})")
+ok(len(vr) == 1 and sorted({ln["voice"] for ln in vr[0]["lines"]}) == ["NAR-01", "NAR-02"] and synth_calls == [],
+   f"ONE GPU job for the whole film, each line with its character's voice, no Gemini ({[x['voice'] for x in vr]})")
 ok(all(not ln.get("style") for x in vr for ln in x["lines"]), "no emotion directions sent to the GPU")
 pp = jf["result"]["project"]
 ok(pp["tts_model"] == voxcpm_tts.MODEL and {k: v["voice"] for k, v in pp["speakers"].items()} == {"A": "NAR-02", "B": "NAR-01"},
@@ -220,7 +221,18 @@ je = wait(r.json()["job_id"])
 ok(je["status"] == "done" and {k: v["voice"] for k, v in je["result"]["project"]["speakers"].items()} == {"A": "NAR-02", "B": "NAR-04"},
    "B now has NAR-04, A kept its narrator (a Gemini voice is not allowed on a GPU video)")
 vr = [x for x in RP["runs"][runs:] if x.get("task") == "voice"]
-ok([x["voice"] for x in vr] == ["NAR-04"], "only B's lines were re-voiced")
+ok(len(vr) == 1 and {ln["voice"] for ln in vr[0]["lines"]} == {"NAR-04"}, "only B's lines were re-voiced")
+# an older endpoint image would ignore the per-line voices: the app notices and the whole film falls back
+RP["per_line"] = False
+for k, sg in enumerate(fake):
+    sg.update(speaker="AB"[k % 2], gender=("female", "male")[k % 2])
+    sg["translated_text"] = f"အဟောင်း စာကြောင်း {k + 1} ပါ။"
+synth_calls.clear()
+r = upload(voice_type="NAR-02", voice_quality="premium", mode="full")
+jo = wait(r.json()["job_id"])
+RP["per_line"] = True
+ok(jo["status"] == "done" and {v for _, v in synth_calls} == {"Kore", "Charon"} and jo["result"]["project"]["tts_model"] != voxcpm_tts.MODEL,
+   f"endpoint without per-line voices -> whole film on the standby voices, characters keep their gender ({set(v for _, v in synth_calls)})")
 for sg in fake:
     for k in ("speaker", "gender", "emotion"):
         sg.pop(k, None)

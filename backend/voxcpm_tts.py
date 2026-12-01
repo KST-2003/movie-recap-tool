@@ -11,7 +11,7 @@ VoxCPM2 misreads (သြ -> ဩ) itself. {task: "warmup"} starts a worker (cold 
 audio_url, upload_url} runs Demucs on a signed link to our server and PUTs the music + effects back (gpu_files.py).
 
 Settings (server .env only, never in git): RUNPOD_API_KEY (Serverless Read + Write, limited to the endpoint), VOXCPM_ENDPOINT_ID,
-VOXCPM=0 turns it off, VOXCPM_TIMEOUT (seconds a voice step may wait, default 240), VOXCPM_CHUNK_LINES (lines per job, 60).
+VOXCPM=0 turns it off, VOXCPM_TIMEOUT (seconds a voice step may wait, default 240), VOXCPM_CHUNK_LINES (lines per job, 200: a whole film, all characters, in one job).
 Cost: GPU seconds are recorded per video as "gpu_s" (usage.py, price = USD per 1M GPU-seconds, L4 $0.00021/s)."""
 import base64
 import hashlib
@@ -186,7 +186,9 @@ def wake(min_gap: float = 60.0):
 
 # ---------- voice ----------
 
-CHUNK = int(os.getenv("VOXCPM_CHUNK_LINES", "60"))
+# One job carries every character (voice per line, endpoint 2026-12-01): one worker wakes / waits per film instead of one per
+# character (each waiting worker is billed for its idle timeout). 200 lines of Opus fit easily in a job's answer.
+CHUNK = int(os.getenv("VOXCPM_CHUNK_LINES", "200"))
 TIMEOUT = float(os.getenv("VOXCPM_TIMEOUT", "240"))
 
 
@@ -228,15 +230,12 @@ def voice_all(texts: list[str], voices, paths: list[str], check=None, progress=N
     voices = list(voices) if isinstance(voices, (list, tuple)) else [voices] * n
     if any(not is_narrator(v) for v in voices):
         raise Unavailable("not a GPU narrator voice")
-    groups: list[list[int]] = []
-    for v in dict.fromkeys(voices):
-        idx = [i for i in range(n) if voices[i] == v]
-        groups += [idx[k:k + CHUNK] for k in range(0, len(idx), CHUNK)]
+    groups = [list(range(k, min(k + CHUNK, n))) for k in range(0, n, CHUNK)]
     started = time.time()
     jobs: dict[str, list[int]] = {}
     for g in groups:
         body = {"input": {"task": "voice", "voice": voices[g[0]], "mode": "A", "format": "ogg",
-                          "lines": [{"id": str(i), "text": texts[i], "seed": _seed(texts[i])} for i in g]}}
+                          "lines": [{"id": str(i), "text": texts[i], "seed": _seed(texts[i]), "voice": voices[i]} for i in g]}}
         r = _call("run", body, timeout=30)
         if not r.get("id"):
             for jid in jobs:
@@ -248,6 +247,9 @@ def voice_all(texts: list[str], voices, paths: list[str], check=None, progress=N
 
     def finished(st: dict):
         _record(MODEL, st)
+        out = st.get("output") or {}
+        if len({voices[i] for i in jobs[st["id"]]}) > 1 and not out.get("voices_per_line"):
+            raise Unavailable("the endpoint ignores per-line voices (older image): every character would get one voice")
         clips = (st.get("output") or {}).get("clips") or []
         got = {str(c.get("id")): c for c in clips}
         for i in jobs[st["id"]]:
