@@ -434,8 +434,10 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   const [fitTranslation, setFitTranslation] = useState(true);
   const [keepBackground, setKeepBackground] = useState(false);
   const [filmMode, setFilmMode] = useState('recap'); // 'recap' = one narrator voice | 'full' = characters with their own voices
-  // High quality + recap = one of the GPU narrators (full movies keep the 30 Gemini voices with emotion). The chosen voice always matches the picker shown.
-  const gpuVoice = !standard && narrators.length > 0 && filmMode === 'recap';
+  // Full movie + High quality: Voice set A = the 30 voices with emotion, set B = the GPU voices (characters cast from the narrators, no emotion).
+  const [voiceSet, setVoiceSet] = useState('b');
+  // High quality + recap (or full movie with set B) = the GPU narrators. The chosen voice always matches the picker shown.
+  const gpuVoice = !standard && narrators.length > 0 && (filmMode === 'recap' || voiceSet === 'b');
   useEffect(() => {
     const isNarrator = narrators.some((n) => n.id === voiceType);
     if (gpuVoice && !isNarrator) setVoiceType((narrators.find((n) => n.gender === voiceGender) || narrators[0]).id);
@@ -695,7 +697,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     formData.append('mode', filmMode);
     formData.append('output', outputKind === 'subtitles' ? 'subtitles' : 'dub');
     if (filmMode === 'full') formData.append('background', bgMode);
-    formData.append('emotion', emotionOn);
+    formData.append('emotion', emotionOn && !gpuVoice);
     formData.append('soft_music', softMusic);
 
     try {
@@ -1217,7 +1219,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
               <label className="block text-sm font-medium text-ink-soft">{tr('Voice quality')}</label>
               <div className="grid gap-2 sm:grid-cols-2">
                 {[['standard', 'Standard', 'Two clear Burmese voices (female / male), no emotion. Cheaper and almost always available.'],
-                  ['premium', 'High quality', narrators.length ? 'Natural narrator voices for recaps, 30 voices with emotion for full movies.' : '30 voices to choose from, with emotion. Uses more of your allowance.']].map(([q, title, text]) => (
+                  ['premium', 'High quality', narrators.length ? 'Natural narrator voices. Full movies: choose voice set A (30 voices, emotion) or B (natural voices).' : '30 voices to choose from, with emotion. Uses more of your allowance.']].map(([q, title, text]) => (
                   <button key={q} type="button" onClick={() => { setVoiceQuality(q); if (q === 'standard') { setVoiceType(voiceGender === 'male' ? 'Charon' : 'Kore'); } }}
                     aria-pressed={voiceQuality === q}
                     disabled={q === 'premium' && premiumBusy}
@@ -1258,9 +1260,30 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
                 ))}
               </div>
             </div>
-          ) : gpuVoice ? (
+          ) : (<>
+          {filmMode === 'full' && narrators.length > 0 && (
+            <div className="rounded-2xl border border-violet-100 bg-violet-50/30 p-4 space-y-2">
+              <label className="block text-sm font-medium text-ink-soft">{tr('Voice set')}</label>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {[['a', 'Voice set A', '30 voices, with emotion (angry, sad, scared…).'],
+                  ['b', 'Voice set B', 'Natural voices, faster. No emotion.']].map(([k, title, text]) => (
+                  <button key={k} type="button" onClick={() => setVoiceSet(k)} aria-pressed={voiceSet === k}
+                    className={`relative text-left rounded-2xl border-2 p-3 pr-11 transition-all duration-300 ${voiceSet === k
+                      ? 'border-violet-500 bg-gradient-to-br from-violet-500 to-violet-400 text-white shadow-pop sm:-translate-y-0.5'
+                      : 'border-violet-100 bg-white text-ink opacity-80 hover:opacity-100 hover:border-violet-300'}`}>
+                    <span aria-hidden="true" className={`absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full border-2 ${voiceSet === k ? 'border-white bg-white text-violet-600' : 'border-violet-200 bg-white text-transparent'}`}>
+                      <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M4 10.5l4 4 8-9" /></svg>
+                    </span>
+                    <span className="block text-sm font-semibold">{tr(title)}</span>
+                    <span className={`block text-xs mt-0.5 ${voiceSet === k ? 'text-white/90' : 'text-ink-soft'}`}>{tr(text)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {gpuVoice ? (
             <div className="rounded-2xl border border-violet-400/30 bg-violet-100/30 p-4">
-              <p className="text-sm text-violet-600 mb-3">{tr('Choose the narrator who tells your recap. The same voice reads every line.')}</p>
+              <p className="text-sm text-violet-600 mb-3">{tr(filmMode === 'full' ? 'Choose the voice of the main character. The other characters get the other voices of their gender.' : 'Choose the narrator who tells your recap. The same voice reads every line.')}</p>
               <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
                 {narrators.map((n) => (
                   <div key={n.id} className={`p-2 rounded-2xl border transition-all ${voiceType === n.id
@@ -1327,6 +1350,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
             </button>
           </div>
           )}
+          </>)}
 
           {/* What kind of video is this? */}
           <div className="rounded-2xl border border-violet-100 bg-violet-50/30 p-4 space-y-3">
@@ -1378,7 +1402,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
                         { value: 'original', label: tr(separationOk ? 'Keep everything, lowered (original speech stays faintly audible)' : 'Keep everything, original sound quiet under the Burmese voice (recommended)') },
                         { value: 'off', label: tr('Remove all original sound') }]} />
                     </label>
-                    {!standard && (<label className="flex items-center gap-2 cursor-pointer">
+                    {!standard && !gpuVoice && (<label className="flex items-center gap-2 cursor-pointer">
                       <input type="checkbox" checked={emotionOn} onChange={(e) => setEmotionOn(e.target.checked)} className="w-4 h-4 accent-violet-500" />
                       {tr('Add emotion to the voices (angry, sad, scared…; a few key lines)')}
                     </label>)}
@@ -1516,7 +1540,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
               {copyNote && <p className="text-xs text-violet-600">{copyNote}</p>}
               {reviewJob && reviewJob === jobId && !loading && <ReviewBox key={`review-${reviewJob}`} apiBase={API_BASE} jobId={reviewJob} onClose={() => setReviewJob('')} />}
               {project && (
-                <Editor key={jobId} project={project} videoRef={videoRef} busy={loading} voices={voices} looks={looks} playingVoice={playing} onPlaySample={playSample} onPreviewLine={previewLine} previewing={previewing} onApply={applyEdits} finish={finish} onFinish={(patch) => setFinish((f) => ({ ...f, ...patch }))} hasBackground={bgKept} editPrice={editPrice} />
+                <Editor key={jobId} project={project} videoRef={videoRef} busy={loading} voices={voices} looks={looks} narrators={narrators} playingVoice={playing} onPlaySample={playSample} onPreviewLine={previewLine} previewing={previewing} onApply={applyEdits} finish={finish} onFinish={(patch) => setFinish((f) => ({ ...f, ...patch }))} hasBackground={bgKept} editPrice={editPrice} />
               )}
               {!project && timeline.length > 0 && (
                 <ul className="w-full text-xs text-ink-soft space-y-1">

@@ -6,6 +6,7 @@
 - user overrides (the editor's "Characters" panel) always win."""
 import looks
 import voices as V
+import voxcpm_tts
 
 DEFAULT_VOICE = "Kore"
 
@@ -51,6 +52,8 @@ def llm_choice(segments: list[dict], skip: set | None = None) -> dict:
 
 def assign_voices(segments: list[dict], chosen_voice: str, overrides: dict | None = None, suggested: dict | None = None) -> dict:
     """Sets sg["voice"] on every segment and returns {speaker: {"voice", "gender", "lines"}} (A = most lines)."""
+    if voxcpm_tts.is_narrator(chosen_voice):   # Voice set B: characters cast from the GPU narrators
+        return _assign_narrators(segments, chosen_voice, overrides)
     overrides = {k: v for k, v in (overrides or {}).items() if looks.valid(v)}
     chosen = DEFAULT_VOICE if chosen_voice in (None, "", "su") else chosen_voice
     lines: dict[str, int] = {}
@@ -91,6 +94,47 @@ def assign_voices(segments: list[dict], chosen_voice: str, overrides: dict | Non
         used.append(voice)
         result[sid] = {"voice": voice, "gender": gender.get(sid, _gender_of(voice) if sid in overrides else "unknown"),
                        "lines": lines[sid], "age": max(ages.get(sid) or {"adult": 1}, key=lambda k: ages[sid][k])}
+    for sg in segments:
+        sg["voice"] = result[sg["speaker"]]["voice"]
+    return result
+
+
+def _assign_narrators(segments: list[dict], chosen: str, overrides: dict | None = None) -> dict:
+    """Voice set B (full movie on the GPU): the most talkative character gets the narrator the user picked (if the gender fits),
+    the others a free narrator of their gender (most-used first is not needed: few voices), reused in turn when they run out.
+    No looks, no emotion, no Gemini casting request (the narrators have no tags yet)."""
+    overrides = {k: v for k, v in (overrides or {}).items() if voxcpm_tts.is_narrator(v)}
+    pools = {g: [i for i, n in voxcpm_tts.NARRATORS.items() if n[0] == g] for g in ("female", "male")}
+    lines: dict[str, int] = {}
+    gender: dict[str, str] = {}
+    ages: dict[str, dict] = {}
+    for sg in segments:
+        sid = sg.get("speaker") or "A"
+        sg["speaker"] = sid
+        lines[sid] = lines.get(sid, 0) + 1
+        a = ages.setdefault(sid, {})
+        a[sg.get("age") or "adult"] = a.get(sg.get("age") or "adult", 0) + 1
+        if sg.get("gender") in ("male", "female"):
+            gender.setdefault(sid, sg["gender"])
+    order = sorted(lines, key=lambda s: (-lines[s], s))
+    chosen_g = voxcpm_tts.NARRATORS[chosen][0]
+    used: list[str] = []
+    result: dict[str, dict] = {}
+    for sid in order:
+        g = gender.get(sid, "unknown")
+        if sid in overrides:
+            voice = overrides[sid]
+        elif chosen not in used and g in ("unknown", chosen_g):
+            voice = chosen
+        else:
+            if g == "unknown":
+                g = "female" if sum(voxcpm_tts.NARRATORS[u][0] == "female" for u in used) <= sum(voxcpm_tts.NARRATORS[u][0] == "male" for u in used) else "male"
+            pool = pools[g]
+            free = [v for v in pool if v not in used]
+            voice = free[0] if free else pool[sum(u in pool for u in used) % len(pool)]
+        used.append(voice)
+        result[sid] = {"voice": voice, "gender": gender.get(sid, voxcpm_tts.NARRATORS[voice][0]), "lines": lines[sid],
+                       "age": max(ages[sid], key=lambda k: ages[sid][k])}
     for sg in segments:
         sg["voice"] = result[sg["speaker"]]["voice"]
     return result

@@ -80,8 +80,9 @@ def narrators() -> list[dict]:
 
 
 def usable_for(mode: str | None, output: str | None, quality: str | None, voice: str | None) -> bool:
-    """Phase 1: recap videos with a narrator voice in High quality. Full movies (characters, emotions) stay on Gemini for now."""
-    return enabled() and output != "subtitles" and quality != "standard" and (mode or "recap") == "recap" and is_narrator(voice)
+    """High quality with a narrator voice picked: recap (one narrator) or full movie with Voice set B (characters cast from the
+    narrators, no emotion: casting.assign_voices). Picking a Gemini voice in a full movie = Voice set A."""
+    return enabled() and output != "subtitles" and quality != "standard" and is_narrator(voice)
 
 
 class Engine:

@@ -87,9 +87,9 @@ voxcpm_tts._call = fake_call
 # ---------- 1. rules ----------
 ok(len(voxcpm_tts.narrators()) == 9 and voxcpm_tts.fallback_voice("NAR-02") == "Kore" and voxcpm_tts.fallback_voice("Puck") == "Puck",
    "9 narrators; a narrator falls back to the Gemini voice of the same gender, other voices unchanged")
-ok(voxcpm_tts.usable_for("recap", "dub", "premium", "NAR-01") and not voxcpm_tts.usable_for("full", "dub", "premium", "NAR-01")
+ok(voxcpm_tts.usable_for("recap", "dub", "premium", "NAR-01") and voxcpm_tts.usable_for("full", "dub", "premium", "NAR-01")
    and not voxcpm_tts.usable_for("recap", "dub", "standard", "NAR-01") and not voxcpm_tts.usable_for("recap", "subtitles", "premium", "NAR-01")
-   and not voxcpm_tts.usable_for("recap", "dub", "premium", "Kore"), "GPU voice only for High-quality recap voice-overs with a narrator")
+   and not voxcpm_tts.usable_for("recap", "dub", "premium", "Kore"), "GPU voice for High-quality voice-overs with a narrator (recap, or full movie = set B)")
 ok(pipeline.clip_voice("NAR-01", model=voxcpm_tts.MODEL) == "NAR-01|voxcpm", "GPU clips have their own cache key")
 os.environ["VOXCPM"] = "0"
 ok(not voxcpm_tts.enabled() and not voxcpm_tts.usable_for("recap", "dub", "premium", "NAR-01"), "VOXCPM=0 turns it off")
@@ -181,10 +181,53 @@ voice_runs = [x for x in RP["runs"][runs:] if x.get("task") == "voice"]
 ok(len(voice_runs) == 1 and [ln["text"] for ln in voice_runs[0]["lines"]] == ["စာကြောင်းအသစ်။"], "only the edited line was voiced (others from the cache)")
 ok(job2["result"]["project"]["tts_model"] == voxcpm_tts.MODEL and synth_calls == [], "the edit stays on the GPU voice")
 
-# ---------- 4. other uploads keep the old voices ----------
-r = upload(voice_type="NAR-01", voice_quality="premium", mode="full")
-ok(r.status_code == 200 and params(r.json()["job_id"])["voice_type"] == "Charon" and params(r.json()["job_id"])["reserved_model"] != voxcpm_tts.MODEL,
-   "full movie with a narrator picked -> the Gemini voice of the same gender")
+# ---------- 4. full movie, Voice set B: characters cast from the narrators, all on the GPU, no emotion ----------
+import casting  # noqa: E402
+segs = [{"speaker": "A", "gender": "female"}] * 3 + [{"speaker": "B", "gender": "male"}] * 2 + [{"speaker": "C", "gender": "female"}] \
+    + [{"speaker": s, "gender": "female"} for s in "DEF"]
+segs = [dict(x) for x in segs]
+cast = casting.assign_voices(segs, "NAR-05")
+ok(cast["A"]["voice"] == "NAR-05" and cast["B"]["voice"] == "NAR-01" and cast["C"]["voice"] == "NAR-02" and cast["D"]["voice"] == "NAR-08",
+   f"main character gets the picked narrator, the others free narrators of their gender ({ {k: v['voice'] for k, v in cast.items()} })")
+ok(all(voxcpm_tts.is_narrator(v["voice"]) and voxcpm_tts.NARRATORS[v["voice"]][0] == "female" for k, v in cast.items() if k in "ACDEF"),
+   "more women than female narrators: female narrators are reused, never a male one")
+cast = casting.assign_voices([dict(x) for x in segs], "NAR-01")
+ok(cast["A"]["voice"] == "NAR-02" and cast["B"]["voice"] == "NAR-01", "a picked male narrator goes to the first male character")
+for k, sg in enumerate(fake):
+    sg.update(speaker="AB"[k % 2], gender=("female", "male")[k % 2], emotion="angry")
+    sg["translated_text"] = f"ဇာတ်ကား စာကြောင်း {k + 1} ပါ။"
+r = upload(voice_type="NAR-02", voice_quality="premium", mode="full", emotion="true")
+pf = params(r.json()["job_id"])
+ok(r.status_code == 200 and pf["voice_type"] == "NAR-02" and pf["reserved_model"] == voxcpm_tts.MODEL and pf["emotion"] is False,
+   "full movie with a narrator (Voice set B) is admitted on the GPU, emotion off")
+runs = len(RP["runs"]); synth_calls.clear()
+jf = wait(r.json()["job_id"])
+ok(jf["status"] == "done", f"full movie on the GPU finished ({jf.get('error')})")
+vr = [x for x in RP["runs"][runs:] if x.get("task") == "voice"]
+ok(sorted(x["voice"] for x in vr) == ["NAR-01", "NAR-02"] and synth_calls == [], f"one GPU job per character voice, no Gemini ({[x['voice'] for x in vr]})")
+ok(all(not ln.get("style") for x in vr for ln in x["lines"]), "no emotion directions sent to the GPU")
+pp = jf["result"]["project"]
+ok(pp["tts_model"] == voxcpm_tts.MODEL and {k: v["voice"] for k, v in pp["speakers"].items()} == {"A": "NAR-02", "B": "NAR-01"},
+   f"project keeps the narrator per character ({ {k: v['voice'] for k, v in pp['speakers'].items()} })")
+# editor: give character B another narrator; a Gemini voice is ignored on a GPU video
+lines = [{"start": s["start"], "text": s["text"], "speaker": s.get("speaker")} for s in pp["segments"]]
+runs = len(RP["runs"])
+r = client.post(f"/api/jobs/{jf['job_id'] if 'job_id' in jf else r.json()['job_id']}/rerender", headers=H,
+                json={"segments": lines, "speaker_voices": {"B": "NAR-04", "A": "Puck"}})
+ok(r.status_code == 200, f"re-render with a new narrator accepted ({r.text[:120]})")
+je = wait(r.json()["job_id"])
+ok(je["status"] == "done" and {k: v["voice"] for k, v in je["result"]["project"]["speakers"].items()} == {"A": "NAR-02", "B": "NAR-04"},
+   "B now has NAR-04, A kept its narrator (a Gemini voice is not allowed on a GPU video)")
+vr = [x for x in RP["runs"][runs:] if x.get("task") == "voice"]
+ok([x["voice"] for x in vr] == ["NAR-04"], "only B's lines were re-voiced")
+for sg in fake:
+    for k in ("speaker", "gender", "emotion"):
+        sg.pop(k, None)
+r = upload(voice_type="Charon", voice_quality="premium", mode="full")
+ok(r.status_code == 200 and params(r.json()["job_id"])["reserved_model"] != voxcpm_tts.MODEL, "full movie with a set-A voice stays on the old voices")
+wait(r.json()["job_id"])
+r = upload(voice_type="NAR-01", voice_quality="premium", output="subtitles")
+ok(r.status_code == 200 and params(r.json()["job_id"])["reserved_model"] != voxcpm_tts.MODEL, "subtitles only never uses the GPU")
 wait(r.json()["job_id"])
 
 # ---------- 5. GPU fails -> the WHOLE video falls back ----------

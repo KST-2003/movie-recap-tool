@@ -799,7 +799,8 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
         chooser = None
         if mode == "full" and dub:
             known = {sid: v["voice"] for sid, v in ((edit or {}).get("speakers") or {}).items()}
-            suggested = {} if (edit or tts_provider() != "gemini" or os.getenv("LLM_CASTING", "1") == "0" or p.get("voice_quality") == "standard") \
+            suggested = {} if (edit or tts_provider() != "gemini" or os.getenv("LLM_CASTING", "1") == "0" or p.get("voice_quality") == "standard"
+                            or voxcpm_tts.is_narrator(p["voice_type"])) \
                 else casting.llm_choice(segments)   # one text request; editor re-renders keep the voices they have
             speakers = casting.assign_voices(segments, p["voice_type"], known, suggested)
             print("  casting: " + ", ".join(f"{sid}={v['voice']} ({v['lines']} lines)" for sid, v in speakers.items()), flush=True)
@@ -864,6 +865,8 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
                         gpu, chooser = False, None
                         for sg in segments:
                             sg["voice"] = voxcpm_tts.fallback_voice(sg["voice"])
+                        for sp in (speakers or {}).values():   # full movie (Voice set B): the characters keep their gender
+                            sp["voice"] = voxcpm_tts.fallback_voice(sp["voice"])
                         p["voice_type"] = voxcpm_tts.fallback_voice(p["voice_type"])
                         if edit:
                             edit = {**edit, "tts_model": None}

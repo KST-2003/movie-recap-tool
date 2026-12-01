@@ -587,7 +587,7 @@ def create_job(
               "allow_voice_speedup": allow_voice_speedup, "max_voice_speedup": max_voice_speedup,
               "min_video_speed": min_video_speed, "fit_translation": fit_translation,
               "keep_background": keep_background, "mode": mode, "output": output, "voice_quality": voice_quality, "background": background,
-              "soft_music": soft_music, "emotion": emotion, "blur_subtitles": blur_subtitles,
+              "soft_music": soft_music, "emotion": emotion and not use_gpu_voice, "blur_subtitles": blur_subtitles,
               "enable_subtitles": enable_subtitles, "remove_watermark": remove_watermark,
               "enable_flip": enable_flip, "flip_vertical": flip_vertical, "video_speed": video_speed,
               "brightness": brightness, "contrast": contrast, "saturation": saturation,
@@ -1047,7 +1047,10 @@ def rerender(job_id: str, body: RerenderBody, user: User = Depends(auth.current_
         raise HTTPException(status_code=410, detail="The source video was removed after its keeping time, so it can't be edited any more. Upload it again.")
     storage.touch(job.input_key)   # editing counts as using it: the keeping time starts again
     voice = body.voice_type or project["voice"]
-    if tts_provider() == "gemini" and voice != "su" and voice not in VOICE_NAMES:
+    gpu_project = voxcpm_tts.is_vox(project.get("tts_model"))   # a GPU-voiced video keeps narrator voices (Voice set B / recap narrator)
+    if voxcpm_tts.is_narrator(voice) and not gpu_project:
+        voice = voxcpm_tts.fallback_voice(voice)
+    if tts_provider() == "gemini" and voice != "su" and voice not in VOICE_NAMES and not voxcpm_tts.is_narrator(voice):
         raise HTTPException(status_code=400, detail=f"Unknown voice: {voice}")
     limit = float(project["source_duration"])
     lines = sorted((l for l in body.segments if l.text.strip()), key=lambda l: l.start)
@@ -1077,7 +1080,7 @@ def rerender(job_id: str, body: RerenderBody, user: User = Depends(auth.current_
     old = {sg["id"]: sg for sg in project["segments"]}
     speakers = {k: dict(v) for k, v in (project.get("speakers") or {}).items()}
     for sid, v in (body.speaker_voices or {}).items():
-        if sid in speakers and looks.valid(v):
+        if sid in speakers and (voxcpm_tts.is_narrator(v) if gpu_project else looks.valid(v)):
             speakers[sid]["voice"] = v
     edit_lines = []
     for l in lines:
