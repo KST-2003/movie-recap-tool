@@ -53,7 +53,7 @@ def llm_choice(segments: list[dict], skip: set | None = None) -> dict:
 def assign_voices(segments: list[dict], chosen_voice: str, overrides: dict | None = None, suggested: dict | None = None) -> dict:
     """Sets sg["voice"] on every segment and returns {speaker: {"voice", "gender", "lines"}} (A = most lines)."""
     if voxcpm_tts.is_narrator(chosen_voice):   # Voice set B: characters cast from the GPU narrators
-        return _assign_narrators(segments, chosen_voice, overrides)
+        return _assign_narrators(segments, chosen_voice, overrides, suggested)
     overrides = {k: v for k, v in (overrides or {}).items() if looks.valid(v)}
     chosen = DEFAULT_VOICE if chosen_voice in (None, "", "su") else chosen_voice
     lines: dict[str, int] = {}
@@ -99,11 +99,18 @@ def assign_voices(segments: list[dict], chosen_voice: str, overrides: dict | Non
     return result
 
 
-def _assign_narrators(segments: list[dict], chosen: str, overrides: dict | None = None) -> dict:
-    """Voice set B (full movie on the GPU): the most talkative character gets the narrator the user picked (if the gender fits),
-    the others a free narrator of their gender (most-used first is not needed: few voices), reused in turn when they run out.
-    No looks, no emotion, no Gemini casting request (the narrators have no tags yet)."""
-    overrides = {k: v for k, v in (overrides or {}).items() if voxcpm_tts.is_narrator(v)}
+# Set B age voices (GPU looks cloned from Gemini, 2026-12-01): an old / child / teen character gets one of these before a narrator.
+AGE_LOOKS = {("male", "elderly"): ["look:old_man", "look:wise_elder"], ("female", "elderly"): ["look:old_woman"],
+             ("male", "child"): ["look:teen_boy"], ("female", "child"): ["look:child_girl", "look:teen_girl"],
+             ("female", "young"): ["look:teen_girl"]}
+
+
+def _assign_narrators(segments: list[dict], chosen: str, overrides: dict | None = None, suggested: dict | None = None) -> dict:
+    """Voice set B (full movie on the GPU): the most talkative character gets the narrator the user picked (if the gender fits).
+    Every other character: (1) Gemini's casting pick when it is a GPU character look (creature, animal, machine, baby), (2) an
+    age look (old man, old woman, child, teen: AGE_LOOKS), (3) a free narrator of their gender, reused in turn when they run out.
+    No emotion (the GPU voice has no delivery directions)."""
+    overrides = {k: v for k, v in (overrides or {}).items() if voxcpm_tts.is_gpu_voice(v)}
     pools = {g: [i for i, n in voxcpm_tts.NARRATORS.items() if n[0] == g] for g in ("female", "male")}
     lines: dict[str, int] = {}
     gender: dict[str, str] = {}
@@ -122,19 +129,24 @@ def _assign_narrators(segments: list[dict], chosen: str, overrides: dict | None 
     result: dict[str, dict] = {}
     for sid in order:
         g = gender.get(sid, "unknown")
+        age = max(ages[sid], key=lambda k: ages[sid][k])
+        sug = (suggested or {}).get(sid)
         if sid in overrides:
             voice = overrides[sid]
         elif chosen not in used and g in ("unknown", chosen_g):
             voice = chosen
+        elif voxcpm_tts.is_gpu_look(sug) and sug not in used:
+            voice = sug                                   # Gemini judged it a creature / animal / machine / baby
         else:
             if g == "unknown":
-                g = "female" if sum(voxcpm_tts.NARRATORS[u][0] == "female" for u in used) <= sum(voxcpm_tts.NARRATORS[u][0] == "male" for u in used) else "male"
+                g = "female" if sum(voxcpm_tts.gender_of(u) == "female" for u in used) <= sum(voxcpm_tts.gender_of(u) == "male" for u in used) else "male"
+            by_age = [v for v in AGE_LOOKS.get((g, age), []) if v not in used]
             pool = pools[g]
             free = [v for v in pool if v not in used]
-            voice = free[0] if free else pool[sum(u in pool for u in used) % len(pool)]
+            voice = by_age[0] if by_age else free[0] if free else pool[sum(u in pool for u in used) % len(pool)]
         used.append(voice)
-        result[sid] = {"voice": voice, "gender": gender.get(sid, voxcpm_tts.NARRATORS[voice][0]), "lines": lines[sid],
-                       "age": max(ages[sid], key=lambda k: ages[sid][k])}
+        result[sid] = {"voice": voice, "gender": gender.get(sid, voxcpm_tts.gender_of(voice) or "unknown"), "lines": lines[sid],
+                       "age": age}
     for sg in segments:
         sg["voice"] = result[sg["speaker"]]["voice"]
     return result

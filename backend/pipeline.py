@@ -799,9 +799,9 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
         chooser = None
         if mode == "full" and dub:
             known = {sid: v["voice"] for sid, v in ((edit or {}).get("speakers") or {}).items()}
-            suggested = {} if (edit or tts_provider() != "gemini" or os.getenv("LLM_CASTING", "1") == "0" or p.get("voice_quality") == "standard"
-                            or voxcpm_tts.is_narrator(p["voice_type"])) \
-                else casting.llm_choice(segments)   # one text request; editor re-renders keep the voices they have
+            suggested = {} if (edit or tts_provider() != "gemini" or os.getenv("LLM_CASTING", "1") == "0" or p.get("voice_quality") == "standard") \
+                else casting.llm_choice(segments)   # one text request; editor re-renders keep the voices they have. Set B uses only
+                                                    # its look picks (creatures, animals, baby: casting._assign_narrators)
             speakers = casting.assign_voices(segments, p["voice_type"], known, suggested)
             print("  casting: " + ", ".join(f"{sid}={v['voice']} ({v['lines']} lines)" for sid, v in speakers.items()), flush=True)
             if p.get("emotion", True) and tts_provider() in ("gemini", "fake") and not edit:
@@ -832,7 +832,7 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
                 # GPU narrator voice (VoxCPM2) for videos admitted with it (capacity.decide) and edits of such videos.
                 gpu_model = (edit or {}).get("tts_model") if edit else p.get("reserved_model")
                 gpu = voxcpm_tts.is_vox(gpu_model) and voxcpm_tts.enabled() \
-                    and all(voxcpm_tts.is_narrator(sg["voice"]) for sg in segments)
+                    and all(voxcpm_tts.is_gpu_voice(sg["voice"]) for sg in segments)
 
                 def _lookup(cache_model):
                     done[0] = 0
@@ -1136,7 +1136,7 @@ def preview_line(text: str, voice: str, style: str | None, model: dict, preferre
     path = os.path.join(tempfile.mkdtemp(), "preview" + audio_ext())
     if storage.fetch_clip(clip_name(text, clip_voice(voice, model=preferred_model), style), path):
         return path
-    if voxcpm_tts.is_vox(preferred_model) and voxcpm_tts.is_narrator(voice):
+    if voxcpm_tts.is_vox(preferred_model) and voxcpm_tts.is_gpu_voice(voice):
         chooser = voxcpm_tts.Engine()   # a GPU-voiced video: preview in the same voice (fails while the GPU is down)
     else:
         chooser = tts_pool.Chooser(1, preferred_model if not voxcpm_tts.is_vox(preferred_model) else None, quality=quality) \

@@ -193,6 +193,24 @@ ok(all(voxcpm_tts.is_narrator(v["voice"]) and voxcpm_tts.NARRATORS[v["voice"]][0
    "more women than female narrators: female narrators are reused, never a male one")
 cast = casting.assign_voices([dict(x) for x in segs], "NAR-01")
 ok(cast["A"]["voice"] == "NAR-02" and cast["B"]["voice"] == "NAR-01", "a picked male narrator goes to the first male character")
+# extra set-B voices: Gemini looks cloned on the GPU (casting pick first, then age, then narrators)
+segs = [{"speaker": "A", "gender": "male"}] * 4 + [{"speaker": "B", "gender": "male", "age": "elderly"}] * 3 \
+    + [{"speaker": "C", "gender": "female", "age": "elderly"}] * 2 + [{"speaker": "D", "gender": "male"}] * 2 \
+    + [{"speaker": "E", "gender": "male"}] + [{"speaker": "F", "gender": "female", "age": "child"}]
+cast = casting.assign_voices([dict(x) for x in segs], "NAR-01", None, {"D": "look:dragon", "E": "look:robot", "B": "Charon"})
+got = {k: v["voice"] for k, v in cast.items()}
+ok(got == {"A": "NAR-01", "B": "look:old_man", "C": "look:old_woman", "D": "look:dragon", "E": "NAR-03", "F": "look:child_girl"},
+   f"set B: old / child characters get age voices, Gemini's creature pick is used, a look without a GPU voice (robot) and a "
+   f"plain Gemini pick are not ({got})")
+ok(voxcpm_tts.endpoint_voice("look:old_man") == "LK-old_man" and voxcpm_tts.endpoint_voice("NAR-02") == "NAR-02"
+   and voxcpm_tts.is_gpu_voice("look:cat") and not voxcpm_tts.is_gpu_voice("look:robot") and not voxcpm_tts.is_gpu_voice("Puck")
+   and voxcpm_tts.gender_of("look:witch") == "female" and voxcpm_tts.fallback_voice("look:witch") == "look:witch",
+   "look voices: endpoint id LK-<id>, gender from the look, Gemini plays the same look when the GPU is down")
+gl = voxcpm_tts.gpu_looks()
+ok(len(gl) == 28 and all(os.path.exists(os.path.join("narrator_samples", u["sample_url"].rsplit("/", 1)[1])) for u in gl)
+   and client.get(gl[0]["sample_url"]).status_code == 200 and client.get("/api/narrator-samples/LK-robot.m4a").status_code == 404,
+   "28 GPU look voices, each with a sample; a look without a GPU voice has none")
+ok(len(client.get("/api/voice-quality").json().get("gpu_looks") or []) == 28, "the app gets the GPU look voices")
 for k, sg in enumerate(fake):
     sg.update(speaker="AB"[k % 2], gender=("female", "male")[k % 2], emotion="angry")
     sg["translated_text"] = f"ဇာတ်ကား စာကြောင်း {k + 1} ပါ။"
@@ -222,6 +240,14 @@ ok(je["status"] == "done" and {k: v["voice"] for k, v in je["result"]["project"]
    "B now has NAR-04, A kept its narrator (a Gemini voice is not allowed on a GPU video)")
 vr = [x for x in RP["runs"][runs:] if x.get("task") == "voice"]
 ok(len(vr) == 1 and {ln["voice"] for ln in vr[0]["lines"]} == {"NAR-04"}, "only B's lines were re-voiced")
+r = client.post(f"/api/jobs/{je['job_id'] if 'job_id' in je else r.json()['job_id']}/rerender", headers=H,
+                json={"segments": lines, "speaker_voices": {"B": "look:old_man"}})
+runs = len(RP["runs"])
+jl = wait(r.json()["job_id"])
+vr = [x for x in RP["runs"][runs:] if x.get("task") == "voice"]
+ok(jl["status"] == "done" and jl["result"]["project"]["speakers"]["B"]["voice"] == "look:old_man"
+   and len(vr) == 1 and {ln["voice"] for ln in vr[0]["lines"]} == {"LK-old_man"} and synth_calls == [],
+   f"editor: B -> the old-man look, sent to the GPU as LK-old_man ({[x.get('voice') for x in vr]})")
 # an older endpoint image would ignore the per-line voices: the app notices and the whole film falls back
 RP["per_line"] = False
 for k, sg in enumerate(fake):

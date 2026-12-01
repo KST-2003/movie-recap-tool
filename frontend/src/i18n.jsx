@@ -406,6 +406,7 @@ const MY = {
   '{n} shown': '{n} ခု ပြထားသည်', 'Nothing found.': 'ရှာမတွေ့ပါ။',
   'Search: name, female, old, monster, cat…': 'ရှာရန် - အမည်၊ အမျိုးသမီး၊ အိုမင်း၊ ကြောက်စရာ၊ ကြောင်…',
   'Voices': 'အသံများ', 'Character looks': 'ဇာတ်ကောင်ပုံစံများ',
+  'Narrators': 'ဇာတ်ကြောင်းပြောသူများ', 'Character voices': 'ဇာတ်ကောင်အသံများ',
   'Play a sample of this voice': 'ဤအသံ၏ နမူနာကို နားထောင်ရန်',
   'Which character says this line': 'ဤစာကြောင်းကို ပြောသော ဇာတ်ကောင်',
   'Line {n} · {time} · slot {s}s': 'စာကြောင်း {n} · {time} · အချိန်ကွက် {s} စက္ကန့်',

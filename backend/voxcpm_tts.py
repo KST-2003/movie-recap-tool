@@ -42,6 +42,33 @@ NARRATORS = {
 }
 
 
+# Extra character voices for Voice set B (2026-12-01): Gemini character looks cloned on the GPU, the clip the owner marked Good
+# is the reference (baked in the endpoint as LK-<id>). In the app they keep the look's voice string `look:<id>`, so casting,
+# the editor and the Gemini fallback (Gemini plays looks itself) work as in set A. No accepted take: child_boy, robot, sleepy, announcer.
+GPU_LOOKS = {"baby", "child_girl", "teen_boy", "teen_girl", "old_man", "old_woman", "wise_elder", "monster", "giant", "demon",
+             "dragon", "goblin", "zombie", "ghost", "witch", "fairy", "alien", "ai", "cat", "dog", "small_animal", "bird", "fox",
+             "bear", "villain", "hero", "whisper", "drunk"}
+
+
+def is_gpu_look(voice: str | None) -> bool:
+    return isinstance(voice, str) and voice.startswith("look:") and voice[5:] in GPU_LOOKS
+
+
+def is_gpu_voice(voice: str | None) -> bool:
+    """A voice the GPU endpoint can speak: a narrator or an accepted character look."""
+    return is_narrator(voice) or is_gpu_look(voice)
+
+
+def endpoint_voice(voice: str) -> str:
+    return f"LK-{voice[5:]}" if is_gpu_look(voice) else voice
+
+
+def gpu_looks() -> list[dict]:
+    import looks
+    return [{"id": f"look:{i}", "gender": looks.gender_of(f"look:{i}"), "label": label, "group": grp,
+             "sample_url": f"/api/narrator-samples/LK-{i}.m4a"} for i, grp, label, _, _ in looks.LOOKS if i in GPU_LOOKS]
+
+
 class Unavailable(RuntimeError):
     """The endpoint could not voice / separate this time (not set up, error, timeout): use the fallback."""
 
@@ -67,6 +94,9 @@ def is_narrator(voice: str | None) -> bool:
 
 
 def gender_of(voice: str | None) -> str | None:
+    if is_gpu_look(voice):
+        import looks
+        return looks.gender_of(voice)
     return NARRATORS[voice][0] if voice in NARRATORS else None
 
 
@@ -228,14 +258,15 @@ def voice_all(texts: list[str], voices, paths: list[str], check=None, progress=N
     if not n:
         return []
     voices = list(voices) if isinstance(voices, (list, tuple)) else [voices] * n
-    if any(not is_narrator(v) for v in voices):
-        raise Unavailable("not a GPU narrator voice")
+    if any(not is_gpu_voice(v) for v in voices):
+        raise Unavailable("not a GPU voice")
     groups = [list(range(k, min(k + CHUNK, n))) for k in range(0, n, CHUNK)]
     started = time.time()
     jobs: dict[str, list[int]] = {}
     for g in groups:
-        body = {"input": {"task": "voice", "voice": voices[g[0]], "mode": "A", "format": "ogg",
-                          "lines": [{"id": str(i), "text": texts[i], "seed": _seed(texts[i]), "voice": voices[i]} for i in g]}}
+        body = {"input": {"task": "voice", "voice": endpoint_voice(voices[g[0]]), "mode": "A", "format": "ogg",
+                          "lines": [{"id": str(i), "text": texts[i], "seed": _seed(texts[i]), "voice": endpoint_voice(voices[i])}
+                                    for i in g]}}
         r = _call("run", body, timeout=30)
         if not r.get("id"):
             for jid in jobs:

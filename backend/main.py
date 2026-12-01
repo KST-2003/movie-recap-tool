@@ -312,13 +312,14 @@ def voice_quality_options():
     import audio_tools
     import azure_tts
     return {"premium": True, "standard": azure_tts.enabled(), "separation": audio_tools.separation_available(),
-            "narrators": voxcpm_tts.narrators() if voxcpm_tts.enabled() else []}   # High-quality recap voices on the GPU (empty = old 30-voice picker)
+            "narrators": voxcpm_tts.narrators() if voxcpm_tts.enabled() else [],
+            "gpu_looks": voxcpm_tts.gpu_looks() if voxcpm_tts.enabled() else []}   # extra set-B character voices   # High-quality recap voices on the GPU (empty = old 30-voice picker)
 
 
 @app.get("/api/narrator-samples/{voice}.m4a")
 def narrator_sample(voice: str):
     """Sample of a GPU narrator voice (its reference clip, made once from the voice library; files in narrator_samples/)."""
-    if not voxcpm_tts.is_narrator(voice):
+    if not (voxcpm_tts.is_narrator(voice) or (voice.startswith("LK-") and voice[3:] in voxcpm_tts.GPU_LOOKS)):
         raise HTTPException(status_code=404, detail="No sample.")
     return FileResponse(os.path.join("narrator_samples", f"{voice}.m4a"), media_type="audio/mp4",
                         headers={"Cache-Control": "public, max-age=604800"})
@@ -1082,7 +1083,7 @@ def rerender(job_id: str, body: RerenderBody, user: User = Depends(auth.current_
     old = {sg["id"]: sg for sg in project["segments"]}
     speakers = {k: dict(v) for k, v in (project.get("speakers") or {}).items()}
     for sid, v in (body.speaker_voices or {}).items():
-        if sid in speakers and (voxcpm_tts.is_narrator(v) if gpu_project else looks.valid(v)):
+        if sid in speakers and (voxcpm_tts.is_gpu_voice(v) if gpu_project else looks.valid(v)):
             speakers[sid]["voice"] = v
     edit_lines = []
     for l in lines:

@@ -32,7 +32,7 @@ const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
  *  - tap a block to edit its text, voice speed or delete it; "Split" adds a line at the playhead
  * Edits are applied with one re-render; only changed lines are re-voiced.
  */
-export default function Editor({ project, videoRef, busy, onApply, finish = null, onFinish = () => {}, hasBackground = false, editPrice = null, voices = [], looks = [], narrators = [], playingVoice = null, onPlaySample = () => {}, onPreviewLine = null, previewing = null }) {
+export default function Editor({ project, videoRef, busy, onApply, finish = null, onFinish = () => {}, hasBackground = false, editPrice = null, voices = [], looks = [], narrators = [], gpuLooks = [], playingVoice = null, onPlaySample = () => {}, onPreviewLine = null, previewing = null }) {
   const { tr, lang } = useI18n();
   const duration = project.source_duration;
   const model = project.voice_model || DEFAULT_MODEL;
@@ -59,7 +59,7 @@ export default function Editor({ project, videoRef, busy, onApply, finish = null
   const voicesChanged = speakerIds.some((s) => speakerVoices[s] !== project.speakers[s].voice);
   const isStandard = String(project.tts_model || '').startsWith('azure');
   const isGpu = String(project.tts_model || '').startsWith('voxcpm') && narrators.length > 0;   // Voice set B: only the GPU narrators exist
-  const narratorOf = (id) => narrators.find((n) => n.id === id);   // Standard (Azure): only two voices exist, Nilar (female) and Thiha (male)
+  const narratorOf = (id) => narrators.find((n) => n.id === id) || gpuLooks.find((n) => n.id === id);   // set B: narrators + GPU character voices   // Standard (Azure): only two voices exist, Nilar (female) and Thiha (male)
   // ----- blur track: WHEN the original subtitle band is blurred (source seconds). Default = the whole film; split + delete where there is no subtitle -----
   const bandKnown = !!project.fx?.subtitle_rect;
   const normBlur = (list) => {
@@ -376,7 +376,8 @@ export default function Editor({ project, videoRef, busy, onApply, finish = null
                     const n = narratorOf(speakerVoices[sid]);
                     return (<>
                       <Select size="sm" className="w-44" value={speakerVoices[sid]} onChange={(v) => setSpeakerVoices({ ...speakerVoices, [sid]: v })}
-                        options={narrators.map((x) => ({ value: x.id, label: `${tr(x.label)} (${tr(x.gender)})` }))} />
+                        options={[...narrators.map((x) => ({ value: x.id, label: `${tr(x.label)} (${tr(x.gender)})`, group: tr('Narrators') })),
+                          ...gpuLooks.map((x) => ({ value: x.id, label: tr(x.label), group: tr('Character voices') }))]} />
                       {n && <button type="button" onClick={() => onPlaySample({ name: n.id, sample_url: n.sample_url })} title={tr('Play a sample of this voice')}
                         className="w-7 h-7 rounded-full bg-violet-100 hover:bg-violet-200 text-ink text-xs flex items-center justify-center">
                         {playingVoice === n.id ? '■' : '🔊'}

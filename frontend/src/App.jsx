@@ -319,7 +319,8 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   const [voiceGender, setVoiceGender] = useState('female');
   const [voiceQuality, setVoiceQuality] = useState('standard'); // default Standard when the server offers it (owner's rule 2026-11-13; without Azure `standard` below is false = High quality). 'premium' = Gemini (30 voices, emotion) | 'standard' = Azure (2 voices, cheaper, more usage)
   const [standardOk, setStandardOk] = useState(false);
-  const [narrators, setNarrators] = useState([]);   // High-quality recap narrators voiced on our GPU (VoxCPM2); empty = the 30 Gemini voices
+  const [narrators, setNarrators] = useState([]);
+  const [gpuLooks, setGpuLooks] = useState([]);   // extra Voice set B character voices (Gemini looks cloned on the GPU)   // High-quality recap narrators voiced on our GPU (VoxCPM2); empty = the 30 Gemini voices
   const [separationOk, setSeparationOk] = useState(true);   // can the server remove the original speech (Demucs)? the small server cannot
   const standard = voiceQuality === 'standard' && standardOk;
   const [playing, setPlaying] = useState(null);
@@ -337,7 +338,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   useEffect(() => {
     axios.get(`${API_BASE}/api/voices`).then((r) => setVoices(r.data)).catch(() => setVoices([]));
     axios.get(`${API_BASE}/api/looks`).then((r) => setLooks(r.data)).catch(() => setLooks([]));
-    axios.get(`${API_BASE}/api/voice-quality`).then((r) => { setStandardOk(!!r.data.standard); setNarrators(Array.isArray(r.data.narrators) ? r.data.narrators : []); setSeparationOk(r.data.separation !== false); if (r.data.separation === false) setBgMode((m) => (m === 'separate' ? 'original' : m)); }).catch(() => setStandardOk(false));
+    axios.get(`${API_BASE}/api/voice-quality`).then((r) => { setStandardOk(!!r.data.standard); setNarrators(Array.isArray(r.data.narrators) ? r.data.narrators : []); setGpuLooks(Array.isArray(r.data.gpu_looks) ? r.data.gpu_looks : []); setSeparationOk(r.data.separation !== false); if (r.data.separation === false) setBgMode((m) => (m === 'separate' ? 'original' : m)); }).catch(() => setStandardOk(false));
     return () => stopAudio();
   }, []);
 
@@ -1544,7 +1545,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
               {copyNote && <p className="text-xs text-violet-600">{copyNote}</p>}
               {reviewJob && reviewJob === jobId && !loading && <ReviewBox key={`review-${reviewJob}`} apiBase={API_BASE} jobId={reviewJob} onClose={() => setReviewJob('')} />}
               {project && (
-                <Editor key={jobId} project={project} videoRef={videoRef} busy={loading} voices={voices} looks={looks} narrators={narrators} playingVoice={playing} onPlaySample={playSample} onPreviewLine={previewLine} previewing={previewing} onApply={applyEdits} finish={finish} onFinish={(patch) => setFinish((f) => ({ ...f, ...patch }))} hasBackground={bgKept} editPrice={editPrice} />
+                <Editor key={jobId} project={project} videoRef={videoRef} busy={loading} voices={voices} looks={looks} narrators={narrators} gpuLooks={gpuLooks} playingVoice={playing} onPlaySample={playSample} onPreviewLine={previewLine} previewing={previewing} onApply={applyEdits} finish={finish} onFinish={(patch) => setFinish((f) => ({ ...f, ...patch }))} hasBackground={bgKept} editPrice={editPrice} />
               )}
               {!project && timeline.length > 0 && (
                 <ul className="w-full text-xs text-ink-soft space-y-1">
