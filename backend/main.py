@@ -79,6 +79,9 @@ app.include_router(presets.router)
 app.include_router(reviews.router)
 app.include_router(unlock.router)
 app.include_router(reviews.admin_router)
+import referrals  # noqa: E402  (admins' referral codes: which admin brought which user)
+app.include_router(referrals.router)
+app.include_router(referrals.admin_router)
 
 SAMPLES_DIR = "voice_samples"
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -155,6 +158,7 @@ def _quota(user: User) -> dict:
             "monthly_minutes": user.monthly_minutes, "month_used_seconds": round(month_used),
             "month_remaining_seconds": round(month_left), "day_remaining_seconds": round(day_left),
             "upload_blocked_seconds": 0 if user.is_admin else round(blocked),
+            "referral_code": None if user.is_admin else referrals.code_of(user),
             "unlock_request": unlock_state,
             "expires_at": None if (user.is_admin or user.expires_at is None) else (user.expires_at if user.expires_at.tzinfo else user.expires_at.replace(tzinfo=timezone.utc)).isoformat()}
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
-import { Search, Plus, ShieldCheck, Pencil, Copy, KeyRound, Monitor, Trash2 } from 'lucide-react';
+import { Search, Plus, ShieldCheck, Pencil, Copy, KeyRound, Monitor, Trash2, Gift } from 'lucide-react';
 import { useI18n } from './i18n.jsx';
 import { errText, fmtTime, Card, btnPrimary, btnGhost, field, Toggle, Pager, Sheet, useApi, ErrorBox } from './ui.jsx';
 
@@ -122,12 +122,13 @@ function CreateForm({ defaultMinutes, defaultMonthly, superadmin, onClose, onCre
   const [role, setRole] = useState('user');
   const [months, setMonths] = useState(1);
   const [trial, setTrial] = useState(false);
+  const [referral, setReferral] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const save = async (e) => {
     e.preventDefault(); setBusy(true); setError('');
     try {
-      const { data } = await axios.post('/api/admin/users', { username: username.trim() || null, password: password || null, daily_minutes: Number(minutes), monthly_minutes: Number(monthly), device_limit: devices, role, months: role === 'admin' ? 0 : months, trial: role !== 'admin' && trial });
+      const { data } = await axios.post('/api/admin/users', { username: username.trim() || null, password: password || null, daily_minutes: Number(minutes), monthly_minutes: Number(monthly), device_limit: devices, role, months: role === 'admin' ? 0 : months, trial: role !== 'admin' && trial, referral_code: role !== 'admin' && referral.trim() ? referral.trim() : null });
       onCreated(data);
     } catch (err) { setError(errText(err)); setBusy(false); }
   };
@@ -144,9 +145,14 @@ function CreateForm({ defaultMinutes, defaultMonthly, superadmin, onClose, onCre
           </div>
         )}
         {role !== 'admin' && <TypePicker value={trial} onChange={setTrial} />}
+        {role !== 'admin' && (
+          <label className="block text-xs text-ink-soft">{tr('Referral code (optional)')}
+            <input className={`${field} mt-1 uppercase`} type="text" autoCapitalize="characters" spellCheck={false} placeholder="RC-XXXXXXXX" value={referral} onChange={(e) => setReferral(e.target.value)} maxLength={40} />
+            <span className="mt-1 block text-[11px] text-ink-faint">{tr('The code the user was given by an admin. It records which admin brought this user in.')}</span>
+          </label>
+        )}
         {!trial && <>
-        {!user.is_admin && <TypePicker value={trial} onChange={setTrial} disabled={locked} />}
-        {!trial && <DevicePolicy value={devices} onChange={setDevices} />}
+        <DevicePolicy value={devices} onChange={setDevices} />
         <label className="block text-xs text-ink-soft">{tr('Daily minutes')}<input className={`${field} mt-1`} type="number" min="0" value={minutes} onChange={(e) => setMinutes(e.target.value)} required /></label>
         <label className="block text-xs text-ink-soft">{tr('Monthly minutes')}<input className={`${field} mt-1`} type="number" min="0" value={monthly} onChange={(e) => setMonthly(e.target.value)} required /></label>
         </>}
@@ -176,6 +182,9 @@ function EditSheet({ user, me, superadmin, onClose, onSaved, onCredentials }) {
   const [credit, setCredit] = useState(user.credit_minutes || 0);
   const [expires, setExpires] = useState(user.expires_at || null);
   const [addMonths, setAddMonths] = useState(1);
+  const [refCode, setRefCode] = useState('');
+  const [referral, setReferral] = useState(user.referral || null);
+  const otherCode = !referral && user.has_referral;   // set with another admin's code: this admin may not see whose
   const extend = (body, ask) => { if (ask && !window.confirm(ask)) return; run(async () => { const { data } = await axios.patch(`/api/admin/users/${user.id}`, body); setExpires(data.expires_at || null); }); };
   const [addMin, setAddMin] = useState('');
   const [busy, setBusy] = useState(false);
@@ -212,7 +221,8 @@ function EditSheet({ user, me, superadmin, onClose, onSaved, onCredentials }) {
           <p className="mt-1.5 text-xs text-ink-faint">{tr(STATUS_HELP[status])}</p>
           {status !== 'active' && <input className={`${field} mt-2`} placeholder={tr('Reason (only you see it)')} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />}
         </div>
-        <DevicePolicy value={devices} onChange={setDevices} />
+        {!user.is_admin && <TypePicker value={trial} onChange={setTrial} disabled={locked} />}
+        {!trial && <DevicePolicy value={devices} onChange={setDevices} />}
         <label className="block text-xs text-ink-soft">{tr('Daily minutes')}<input className={`${field} mt-1`} type="number" min="0" value={minutes} onChange={(e) => setMinutes(e.target.value)} required /></label>
         <label className="block text-xs text-ink-soft">{tr('Monthly minutes')}<input className={`${field} mt-1`} type="number" min="0" value={monthly} onChange={(e) => setMonthly(e.target.value)} required /></label>
         {user.is_superadmin
@@ -250,6 +260,22 @@ function EditSheet({ user, me, superadmin, onClose, onSaved, onCredentials }) {
               {expires && <button type="button" className={btnGhost} disabled={busy || locked} onClick={() => extend({ no_expiry: true }, tr('Remove the end date? The login will then never end by itself.'))}>{tr('Remove end date')}</button>}
             </div>
             <p className="mt-2 text-[11px] text-ink-faint">{tr('Months are added to the end date, or counted from today when it has already passed. After the end date the user is signed out and cannot log in until you add months.')}</p>
+          </div>
+        )}
+
+        {!user.is_admin && (
+          <div className="rounded-2xl border border-violet-100 p-3">
+            <p className="flex items-center gap-1.5 text-sm font-medium"><Gift size={14} />{tr('Referral')}: {referral
+              ? <span className="text-violet-600">{referral.code}{superadmin && referral.admin_label ? ` · ${tr('brought in by {a}', { a: referral.admin_label })}` : ''}</span>
+              : otherCode ? <span className="text-ink-soft">{tr("another admin's code")}</span> : <span className="text-ink-soft">{tr('none')}</span>}</p>
+            {((!referral && !otherCode) || superadmin) && (
+              <div className="mt-2 flex gap-2">
+                <input className={`${field} uppercase`} type="text" autoCapitalize="characters" spellCheck={false} placeholder="RC-XXXXXXXX" value={refCode} maxLength={40} onChange={(e) => setRefCode(e.target.value)} />
+                <button type="button" className={btnGhost} disabled={busy || locked || !refCode.trim()} onClick={() => run(async () => { const { data } = await axios.patch(`/api/admin/users/${user.id}`, { referral_code: refCode.trim() }); setReferral(data.referral); setRefCode(''); })}>{tr(referral ? 'Change' : 'Add')}</button>
+                {referral && superadmin && <button type="button" className={btnGhost} disabled={busy} onClick={() => { if (window.confirm(tr('Remove the referral code from this account?'))) run(async () => { await axios.patch(`/api/admin/users/${user.id}`, { referral_code: '' }); setReferral(null); }); }}>{tr('Remove')}</button>}
+              </div>
+            )}
+            {!superadmin && referral && <p className="mt-2 text-[11px] text-ink-faint">{tr('Only the owner (superadmin) can change or remove a referral code that is already set.')}</p>}
           </div>
         )}
 
@@ -302,6 +328,7 @@ export default function UsersPage({ me, superadmin, openJobsFor }) {
   const Tags = ({ u }) => (<>
     {u.is_admin && <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/15 px-2 py-0.5 text-[11px] text-violet-600"><ShieldCheck size={11} />{tr(u.is_superadmin ? 'superadmin' : 'admin')}</span>}
     {u.is_trial && <span className="inline-block rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] text-amber-700">{tr('Trial')}</span>}
+    {u.referral && <span className="inline-flex items-center gap-1 rounded-full bg-pink-500/10 px-2 py-0.5 text-[11px] text-pink-600" title={u.referral.code}><Gift size={11} />{superadmin ? u.referral.admin_label : u.referral.code}</span>}
     {u.status !== 'active' && <StatusChip status={u.status} />}
     {u.expired ? <span className="inline-block rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] text-rose-600">{tr('suspended · ended {d}', { d: fmtDay(u.expires_at) })}</span>
       : u.expires_at && !u.is_admin ? <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] ${daysLeft(u.expires_at) <= 7 ? 'bg-amber-500/15 text-amber-700' : 'bg-violet-50 text-ink-soft'}`}>{tr('until {d}', { d: fmtDay(u.expires_at) })}</span> : null}

@@ -13,17 +13,18 @@ import auth
 from config import (ALLOW_SIGNUP, DEFAULT_DAILY_MINUTES, DEFAULT_MONTHLY_MINUTES, MAX_ACTIVE_JOBS_PER_USER, MAX_UPLOAD_MB, MAX_VIDEO_MINUTES,
                     QUEUE_MODE)
 import alerts
+import referrals
 import capacity
 import usage as usage_log
 from . import settings as runtime_settings
 import storage
-from db import STATUSES as USER_STATUSES, add_months, expired, AuditLog, user_role, Job, Session, TopupRequest, UnlockRequest, User, UserDevice, month_start, set_status, update_job, used_seconds_month, used_seconds_today, utcnow
+from db import STATUSES as USER_STATUSES, add_months, expired, AuditLog, ReferralCode, user_role, Job, Session, TopupRequest, UnlockRequest, User, UserDevice, month_start, set_status, update_job, used_seconds_month, used_seconds_today, utcnow
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 STATUSES = ("queued", "running", "done", "error", "cancelled")
 AUDIT_ACTIONS = ("user.create", "user.update", "user.device", "topup.approve", "topup.reject", "credit.adjust", "job.cancel", "settings.update",
                  "user.delete", "user.self_delete", "post.create", "post.update", "post.delete", "preset.create", "preset.update", "preset.delete",
-                 "unlock.approve", "unlock.reject")
+                 "unlock.approve", "unlock.reject", "referral.create", "referral.update", "referral.delete", "referral.use")
 USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._@+-]{2,63}$")
 PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789"   # no 0/O/1/l/I: easy to read out or type from a message
 
@@ -183,7 +184,7 @@ def _device_row(d: UserDevice) -> dict:
             "first_seen": _iso(d.first_seen), "last_seen": _iso(d.last_seen)}
 
 
-def _user_row(u: User, used_seconds: float, month_seconds: float = 0.0, devices: list | None = None) -> dict:
+def _user_row(u: User, used_seconds: float, month_seconds: float = 0.0, devices: list | None = None, referral: dict | None = None) -> dict:
     devices = sorted(devices or [], key=lambda d: d.last_seen or d.first_seen, reverse=True)
     last = devices[0] if devices else None
     return {"id": u.id, "email": u.email, "daily_minutes": u.daily_minutes, "monthly_minutes": u.monthly_minutes,
@@ -193,11 +194,13 @@ def _user_row(u: User, used_seconds: float, month_seconds: float = 0.0, devices:
             "last_seen": _iso(last.last_seen) if last else None, "last_ip": last.ip if last else None,
             "last_device": last.name if last else None, "last_browser": last.browser if last else None, "last_os": last.os if last else None,
             "created_at": _iso(u.created_at), "used_minutes_today": round(used_seconds / 60, 1),
-            "used_minutes_month": round(month_seconds / 60, 1)}
+            "used_minutes_month": round(month_seconds / 60, 1), "referral": referral,
+            "has_referral": bool(u.referral_code_id)}   # true even when `referral` is hidden from this admin (another admin's code)
 
 
 @router.get("/users")
-def list_users(q: str = "", page: int = 1, per_page: int = 25, status: str = "", viewer: User = Depends(require_admin)):
+def list_users(q: str = "", page: int = 1, per_page: int = 25, status: str = "", referred_by: int | None = None, referral_code_id: int | None = None,
+               viewer: User = Depends(require_admin)):
     per_page = min(max(per_page, 1), 100)
     page = max(page, 1)
     if status and status not in USER_STATUSES:
@@ -213,6 +216,17 @@ def list_users(q: str = "", page: int = 1, per_page: int = 25, status: str = "",
             query, count = query.where(User.email.like(like)), count.where(User.email.like(like))
         if status:
             query, count = query.where(User.status == status), count.where(User.status == status)
+        if referred_by is not None or referral_code_id is not None:   # accounts brought in by one admin / one code (an admin: only their own)
+            if referred_by is not None and referred_by != viewer.id and not viewer.is_superadmin:
+                raise HTTPException(status_code=403, detail="You can only see the accounts that came with your own codes.")
+            codes = select(ReferralCode.id)
+            if referred_by is not None:
+                codes = codes.where(ReferralCode.admin_id == referred_by)
+            if referral_code_id is not None:
+                codes = codes.where(ReferralCode.id == referral_code_id)
+            if not viewer.is_superadmin:
+                codes = codes.where(ReferralCode.admin_id == viewer.id)
+            query, count = query.where(User.referral_code_id.in_(codes)), count.where(User.referral_code_id.in_(codes))
         total = s.execute(count).scalar_one()
         users = s.execute(query.order_by(User.id.desc()).offset((page - 1) * per_page).limit(per_page)).scalars().all()
         ids = [u.id for u in users]
@@ -225,8 +239,10 @@ def list_users(q: str = "", page: int = 1, per_page: int = 25, status: str = "",
         devices: dict[int, list] = {}
         for d in (s.execute(select(UserDevice).where(UserDevice.user_id.in_(ids))).scalars().all() if users else []):
             devices.setdefault(d.user_id, []).append(d)
+        refs = referrals.info_map(s, users)
     return {"total": total, "page": page, "per_page": per_page,
-            "items": [_user_row(u, float(used.get(u.id, 0.0)), float(month_used.get(u.id, 0.0)), devices.get(u.id)) for u in users],
+            "items": [_user_row(u, float(used.get(u.id, 0.0)), float(month_used.get(u.id, 0.0)), devices.get(u.id),
+                                referrals.visible_to(viewer, refs.get(u.id))) for u in users],
             "default_daily_minutes": DEFAULT_DAILY_MINUTES, "default_monthly_minutes": DEFAULT_MONTHLY_MINUTES, "statuses": list(USER_STATUSES)}
 
 
@@ -241,6 +257,7 @@ class NewUser(BaseModel):
     device_limit: int = Field(1, ge=0, le=20)   # 1 = one device only, 0 = any number of devices (the admin chooses per account)
     months: int = Field(0, ge=0, le=120)        # how long the login works from now (1, 3, 6, 12 ...); 0 = no end date
     trial: bool = False                         # trial account: any number of devices, NO videos, shown as "Trial User"; the admin upgrades it later
+    referral_code: str | None = Field(None, max_length=40)   # the admin referral code the new user came with (optional)
 
 
 @router.post("/users")
@@ -260,16 +277,24 @@ def create_user(body: NewUser, admin: User = Depends(require_admin)):
         if s.execute(select(User).where(User.email == name)).scalar_one_or_none():
             raise HTTPException(status_code=409, detail="That username is already taken.")
         trial = bool(body.trial) and role == "user"
+        ref = None
+        if (body.referral_code or "").strip() and role == "user":
+            ref = referrals.find_active(s, body.referral_code)
+            if ref is None:
+                raise HTTPException(status_code=400, detail=referrals.INVALID)
         user = User(email=name, password_hash=auth.hash_password(password), daily_minutes=0 if trial else body.daily_minutes, monthly_minutes=0 if trial else body.monthly_minutes,
                     is_admin=role == "admin", is_trial=trial, device_limit=0 if trial else body.device_limit,
                     expires_at=add_months(utcnow(), body.months) if body.months and role == "user" else None)   # admins have no end date
+        if ref is not None:
+            referrals.attach(user, ref)
         s.add(user)
         s.flush()
         _audit(s, admin, "user.create", "user", user.id, user.email, {"daily_minutes": user.daily_minutes, "monthly_minutes": user.monthly_minutes,
                                                                       "is_admin": user.is_admin, "is_trial": user.is_trial, "device_limit": user.device_limit,
-                                                                      "months": body.months if user.expires_at else 0, "expires_at": _iso(user.expires_at)})
+                                                                      "months": body.months if user.expires_at else 0, "expires_at": _iso(user.expires_at),
+                                                                      **({"referral_code": ref.code, "referred_by": ref.admin_label} if ref else {})})
         s.commit()
-        return {**_user_row(user, 0.0), "password": password}   # the only time the password can be seen: only its hash is stored
+        return {**_user_row(user, 0.0, referral=referrals.visible_to(admin, referrals.info(ref))), "password": password}   # the only time the password can be seen: only its hash is stored
 
 
 class UserPatch(BaseModel):
@@ -285,6 +310,7 @@ class UserPatch(BaseModel):
     password: str | None = None
     extend_months: int | None = Field(None, ge=1, le=120)   # add months: from the end date, or from now when there is none / it has passed
     no_expiry: bool | None = None            # true = remove the end date (the login never ends)
+    referral_code: str | None = Field(None, max_length=40)   # attach a code; "" = remove it. Admins may only add one to an account that has none; the owner may change / remove
 
 
 @router.patch("/users/{user_id}")
@@ -339,6 +365,22 @@ def patch_user(user_id: int, body: UserPatch, admin: User = Depends(require_admi
             if new != old:
                 changes["expires_at"] = {"from": _iso(old), "to": _iso(new), **({"months": body.extend_months} if new else {})}
                 user.expires_at = new
+        if body.referral_code is not None:
+            old_ref = s.get(ReferralCode, user.referral_code_id) if user.referral_code_id else None
+            wanted = referrals.normalize(body.referral_code)
+            if wanted != (old_ref.code if old_ref else ""):
+                if user.is_admin:
+                    raise HTTPException(status_code=400, detail="Admin accounts do not use referral codes.")
+                if user.referral_code_id and not admin.is_superadmin:
+                    raise HTTPException(status_code=403, detail="Only the owner (superadmin) can change or remove a referral code that is already set.")
+                if wanted:
+                    ref = referrals.find_active(s, wanted)
+                    if ref is None:
+                        raise HTTPException(status_code=400, detail=referrals.INVALID)
+                    referrals.attach(user, ref)
+                else:
+                    user.referral_code_id, user.referred_at = None, None
+                changes["referral_code"] = {"from": old_ref.code if old_ref else None, "to": wanted or None}
         if body.password is not None:
             user.password_hash = auth.hash_password(body.password)
             changes["password_reset"] = True   # the password itself is never stored in the log
@@ -346,7 +388,8 @@ def patch_user(user_id: int, body: UserPatch, admin: User = Depends(require_admi
             _audit(s, admin, "user.update", "user", user.id, user.email, changes)
         s.commit()
         devices = s.execute(select(UserDevice).where(UserDevice.user_id == user.id)).scalars().all()
-        row = _user_row(user, used_seconds_today(s, user.id), used_seconds_month(s, user.id), devices)
+        row = _user_row(user, used_seconds_today(s, user.id), used_seconds_month(s, user.id), devices,
+                        referrals.visible_to(admin, referrals.info_map(s, [user]).get(user.id)))
     for jid in cancel:
         update_job(jid, status="cancelled", stage="Cancelled by admin")
     return row
