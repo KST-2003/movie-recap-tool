@@ -237,6 +237,8 @@ const MY = {
   'Recent videos': 'မကြာသေးမီ ဗီဒီယိုများ',
   "Thumbnail Maker": "Thumbnail ပြုလုပ်ရန်",
   "Coming soon": "မကြာမီ လာမည်",
+  "Thumbnails": "Thumbnail များ",
+  "Movie-poster thumbnails with a Burmese caption, made from your video.": "သင့်ဗီဒီယိုမှ မြန်မာစာတန်းပါ ရုပ်ရှင်ပိုစတာပုံစံ thumbnail များ ပြုလုပ်ပေးမည်။",
   "Account valid until": "အကောင့် သက်တမ်း ကုန်ဆုံးရက်",
   "Ended": "သက်တမ်း ကုန်ဆုံးပြီ",
   "If your account is not renewed by this date, it is suspended and can then be deleted together with all its videos and bought minutes. Contact the admin to renew it.": "ဤရက်မတိုင်မီ သက်တမ်း မတိုးပါက အကောင့်ကို ရပ်ဆိုင်းပြီး ဗီဒီယိုများ၊ ဝယ်ထားသော မိနစ်များ အားလုံးနှင့်အတူ ဖျက်ပစ်နိုင်ပါသည်။ သက်တမ်းတိုးရန် Admin ထံ ဆက်သွယ်ပါ။",

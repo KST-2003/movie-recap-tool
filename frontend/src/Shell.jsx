@@ -11,7 +11,6 @@ const ICONS = {
   topup: <><rect x="3" y="6" width="18" height="13" rx="3" /><path d="M3 10.5h18M7 15h3" /></>,
   usage: <path d="M5 19V11M12 19V5M19 19v-6" />,
   help: <><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.3 2.4c-.5.2-.8.6-.8 1.1v.5M12 16.5h.01" /></>,
-  thumbs: <><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="2" /><path d="M21 16l-5-5-9 9" /></>,
   presets: <><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></>,
 };
 const NAV = [
@@ -22,18 +21,6 @@ const NAV = [
   ['usage', 'My usage', 'Usage'],
   ['help', 'Help & FAQ', 'Help'],
 ];
-// A feature that is announced but not built yet: shown greyed out with a "Coming soon" badge, does nothing when tapped.
-function SoonItem({ icon, label, compact = false }) {
-  const { tr } = useI18n();
-  return (
-    <div aria-disabled="true" title={tr('Coming soon')} className={`flex items-center gap-3 rounded-2xl text-sm font-medium text-ink-faint cursor-default select-none ${compact ? 'py-1' : 'px-3 py-2.5'}`}>
-      {!compact && <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-violet-50/60 text-violet-300"><Icon name={icon} className="h-4 w-4" /></span>}
-      <span>{tr(label)}</span>
-      <span className="rounded-full bg-popcorn/40 px-2 py-0.5 text-[10px] font-semibold text-amber-800">{tr('Coming soon')}</span>
-    </div>
-  );
-}
-
 function Icon({ name, className = 'h-5 w-5' }) {
   return <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICONS[name]}</svg>;
 }
@@ -144,7 +131,6 @@ function AccountBox({ account, onLogout, onDeleteAccount, onReferral, onInvite, 
       )}
       <div className="mt-auto space-y-3">
         {onHelp && <button type="button" onClick={onHelp} className="block text-sm font-medium text-violet-600 hover:underline">{tr('Help & FAQ')}</button>}
-        {onHelp && <SoonItem icon="thumbs" label="Thumbnail Maker" compact />}
         {account && <p className="text-xs text-ink-soft break-all">{account.email}</p>}
         <div className="flex items-center justify-between">
           <LangSwitch />
@@ -189,7 +175,6 @@ export default function Shell({ view, setView, account, onLogout, onDeleteAccoun
               {tr(label)}
             </button>
           ))}
-          <SoonItem icon="thumbs" label="Thumbnail Maker" />
         </nav>
         <AccountBox account={account} onLogout={onLogout} onReferral={onReferral} onInvite={onInvite} onDeleteAccount={() => { setOpen(false); onDeleteAccount?.(); }} />
       </aside>

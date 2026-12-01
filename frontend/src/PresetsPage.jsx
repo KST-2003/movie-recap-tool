@@ -84,6 +84,20 @@ export default function PresetsPage({ apiBase, onUse, active = true }) {
           className="shrink-0 rounded-2xl bg-violet-500 px-4 py-2.5 text-sm font-semibold text-white shadow-pop disabled:opacity-40">+ {tr('New preset')}</button>
       </div>
 
+      <section className="space-y-3" data-testid="thumbnails-soon">
+        <h2 className="text-sm font-semibold text-ink">{tr('Thumbnails')}</h2>
+        <div aria-disabled="true" className="flex items-center gap-4 rounded-2xl border border-dashed border-violet-200 bg-white/60 p-4">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-violet-50 text-violet-300">
+            <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="2" /><path d="M21 16l-5-5-9 9" /></svg>
+          </span>
+          <div className="min-w-0">
+            <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink-soft">{tr('Thumbnail Maker')}
+              <span className="rounded-full bg-popcorn/40 px-2 py-0.5 text-[10px] font-semibold text-amber-800">{tr('Coming soon')}</span></p>
+            <p className="mt-0.5 text-xs text-ink-faint">{tr('Movie-poster thumbnails with a Burmese caption, made from your video.')}</p>
+          </div>
+        </div>
+      </section>
+
       <section className="space-y-3">
         <h2 className="text-sm font-semibold text-ink">{tr('My presets')} <span className="font-normal text-ink-faint">{mine.length} / {max}</span></h2>
         {data && mine.length === 0 && <p className="rounded-2xl border border-dashed border-violet-200 bg-page p-6 text-center text-sm text-ink-soft">{tr('You have no presets yet. Press "New preset" to make one.')}</p>}
