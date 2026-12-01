@@ -2,6 +2,8 @@
 // Merged into MY by i18n.jsx (a key that already exists there keeps its old text).
 // NOTE: written by an AI assistant: have a native Burmese speaker review the wording before launch.
 export const ADMIN_MY = {
+  "Watch the video": "ဗီဒီယို ကြည့်ရန်",
+  "The video is no longer on the server (kept 14 days).": "ဗီဒီယိုသည် server တွင် မရှိတော့ပါ (၁၄ ရက်သာ သိမ်းသည်)။",
   "Code for": "ကုဒ် ပိုင်ရှင်",
   "For me": "ကျွန်ုပ်အတွက်",
   "For {a}": "{a} အတွက်",

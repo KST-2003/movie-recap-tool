@@ -52,7 +52,20 @@ def _video(job: Job | None) -> dict | None:
             "voice_quality": p.get("voice_quality", "premium"), "device_render": bool(p.get("device_render")),
             "minutes": round(float(project.get("source_duration") or (job.charged_seconds or 0)) / 60, 1),
             "aspect": p.get("aspect", "original"), "resolution": p.get("resolution"), "from_link": bool(p.get("from_link")),
-            "run_seconds": d.get("run_seconds"), "created_at": _iso(job.created_at), "deleted": bool(d.get("user_deleted"))}
+            "run_seconds": d.get("run_seconds"), "created_at": _iso(job.created_at), "deleted": bool(d.get("user_deleted")),
+            "video_url": _video_link(d)}
+
+
+def _video_link(d: dict) -> str | None:
+    """A signed, expiring link to the finished video while it is still on the server (kept 14 days; a device render only after its
+    upload), so an admin can watch what the review is about. None once it is gone."""
+    vf = (d.get("result") or {}).get("video_file")
+    try:
+        import storage
+        from main import _file_url
+        return _file_url(vf, False) if vf and storage.output_exists(vf) else None
+    except Exception:
+        return None
 
 
 @admin_router.get("")

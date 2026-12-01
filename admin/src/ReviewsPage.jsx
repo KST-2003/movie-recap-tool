@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import axios from 'axios';
 import { useI18n } from './i18n.jsx';
 import { fmtTime, Card, Pager, useApi, ErrorBox, Loading, Stat } from './ui.jsx';
 
@@ -17,6 +18,7 @@ export default function ReviewsPage() {
   const { tr } = useI18n();
   const [stars, setStars] = useState(0);
   const [page, setPage] = useState(1);
+  const [playing, setPlaying] = useState(null);   // review whose video is open
   const { data, error, loading, reload } = useApi(`/api/admin/reviews?page=${page}${stars ? `&stars=${stars}` : ''}`, { every: 30000 });
   if (error && !data) return <ErrorBox error={error} onRetry={reload} />;
   if (!data) return <Loading />;
@@ -67,6 +69,11 @@ export default function ReviewsPage() {
                   <>
                     <p className="truncate font-medium text-ink">{r.video.title || tr('Untitled video')} <span className="font-mono font-normal text-ink-faint">· {r.video.id}</span></p>
                     <p className="mt-0.5">{kind(r.video)}{r.video.run_seconds ? ` · ${tr('took {n} s', { n: Math.round(r.video.run_seconds) })}` : ''} · {fmtTime(r.video.created_at)}{r.video.deleted ? ` · ${tr('deleted by the user')}` : ''}</p>
+                    {r.video.video_url ? (
+                      playing === r.id
+                        ? <video className="mt-2 max-h-[70vh] w-full rounded-xl bg-black" src={r.video.video_url.startsWith('/') ? `${axios.defaults.baseURL || ''}${r.video.video_url}` : r.video.video_url} controls autoPlay playsInline />
+                        : <button type="button" onClick={() => setPlaying(r.id)} className="mt-2 font-medium text-violet-600 hover:underline">▶ {tr('Watch the video')}</button>
+                    ) : <p className="mt-1 text-ink-faint">{tr('The video is no longer on the server (kept 14 days).')}</p>}
                   </>
                 ) : <p>{tr('The video record no longer exists.')}</p>}
               </div>

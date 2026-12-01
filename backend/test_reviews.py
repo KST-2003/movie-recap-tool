@@ -46,6 +46,12 @@ ok(one["stars"] == 2 and one["text"] == "" and one["user"]["email"] == "amy@exam
 v = one["video"]
 ok(v["title"] == "film.mp4" and v["mode"] == "full" and v["voice_quality"] == "standard" and v["device_render"] and v["minutes"] == 1.5 and v["run_seconds"] == 120, "admin: video info")
 ok(c.get("/api/admin/reviews?stars=5", headers=adm).json()["total"] == 1, "admin: filter by stars")
+vids = {i["video"]["id"]: i["video"] for i in c.get("/api/admin/reviews", headers=adm).json()["items"] if i.get("video")}
+ok(all(v["video_url"] is None for v in vids.values()), "no link while the video file is not on the server")
+open(f"{tmp}/out/x.mp4", "wb").write(b"0" * 100)
+vids = {i["video"]["id"]: i["video"] for i in c.get("/api/admin/reviews", headers=adm).json()["items"] if i.get("video")}
+link = next(v["video_url"] for v in vids.values())
+ok(link and "/api/files/x.mp4?exp=" in link and c.get(link).status_code in (200, 206), "admin gets a working signed link to the reviewed video while it exists")
 with Session() as s:
     s.delete(s.get(User, uid)); s.commit()
 r = c.get("/api/admin/reviews", headers=adm).json()

@@ -816,6 +816,10 @@ Qwen3-ASR not built.
 
 ## 8. Changelog
 
+### Reviews: admin can watch the reviewed video (2026-12-01)
+`reviews._video` adds `video_url` = a signed, expiring link (`main._file_url`) while the result file is still on the server (14 days; a device render only after
+its upload), else None. Admin Reviews card: "▶ Watch the video" opens an inline player, or "no longer on the server". Test: `test_reviews.py`.
+
 ### Help & FAQ page in the user app (2026-12-01)
 `frontend/src/FaqPage.jsx`: 25 questions in 5 groups (getting started, making a video, editing, minutes, my videos & account), English + Burmese in the file
 itself (Burmese AI-written, needs a native read), search box (all words must appear in the question or answer, either language), tap to open. Menu: "Help & FAQ"
@@ -825,6 +829,7 @@ When a rule in this file changes (keeping days, free re-renders, limits), update
 
 - 2026-12-01: GPU voice (VoxCPM2 on RunPod): recap narrators + Full movie set B (9 narrators + 28 cloned character voices, Beta), one GPU job per film, per-voice speed in the fit, wake after transcription, Demucs on the GPU, admin GPU card; Gemini/Azure = whole-video fallback.
 - 2026-12-01: admin app no longer hangs on "…" when its saved login is refused (401 on start = back to the sign-in page with "Please log in again."); seen after the old droplet DNS record for recap-admin was removed. DNS for recap-admin now Contabo only.
+- 2026-12-01: admin can watch the reviewed video from the Reviews page.
 - 2026-12-01: Help & FAQ page (25 questions, search, no model names / prices); superadmin makes referral codes for admins.
 - 2026-12-01: referral codes (admins make codes, normal users get a personal invite code, accounts carry one via Add user / Manage / the user once in the app, superadmin sees users per admin); admin Add user form crash fixed.
 - 2026-11-23: High quality card disabled with a red Busy tag when the Gemini voice is fully booked for the chosen video voice reservation per video minute 6 -> 4 (measured). Deployed (web, backend, OTA `ota-202611230745`).
