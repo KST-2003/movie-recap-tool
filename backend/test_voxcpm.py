@@ -200,6 +200,7 @@ r = upload(voice_type="NAR-02", voice_quality="premium", mode="full", emotion="t
 pf = params(r.json()["job_id"])
 ok(r.status_code == 200 and pf["voice_type"] == "NAR-02" and pf["reserved_model"] == voxcpm_tts.MODEL and pf["emotion"] is False,
    "full movie with a narrator (Voice set B) is admitted on the GPU, emotion off")
+ok(pf["max_voice_speedup"] == 1.3 and params(jid)["max_voice_speedup"] == 1.6, "full movie voice speed-up at most 1.3x, recap keeps 1.6x")
 runs = len(RP["runs"]); synth_calls.clear()
 jf = wait(r.json()["job_id"])
 ok(jf["status"] == "done", f"full movie on the GPU finished ({jf.get('error')})")

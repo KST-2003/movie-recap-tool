@@ -1,6 +1,6 @@
 import json
 import shutil
-from config import (ALLOW_SIGNUP, CORS_ORIGINS, DEFAULT_DAILY_MINUTES, FREE_RERENDERS, RERENDER_PERCENT,
+from config import (ALLOW_SIGNUP, FULL_MODE_MAX_SPEEDUP, CORS_ORIGINS, DEFAULT_DAILY_MINUTES, FREE_RERENDERS, RERENDER_PERCENT,
                     LOGOS_DIR, MAX_ACTIVE_JOBS_PER_USER, MAX_UPLOAD_MB, MAX_VIDEO_MINUTES,
                     OUTPUT_DIR, SIGNED_URL_SECONDS, UPLOAD_DIR)
 
@@ -576,6 +576,8 @@ def create_job(
         raise HTTPException(status_code=400, detail="Unknown video size.")
     if output == "dub":
         _refuse_if_voice_limit()
+    if mode == "full":   # dialogue must sound natural: longer lines are rewritten shorter instead of read very fast
+        max_voice_speedup = min(max_voice_speedup, FULL_MODE_MAX_SPEEDUP)
     use_gpu_voice = voxcpm_tts.usable_for(mode, output, voice_quality, voice_type)
     if voxcpm_tts.is_narrator(voice_type) and not use_gpu_voice:
         voice_type = voxcpm_tts.fallback_voice(voice_type)   # full movie / Standard / GPU off: the Gemini voice of the same gender
