@@ -142,6 +142,7 @@ class Credentials(BaseModel):
     email: str                     # the login name ("username"; older accounts use an email address)
     password: str
     device_id: str | None = None   # random id the browser keeps; used for the "one device per login" rule
+    referral_code: str | None = Field(None, max_length=40)   # optional code typed on the login page (an admin's or a friend's invite code)
 
 
 def _quota(user: User) -> dict:
@@ -205,6 +206,8 @@ def login(body: Credentials, request: Request):
             raise HTTPException(status_code=403, detail=auth.STATUS_MESSAGES.get(user.status, "Account unavailable."))
         if auth.expired(user):
             raise HTTPException(status_code=403, detail=auth.EXPIRED_MESSAGE)
+        if (body.referral_code or "").strip() and not user.is_admin and not user.referral_code_id:
+            referrals.use_on_login(s, user, body.referral_code)   # wrong / own code: 400 and no login (the user clears or fixes the field)
         device_id = auth.clean_device_id(body.device_id)
         auth.register_device(s, user, device_id, request)   # may refuse: this login is limited to N devices
         s.commit()

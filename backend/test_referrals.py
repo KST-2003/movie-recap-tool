@@ -126,4 +126,20 @@ ok(wes_row["owner_is_user"] and wes_row["users"] == 2 and not next(a for a in ow
    "the owner sees users as referrers too, marked as users")
 ok(all(i["admin_label"] != "wes" for i in c.get("/api/admin/referral-codes", headers=BEN).json()["items"]), "other admins do not see users' codes")
 
+# ---------- the code is typed on the LOGIN page (owner, 2026-12-01) ----------
+ratelimit.reset_all()
+with Session() as s:
+    s.add(User(email="yan", password_hash=auth.hash_password("pw-yan-123"))); s.commit()
+login = lambda **kw: c.post("/api/auth/login", json={"email": "yan", "password": "pw-yan-123", **kw})
+r = login(referral_code="RC-WRONG777")
+ok(r.status_code == 400 and r.json()["detail"] == referrals.INVALID, "a wrong code on the login page: told, not logged in")
+ok(login(referral_code="").status_code == 200 and login().status_code == 200, "the field is optional")
+r = login(referral_code=w1["code"].lower())
+ok(r.status_code == 200, "login with a friend's code works")
+with Session() as s:
+    ok(s.query(User).filter_by(email="yan").one().referral_code_id is not None, "... and the account now carries the code")
+ok(login(referral_code="RC-WRONG777").status_code == 200, "an account that already has a code ignores the field (e.g. another device)")
+r = c.post("/api/auth/login", json={"email": "wes", "password": "x", "referral_code": w1["code"]})
+ok(r.status_code == 401, "a wrong password is still just a wrong password")
+
 print("all referral checks passed")

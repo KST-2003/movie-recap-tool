@@ -127,6 +127,21 @@ def use_code(body: UseCode, user: User = Depends(auth.current_user)):
         return {"referral_code": row.code}
 
 
+def use_on_login(s, user: User, code: str) -> None:
+    """The optional "Referral code" field of the login page (owner, 2026-12-01: users only log in with the username + password the
+    admin gave them, so the code is typed there). Only for an account that has no code yet: an account that already has one ignores
+    the field (it may be typed again on another device). Raises 400 for a wrong or own code, so the login is not completed."""
+    ratelimit.referral_attempt(user.id)
+    row = find_active(s, code)
+    if row is None:
+        raise HTTPException(status_code=400, detail=INVALID)
+    if row.admin_id == user.id:
+        raise HTTPException(status_code=400, detail=OWN)
+    from admin.routes import _audit_self
+    attach(user, row)
+    _audit_self(s, user, "referral.use", {"code": row.code, "owner": row.admin_label, "at_login": True})
+
+
 def _mine(s, user_id: int):
     return s.execute(select(ReferralCode).where(ReferralCode.admin_id == user_id).order_by(ReferralCode.id)).scalars().first()
 

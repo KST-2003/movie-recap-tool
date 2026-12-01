@@ -222,6 +222,10 @@ Owner: admins bring in users; the owner wants to know who brought whom. **No rew
   made on first tap, same table with `admin_id` = the user's id, note "personal invite code"); shown with Copy + "Friends who joined with it: N" (`/api/auth/me` ->
   `my_invite {code, joined, active}`). A friend uses it like an admin's code (once in the app, or an admin types it in Add user); own code refused (`referrals.OWN`).
   Only the superadmin sees user-owned codes (sky "user" tag on the Referrals page, `owner_is_user`); other admins see only their own codes. No reward yet.
+- **Where a user types a code = the LOGIN page (owner, 2026-12-01):** users only ever log in with the username + password the admin gave them, so the login form has
+  an optional "Referral code (optional)" field (`Credentials.referral_code` -> `referrals.use_on_login`): used only when the account has no code yet (an account that
+  has one ignores the field, e.g. on another device); a wrong or own code answers 400 and the login does not finish (the user fixes or clears the field); 10 tries an
+  hour per account. The account box no longer asks for a code (it shows the code used, and the user's own invite code). `POST /api/referral` stays for old app bundles.
 - Deployed 2026-12-01 (admin codes first, user codes the same evening); DB backup before the new columns: `/opt/movie-recap/backups/app-before-referrals-20261201-1153.db`.
 - Also fixed on this branch: the admin "Add user" form referenced `user` / `locked` (Manage-only variables) in its body, which would throw when the form opens with
   trial off; the Full / Trial picker had slipped out of Manage. Moved back where it belongs.

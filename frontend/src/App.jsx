@@ -100,6 +100,7 @@ function AuthScreen({ onAuth, notice }) {
   const { tr, trs } = useI18n();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [referral, setReferral] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -108,7 +109,7 @@ function AuthScreen({ onAuth, notice }) {
     setBusy(true);
     setError('');
     try {
-      const { data } = await axios.post(`${API_BASE}/api/auth/login`, { email: username.trim(), password, device_id: deviceId() });
+      const { data } = await axios.post(`${API_BASE}/api/auth/login`, { email: username.trim(), password, device_id: deviceId(), referral_code: referral.trim() || null });
       onAuth(data);
     } catch (err) {
       setError(trs(err.response?.data?.detail) || tr('Could not reach the server.'));
@@ -134,6 +135,8 @@ function AuthScreen({ onAuth, notice }) {
         {notice && !error && <p className="rounded-2xl bg-amber-50 px-3 py-2 text-sm text-amber-700">{trs(notice)}</p>}
         <input className={input} type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder={tr('Username')} value={username} onChange={(e) => setUsername(e.target.value)} required />
         <input className={input} type="password" autoComplete="current-password" placeholder={tr('Password')} value={password} onChange={(e) => setPassword(e.target.value)} required />
+        <input className={`${input} font-mono uppercase placeholder:font-sans placeholder:normal-case`} type="text" autoCapitalize="characters" spellCheck={false} maxLength={40}
+          placeholder={tr('Referral code (optional)')} value={referral} onChange={(e) => setReferral(e.target.value)} />
         {error && <p className="rounded-2xl bg-rose-50 px-3 py-2 text-sm text-rose-600 animate-pop">{error}</p>}
         <button disabled={busy} className="btn-candy animate-shimmer w-full py-3 rounded-2xl font-semibold text-white shadow-pop hover:-translate-y-0.5 disabled:opacity-50">{busy ? '…' : tr('Log in')}</button>
         <p className="text-center text-xs text-ink-faint">{tr('Your username and password are given to you by the admin.')}</p>
@@ -940,10 +943,6 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
 
   return (
     <Shell view={view} setView={setView} menuOpen={menuOpen} onMenuChange={setMenuOpen} account={account} onLogout={() => logout()} onDeleteAccount={() => setShowDelete(true)}
-      onReferral={async (code) => {
-        try { const { data } = await axios.post(`${API_BASE}/api/referral`, { code }); setAccount((a) => (a ? { ...a, referral_code: data.referral_code } : a)); }
-        catch (e) { throw new Error(e?.response?.data?.detail || 'Request failed'); }
-      }}
       onInvite={async () => { const { data } = await axios.post(`${API_BASE}/api/referral/mine`); setAccount((a) => (a ? { ...a, my_invite: data } : a)); }}>
       {showDelete && <DeleteAccountDialog apiBase={API_BASE} onClose={() => setShowDelete(false)} onDeleted={() => { setShowDelete(false); logout(tr('Your account was deleted. Thank you for using Recat.')); }} />}
       {splash && <Splash onDone={() => setSplash(false)} />}

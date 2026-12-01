@@ -194,6 +194,7 @@ const MY = {
   'Trial accounts cannot make videos. Ask the admin to upgrade your account.': 'စမ်းသပ်အကောင့်ဖြင့် ဗီဒီယို မထုတ်နိုင်ပါ။ အကောင့်မြှင့်တင်ပေးရန် admin ကို မေးပါ။',
   // referral code (Shell.jsx ReferralBox)
   'Referral code': 'ရည်ညွှန်းကုဒ်',
+  'Referral code (optional)': 'ရည်ညွှန်းကုဒ် (မထည့်လည်းရ)',
   'Get my invite code': 'ကျွန်ုပ်၏ ဖိတ်ခေါ်ကုဒ် ယူရန်',
   'My invite code': 'ကျွန်ုပ်၏ ဖိတ်ခေါ်ကုဒ်',
   'Copied': 'ကူးယူပြီး',

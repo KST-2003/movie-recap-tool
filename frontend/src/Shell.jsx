@@ -78,6 +78,7 @@ function ReferralBox({ account, onReferral }) {
   if (account.referral_code) {
     return <div className="flex justify-between gap-2 text-[11px] text-ink-soft"><span>{tr('Referral code')}</span><span className="font-mono font-medium text-ink">{account.referral_code}</span></div>;
   }
+  if (!onReferral) return null;   // codes are typed on the login page now (owner, 2026-12-01)
   if (!open) return <button type="button" onClick={() => setOpen(true)} className="text-left text-[11px] font-medium text-violet-600 hover:underline">{tr('Have a referral code?')}</button>;
   const save = async (e) => {
     e.preventDefault(); setBusy(true); setErr('');
@@ -106,7 +107,7 @@ function AccountBox({ account, onLogout, onDeleteAccount, onReferral, onInvite }
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-center">
           <p className="text-sm font-semibold text-amber-700">{tr('Trial User')}</p>
           <p className="mt-1 text-[11px] text-amber-700/80">{tr('Trial accounts cannot make videos. Ask the admin to upgrade your account.')}</p>
-          {onReferral && <div className="mt-2 space-y-2 text-left"><ReferralBox account={account} onReferral={onReferral} />{onInvite && <InviteBox account={account} onInvite={onInvite} />}</div>}
+          {onInvite && <div className="mt-2 space-y-2 text-left"><ReferralBox account={account} onReferral={onReferral} /><InviteBox account={account} onInvite={onInvite} /></div>}
         </div>
       )}
       {account && !account.is_trial && (
@@ -114,7 +115,7 @@ function AccountBox({ account, onLogout, onDeleteAccount, onReferral, onInvite }
           <Meter label={tr('Today')} used={mins(account.used_seconds)} limit={account.daily_minutes} />
           <Meter label={tr('This month')} used={mins(account.month_used_seconds)} limit={account.monthly_minutes} />
           {!isNative && <div className="flex justify-between text-[11px] text-ink-soft"><span>{tr('Bought minutes')}</span><span className="text-ink font-medium">{Math.floor(mins(account.credit_seconds))} {tr('min')}</span></div>}
-          {!account.is_admin && onReferral && <ReferralBox account={account} onReferral={onReferral} />}
+          {!account.is_admin && <ReferralBox account={account} onReferral={onReferral} />}
           {!account.is_admin && onInvite && <InviteBox account={account} onInvite={onInvite} />}
           {account.expires_at && (() => {
             const days = Math.ceil((new Date(account.expires_at) - Date.now()) / 86400000);
