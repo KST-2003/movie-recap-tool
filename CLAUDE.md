@@ -751,6 +751,8 @@ A push whose changed files are all documentation (e.g. only `CLAUDE.md`) changes
 
 ## 8. Changelog
 
+- 2026-12-01: admin app no longer hangs on "…" when its saved login is refused (401 on start = back to the sign-in page with "Please log in again."); seen after the old droplet DNS record for recap-admin was removed. DNS for recap-admin now Contabo only.
+
 - 2026-11-23: High quality card disabled with a red Busy tag when the Gemini voice is fully booked for the chosen video voice reservation per video minute 6 -> 4 (measured). Deployed (web, backend, OTA `ota-202611230745`).
 - 2026-11-20: Added local, Git-ignored Android upload-key configuration for signed release bundles; see `frontend/android/RELEASE.md`.
 
