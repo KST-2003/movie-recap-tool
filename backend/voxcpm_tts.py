@@ -218,7 +218,8 @@ def wake(min_gap: float = 60.0):
 
     def go():
         try:
-            _call("run", {"input": {"task": "warmup"}}, timeout=15)
+            r = _call("run", {"input": {"task": "warmup"}}, timeout=15)
+            print(f"  GPU wake-up sent (job {r.get('id')})", flush=True)
         except Exception as exc:
             print(f"  GPU wake-up failed: {exc}", flush=True)
     threading.Thread(target=go, daemon=True).start()
@@ -288,6 +289,8 @@ def voice_all(texts: list[str], voices, paths: list[str], check=None, progress=N
 
     def finished(st: dict):
         _record(MODEL, st)
+        print(f"  GPU job: waited {float(st.get('delayTime') or 0) / 1000:.1f}s for a worker (cold start if > ~10 s), "
+              f"ran {float(st.get('executionTime') or 0) / 1000:.1f}s, worker {st.get('workerId')}", flush=True)
         out = st.get("output") or {}
         if len({voices[i] for i in jobs[st["id"]]}) > 1 and not out.get("voices_per_line"):
             raise Unavailable("the endpoint ignores per-line voices (older image): every character would get one voice")
