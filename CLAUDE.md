@@ -806,7 +806,6 @@ Qwen3-ASR not built.
 - 2026-12-01: GPU voice (VoxCPM2 on RunPod): recap narrators + Full movie set B (9 narrators + 28 cloned character voices, Beta), one GPU job per film, per-voice speed in the fit, wake after transcription, Demucs on the GPU, admin GPU card; Gemini/Azure = whole-video fallback.
 - 2026-12-01: admin app no longer hangs on "…" when its saved login is refused (401 on start = back to the sign-in page with "Please log in again."); seen after the old droplet DNS record for recap-admin was removed. DNS for recap-admin now Contabo only.
 - 2026-12-01: referral codes (admins make codes, accounts carry one via Add user / Manage / the user once in the app, superadmin sees users per admin); admin Add user form crash fixed.
-
 - 2026-11-23: High quality card disabled with a red Busy tag when the Gemini voice is fully booked for the chosen video voice reservation per video minute 6 -> 4 (measured). Deployed (web, backend, OTA `ota-202611230745`).
 - 2026-11-20: Added local, Git-ignored Android upload-key configuration for signed release bundles; see `frontend/android/RELEASE.md`.
 
