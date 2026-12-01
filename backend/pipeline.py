@@ -791,8 +791,9 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
         segments.sort(key=lambda s: s["start"])
 
         if dub and voxcpm_tts.is_vox(p.get("reserved_model")) and not edit:
-            # the upload's wake-up may have gone back to sleep (idle timeout) while a slow transcription ran: wake it again so
-            # it is warm when the voice-over starts (real run 2026-12-01: transcription 158 s, GPU job then waited ~75 s for a cold start)
+            # THE wake-up of a new video (not at upload: transcription takes 1-3 min, longer than a short idle timeout, so a worker
+            # woken then idled, billed, and slept again: real runs 2026-12-01 waited 75-90 s for a cold start). The cold start
+            # (~60 s) now overlaps casting + pre-fit.
             voxcpm_tts.wake(min_gap=30)
         # 3b. Casting (before pre-fit, which predicts each line with its own voice's speed): every line gets its voice.
         # Full movie: one fixed voice per character (the most talkative one gets

@@ -102,7 +102,7 @@ ok([n["id"] for n in vq["narrators"]] == [f"NAR-0{i}" for i in range(1, 10)], "/
 ok(client.get("/api/narrator-samples/NAR-05.m4a").status_code == 200 and client.get("/api/narrator-samples/Kore.m4a").status_code == 404,
    "narrator samples are served, other names are not")
 runs = len(RP["runs"])
-ok(client.post("/api/voice/warm", headers=H).status_code == 200 and RP["runs"][runs:] == [{"task": "warmup"}], "choosing a file wakes the GPU")
+ok(client.post("/api/voice/warm", headers=H).status_code == 200 and RP["runs"][runs:] == [], "choosing a file no longer wakes the GPU (idle time was billed)")
 ok(client.post("/api/voice/warm").status_code == 401, "wake-up needs a login")
 
 # ---------- 2. a whole job voiced on the GPU ----------
@@ -144,8 +144,6 @@ def job_usage(job_id):
         return (s.get(Job, job_id).data or {}).get("usage") or {}
 
 
-ok(len([x for x in RP["runs"] if x.get("task") == "warmup"]) == 1 and (client.post("/api/voice/warm", headers=H), 1)[1]
-   and len([x for x in RP["runs"] if x.get("task") == "warmup"]) == 1, "a second wake-up within a minute sends nothing (at most one a minute)")
 voxcpm_tts._last_wake[0] = 0.0
 runs = len(RP["runs"])
 r = upload(voice_type="NAR-02", voice_quality="premium")
@@ -159,7 +157,8 @@ ok(job["status"] == "done", f"GPU job finished ({job.get('error')})")
 voice_runs = [x for x in RP["runs"][runs:] if x.get("task") == "voice"]
 ok(len(voice_runs) == 1 and len(voice_runs[0]["lines"]) == 3 and voice_runs[0]["voice"] == "NAR-02" and voice_runs[0]["mode"] == "A",
    "all 3 lines went to the GPU in ONE job, in the narrator's voice")
-ok({"task": "warmup"} in RP["runs"][runs:], "the upload also wakes the GPU")
+tasks = [x.get("task") for x in RP["runs"][runs:]]
+ok(tasks.count("warmup") == 1 and tasks.index("warmup") < tasks.index("voice"), f"the GPU is woken ONCE, after transcription, before the voice ({tasks})")
 ok(synth_calls == [], "no Gemini / Azure / fake voice request was made")
 proj = job["result"]["project"]
 ok(proj["tts_model"] == voxcpm_tts.MODEL and proj["voice"] == "NAR-02", "project remembers the GPU voice (edits stay on it)")

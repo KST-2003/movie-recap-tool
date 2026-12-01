@@ -444,10 +444,6 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     if (gpuVoice && !isNarrator) setVoiceType((narrators.find((n) => n.gender === voiceGender) || narrators[0]).id);
     else if (!gpuVoice && isNarrator) setVoiceType(voiceGender === 'male' ? 'Charon' : 'Kore');
   }, [gpuVoice, voiceType, voiceGender, narrators]);
-  // A chosen video wakes the GPU (a cold start takes about a minute) while the user sets up and uploads.
-  useEffect(() => {
-    if (videoFile && narrators.length > 0 && voiceQuality === 'premium') axios.post(`${API_BASE}/api/voice/warm`).catch(() => {});
-  }, [videoFile, narrators.length, voiceQuality]);
   const setOutputKind = (kind) => { setOutputKindRaw(kind); setFinish((f) => ({ ...f, enable_subtitles: kind !== 'voice' })); };
   const [outputKind, setOutputKindRaw] = useState('dub'); // 'voice' = Burmese voice-over WITHOUT our subtitles (sent as output=dub + enable_subtitles=false) | 'dub' = Burmese voice-over | 'subtitles' = keep original sound, subtitles only
   const [bgMode, setBgMode] = useState('separate'); // full mode: the film's own sounds ('separate' = effects kept, speech removed | 'original' = all lowered | 'off')

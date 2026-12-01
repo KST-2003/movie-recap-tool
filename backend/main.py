@@ -327,8 +327,9 @@ def narrator_sample(voice: str):
 
 @app.post("/api/voice/warm")
 def warm_voice(user: User = Depends(auth.current_user)):
-    """The app calls this when a video file is chosen: the GPU worker starts (~55 s cold) while the user sets up and uploads."""
-    voxcpm_tts.wake()
+    """Old app versions call this when a video file is chosen. It no longer wakes the GPU (2026-12-01): a worker woken that early
+    sat idle (billed) through upload + transcription and was asleep again when the voice started. The pipeline wakes it when
+    transcription ends instead."""
     return {"ok": True}
 
 
@@ -662,8 +663,6 @@ def create_job(
             if p and os.path.exists(p):
                 os.remove(p)
         raise
-    if use_gpu_voice:
-        voxcpm_tts.wake()   # the GPU starts while the video is checked and translated
     jobs_queue.enqueue(job_id)
     return {"job_id": job_id}
 
