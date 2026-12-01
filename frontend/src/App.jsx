@@ -927,7 +927,8 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     let disposed = false;
     let handle;
     CapacitorApp.addListener('backButton', () => {
-      if (showDelete) setShowDelete(false);
+      if (window.__recatCloseOverlay) window.__recatCloseOverlay();   // a full-screen viewer (e.g. thumbnail samples)
+      else if (showDelete) setShowDelete(false);
       else if (showLibrary) setShowLibrary(false);
       else if (menuOpen) setMenuOpen(false);
       else if (view !== 'create') setView('create');
