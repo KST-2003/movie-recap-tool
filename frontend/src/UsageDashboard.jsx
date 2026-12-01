@@ -88,7 +88,32 @@ function DayChart({ days, limit }) {
   );
 }
 
-export default function UsageDashboard({ apiBase, refreshKey, active = true }) {
+// Account end date: days left + what happens when it is not renewed (only accounts made for a number of months have one).
+function SubscriptionCard({ expiresAt }) {
+  const { tr } = useI18n();
+  if (!expiresAt) return null;
+  const end = new Date(expiresAt);
+  const days = Math.ceil((end - Date.now()) / 86400000);
+  const ended = days <= 0;
+  const soon = !ended && days <= 7;
+  const tone = ended ? 'border-rose-200 bg-rose-50' : soon ? 'border-amber-200 bg-amber-50' : 'border-violet-100 bg-white';
+  return (
+    <div className={`rounded-2xl border p-4 ${tone}`} data-testid="subscription-card">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="text-xs text-ink-soft">{tr('Account valid until')}</p>
+        <p className="text-sm font-medium text-ink">{end.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}</p>
+      </div>
+      <p className={`mt-1 text-2xl font-semibold ${ended ? 'text-rose-600' : soon ? 'text-amber-700' : 'text-ink'}`}>
+        {ended ? tr('Ended') : tr('{n} days left', { n: days })}
+      </p>
+      <p className={`mt-2 text-xs ${ended || soon ? 'text-rose-700' : 'text-ink-soft'}`}>
+        {tr('If your account is not renewed by this date, it is suspended and can then be deleted together with all its videos and bought minutes. Contact the admin to renew it.')}
+      </p>
+    </div>
+  );
+}
+
+export default function UsageDashboard({ apiBase, refreshKey, active = true, expiresAt = null }) {
   const { tr } = useI18n();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -113,6 +138,7 @@ export default function UsageDashboard({ apiBase, refreshKey, active = true }) {
     <div className="max-w-4xl mx-auto space-y-4 stagger">
       {error && <div role="alert" className="p-4 rounded-2xl bg-rose-50/50 text-rose-600 text-sm">{error}</div>}
       <h2 className="text-xl font-bold text-ink">{tr('My usage')}</h2>
+      <SubscriptionCard expiresAt={expiresAt} />
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 stagger">
         <Allowance title={tr('Today')} used={data.used_seconds / 60} limit={data.daily_minutes} note={tr('resets at {time}', { time: dayReset })} />

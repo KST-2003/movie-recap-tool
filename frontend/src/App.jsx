@@ -1586,7 +1586,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       {(view === 'history' || visitedPages.history) && <div hidden={view !== 'history'}><HistoryPage apiBase={API_BASE} active={view === 'history'} refreshKey={usageKey} onOpen={openJob} /></div>}
       {!isNative && (view === 'topup' || visitedPages.topup) && <div hidden={view !== 'topup'}><TopUpPage apiBase={API_BASE} active={view === 'topup'} onChanged={refreshAccount} /></div>}
       {view === 'help' && <FaqPage />}
-      {(view === 'usage' || visitedPages.usage) && <div hidden={view !== 'usage'}><UsageDashboard apiBase={API_BASE} active={view === 'usage'} refreshKey={usageKey} /></div>}
+      {(view === 'usage' || visitedPages.usage) && <div hidden={view !== 'usage'}><UsageDashboard apiBase={API_BASE} active={view === 'usage'} refreshKey={usageKey} expiresAt={account?.expires_at || null} /></div>}
       {(view === 'presets' || visitedPages.presets) && <div ref={presetsPageRef} hidden={view !== 'presets'}><PresetsPage apiBase={API_BASE} active={view === 'presets'} onUse={(p) => { applyPreset(p); setView('create'); }} /></div>}
     </Shell>
   );
