@@ -435,7 +435,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   const [keepBackground, setKeepBackground] = useState(false);
   const [filmMode, setFilmMode] = useState('recap'); // 'recap' = one narrator voice | 'full' = characters with their own voices
   // Full movie + High quality: Voice set A = the 30 voices with emotion, set B = the GPU voices (characters cast from the narrators, no emotion).
-  const [voiceSet, setVoiceSet] = useState('b');
+  const [voiceSet, setVoiceSet] = useState('a');   // A is the recommended set; B (GPU voices) is beta
   // High quality + recap (or full movie with set B) = the GPU narrators. The chosen voice always matches the picker shown.
   const gpuVoice = !standard && narrators.length > 0 && (filmMode === 'recap' || voiceSet === 'b');
   useEffect(() => {
@@ -1274,7 +1274,11 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
                     <span aria-hidden="true" className={`absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full border-2 ${voiceSet === k ? 'border-white bg-white text-violet-600' : 'border-violet-200 bg-white text-transparent'}`}>
                       <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M4 10.5l4 4 8-9" /></svg>
                     </span>
-                    <span className="block text-sm font-semibold">{tr(title)}</span>
+                    <span className="flex items-center gap-2 text-sm font-semibold">{tr(title)}
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${k === 'a'
+                        ? (voiceSet === k ? 'bg-white text-violet-600' : 'bg-violet-500 text-white')
+                        : (voiceSet === k ? 'bg-popcorn text-ink' : 'bg-popcorn/70 text-ink')}`}>{tr(k === 'a' ? 'Recommended' : 'Beta')}</span>
+                    </span>
                     <span className={`block text-xs mt-0.5 ${voiceSet === k ? 'text-white/90' : 'text-ink-soft'}`}>{tr(text)}</span>
                   </button>
                 ))}

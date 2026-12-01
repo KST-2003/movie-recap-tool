@@ -239,6 +239,8 @@ const MY = {
   'Busy': 'အလုပ်များနေသည်',
   'Natural narrator voices for recaps, 30 voices with emotion for full movies.': 'Recap အတွက် သဘာဝကျသော ဇာတ်ကြောင်းပြောသူ အသံများ၊ ရုပ်ရှင်အပြည့်အတွက် ခံစားချက်ပါသော အသံ (၃၀)။',
   'Voice set': 'အသံအစု',
+  'Recommended': 'အကြံပြု',
+  'Beta': 'စမ်းသပ်ဆဲ',
   'Voice set A': 'အသံအစု A',
   'Voice set B': 'အသံအစု B',
   '30 voices, with emotion (angry, sad, scared…).': 'အသံ ၃၀ မျိုး၊ ခံစားချက်ပါ (ဒေါသ၊ ဝမ်းနည်း၊ ကြောက်…)။',
