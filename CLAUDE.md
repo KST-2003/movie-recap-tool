@@ -829,7 +829,7 @@ When a rule in this file changes (keeping days, free re-renders, limits), update
 
 - 2026-12-01: GPU voice (VoxCPM2 on RunPod): recap narrators + Full movie set B (9 narrators + 28 cloned character voices, Beta), one GPU job per film, per-voice speed in the fit, wake after transcription, Demucs on the GPU, admin GPU card; Gemini/Azure = whole-video fallback.
 - 2026-12-01: admin app no longer hangs on "…" when its saved login is refused (401 on start = back to the sign-in page with "Please log in again."); seen after the old droplet DNS record for recap-admin was removed. DNS for recap-admin now Contabo only.
-- 2026-12-01: menu shows "Thumbnail Maker · Coming soon" (not built; estimate 4-6 days); OTA `ota-202612011321`.
+- 2026-12-01: "Thumbnail Maker · Coming soon" card on the Presets page (not built; estimate 4-6 days; briefly in the menu); OTA `ota-202612011336`.
 - 2026-12-01: My usage shows the account end date, days left and that an unrenewed account is suspended and can be deleted with its videos and bought minutes; re-render text corrected (3 free, then 40%). Web deployed, OTA `ota-202612011258`.
 - 2026-12-01: OTA bundle `ota-202612011241` published (GPU voice UI, referral login field + invite code, Help & FAQ); previous manifest kept as `latest.json.before-202612011241`.
 - 2026-12-01: admin can watch the reviewed video from the Reviews page.
