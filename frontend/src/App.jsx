@@ -1303,6 +1303,25 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
                   </div>
                 ))}
               </div>
+              {filmMode === 'full' && gpuLooks.length > 0 && (
+                <details className="mt-3 rounded-2xl border border-violet-100 bg-white/70 p-3">
+                  <summary className="cursor-pointer text-sm font-semibold">{tr('Character voices ({n})', { n: gpuLooks.length })}</summary>
+                  <p className="text-xs text-ink-soft mt-2 mb-2">{tr('Given automatically to old people, children, creatures and animals in the film. You can change any character’s voice in the editor after the video is made.')}</p>
+                  {['age', 'creature', 'machine', 'animal', 'mood'].filter((g) => gpuLooks.some((x) => x.group === g)).map((g) => (
+                    <div key={g} className="mb-2">
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-violet-600 mb-1">{tr(g)}</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {gpuLooks.filter((x) => x.group === g).map((x) => (
+                          <button key={x.id} type="button" onClick={() => playSample({ name: x.id, sample_url: x.sample_url })}
+                            className={`px-2.5 py-1 rounded-full text-xs border ${playing === x.id ? 'bg-violet-500 text-white border-violet-500' : 'bg-white border-violet-100 hover:bg-violet-50'}`}>
+                            {playing === x.id ? '■' : '▶'} {tr(x.label)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </details>
+              )}
             </div>
           ) : (
           <div className="rounded-2xl border border-violet-400/30 bg-violet-100/30 p-4">
