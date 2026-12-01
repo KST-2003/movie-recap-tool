@@ -235,7 +235,7 @@ const MY = {
   'Full movie voice-over': 'ရုပ်ရှင်အပြည့် အသံသွင်း',
   'Subtitles only': 'စာတန်းထိုးသာ',
   'Recent videos': 'မကြာသေးမီ ဗီဒီယိုများ',
-  'Editing and re-rendering a finished video does not use your minutes.': 'ပြီးသောဗီဒီယိုကို ပြင်ဆင်ပြီး ပြန်ထုတ်ခြင်းသည် သင့်မိနစ်များကို မသုံးပါ။',
+  "Each video gets 3 free re-renders. After that, a re-render uses 40% of the video's minutes.": 'ဗီဒီယိုတစ်ခုစီတွင် re-render ၃ ကြိမ် အခမဲ့ ရပါသည်။ ထို့နောက် re-render တစ်ကြိမ်လျှင် ဗီဒီယိုမိနစ်၏ ၄၀% ကို သုံးပါသည်။',
   'No videos yet.': 'ဗီဒီယို မရှိသေးပါ။',
   'Edit / re-render': 'ပြင်ဆင် / ပြန်ထုတ်',
   'free': 'အခမဲ့',

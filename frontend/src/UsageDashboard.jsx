@@ -152,7 +152,7 @@ export default function UsageDashboard({ apiBase, refreshKey, active = true }) {
 
       <div className="rounded-2xl border border-violet-100 bg-white p-4">
         <h3 className="text-sm font-semibold text-ink mb-1">{tr('Recent videos')}</h3>
-        <p className="text-xs text-ink-faint mb-3">{tr('Editing and re-rendering a finished video does not use your minutes.')}</p>
+        <p className="text-xs text-ink-faint mb-3">{tr('Each video gets 3 free re-renders. After that, a re-render uses 40% of the video\'s minutes.')}</p>
         {data.recent.length === 0 ? (
           <p className="text-sm text-ink-soft">{tr('No videos yet.')}</p>
         ) : (
