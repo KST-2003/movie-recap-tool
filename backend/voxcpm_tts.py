@@ -195,9 +195,24 @@ def _seed(text: str) -> int:
 
 
 def _to_wav(ogg: bytes, path: str):
-    """The endpoint sends 48 kHz Opus; the pipeline's clips are 24 kHz mono (same as Gemini / Azure)."""
-    r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", "pipe:0", "-ac", "1", "-ar", "24000", path],
+    """The endpoint sends 48 kHz Opus; the pipeline's clips are 24 kHz mono (same as Gemini / Azure).
+    Silence at both ends is trimmed (VoxCPM2 leaves 0.1-0.25 s each side, measured 2026-12-01), keeping 50 ms / 80 ms, so the
+    clip length = the speech and lines fit their scenes better."""
+    trim = ("silenceremove=start_periods=1:start_threshold=-40dB:start_silence=0.05,areverse,"
+            "silenceremove=start_periods=1:start_threshold=-40dB:start_silence=0.08,areverse")
+    r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", "pipe:0", "-af", trim, "-ac", "1", "-ar", "24000", path],
                        input=ogg, capture_output=True)
+    if not r.returncode:
+        try:
+            from common import media_duration
+            if media_duration(path) < 0.15:   # nothing above the threshold (a whisper / a broken clip): keep it untrimmed
+                r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", "pipe:0", "-ac", "1", "-ar", "24000", path],
+                                   input=ogg, capture_output=True)
+        except Exception:
+            pass
+    else:
+        r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", "pipe:0", "-ac", "1", "-ar", "24000", path],
+                           input=ogg, capture_output=True)
     if r.returncode:
         raise Unavailable(f"could not decode a clip: {r.stderr.decode(errors='replace')[-200:]}")
 
