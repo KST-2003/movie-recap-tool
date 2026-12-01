@@ -790,6 +790,10 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
                     print(f"  {name} transcribe/translate failed ({exc}); trying {order[i + 1]}", flush=True)
         segments.sort(key=lambda s: s["start"])
 
+        if dub and voxcpm_tts.is_vox(p.get("reserved_model")) and not edit:
+            # the upload's wake-up may have gone back to sleep (idle timeout) while a slow transcription ran: wake it again so
+            # it is warm when the voice-over starts (real run 2026-12-01: transcription 158 s, GPU job then waited ~75 s for a cold start)
+            voxcpm_tts.wake(min_gap=30)
         # 3b. Casting (before pre-fit, which predicts each line with its own voice's speed): every line gets its voice.
         # Full movie: one fixed voice per character (the most talkative one gets
         # the voice the user picked); lines with a clear emotion get a delivery direction (capped: one request each).
@@ -820,6 +824,8 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
         stretch = fit_stretch(p)
         if p["fit_translation"] and fit_available() and not edit and dub:
             set_job(job_id, stage="Shortening long lines to fit their scenes", progress=31)
+            if voxcpm_tts.is_vox(p.get("reserved_model")):
+                voxcpm_tts.wake(min_gap=30)   # keeps the worker warm through a long casting / pre-fit step
             with pipeline_stage("Pre-fit Translation"):
                 try:
                     prefit_segments(segments, video_duration, job_id, p["target_language"], voice_model, time_left, stretch)
