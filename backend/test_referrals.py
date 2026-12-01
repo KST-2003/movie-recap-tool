@@ -103,4 +103,27 @@ with Session() as s:
     acts = {a.action for a in s.query(AuditLog).all()}
 ok({"referral.create", "referral.update", "referral.delete", "referral.use", "user.update"} <= acts, "audit log has the referral actions")
 ok(c.get("/api/admin/audit?action=referral.use", headers=BOSS).status_code == 200, "audit filter knows the new actions")
+# ---------- normal users have personal invite codes too ----------
+ratelimit.reset_all()
+with Session() as s:
+    s.add(User(email="wes", password_hash="x")); s.add(User(email="xia", password_hash="x")); s.commit()
+    WES = {"Authorization": f"Bearer {auth.make_token(s.query(User).filter_by(email='wes').one())}"}
+    XIA = {"Authorization": f"Bearer {auth.make_token(s.query(User).filter_by(email='xia').one())}"}
+ok(c.get("/api/auth/me", headers=WES).json()["my_invite"] is None, "/me: no invite code until the user asks")
+w1 = c.post("/api/referral/mine", headers=WES).json()
+w2 = c.post("/api/referral/mine", headers=WES).json()
+ok(w1["code"].startswith("RC-") and w1 == w2 and w1["joined"] == 0, "a user gets ONE personal invite code (same code when asked again)")
+ok(c.post("/api/referral/mine", headers=ANN).status_code == 400, "admins make codes on the admin page, not here")
+r = c.post("/api/referral", json={"code": w1["code"]}, headers=WES)
+ok(r.status_code == 400 and r.json()["detail"] == referrals.OWN, "a user cannot use their own code")
+ok(c.post("/api/referral", json={"code": w1["code"]}, headers=XIA).status_code == 200, "a friend enters the user's code")
+r = c.post("/api/admin/users", json={"username": "friend2", "referral_code": w1["code"]}, headers=BEN)
+ok(r.status_code == 200, "an admin can type a user's invite code in Add user")
+ok(c.get("/api/auth/me", headers=WES).json()["my_invite"]["joined"] == 2, "the user sees how many accounts joined with their code")
+own = c.get("/api/admin/referral-codes", headers=BOSS).json()
+wes_row = next(a for a in own["by_admin"] if a["admin_label"] == "wes")
+ok(wes_row["owner_is_user"] and wes_row["users"] == 2 and not next(a for a in own["by_admin"] if a["admin_label"] == "ann")["owner_is_user"],
+   "the owner sees users as referrers too, marked as users")
+ok(all(i["admin_label"] != "wes" for i in c.get("/api/admin/referral-codes", headers=BEN).json()["items"]), "other admins do not see users' codes")
+
 print("all referral checks passed")

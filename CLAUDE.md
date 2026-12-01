@@ -204,7 +204,7 @@ Why watermark blur defaults OFF: it is a FIXED box (25% x 12%, bottom-right of t
 **Original sound level**: separated music/effects used to be mixed at 0.35 (and 0.5 ducked) with sidechain ratio 12 = effects (thunder) too quiet. Now default 0.8 (0.7 when the whole original track is kept under the voice),
 ratio 4, user slider `bg_volume` 0-1.5. Known limit: Demucs `no_vocals` treats screams/ghost voices as vocals and removes them (use "Keep everything, lowered" to keep those, original speech then stays faintly audible).
 
-### Referral codes: which admin brought which user (2026-12-01, merged into main, NOT deployed)
+### Referral codes: which admin brought which user (2026-12-01, deployed)
 Owner: admins bring in users; the owner wants to know who brought whom. **No reward / benefit is attached yet** (only for knowing).
 - **Codes** (`backend/referrals.py`, table `referral_codes` = `db.ReferralCode`, made by `create_all`): every admin (and the superadmin) makes codes on the admin
   page **"Referrals"** (`admin/src/ReferralsPage.jsx`): `RC-` + 8 characters without 0/O/1/I/L, optional note ("Facebook group"), on/off switch (off = no NEW
@@ -218,6 +218,11 @@ Owner: admins bring in users; the owner wants to know who brought whom. **No rew
   their own codes, who used them, and the tag on their own referred users; on someone else's referred user Manage only says "another admin's code" (`has_referral`).
 - API: `GET/POST /api/admin/referral-codes`, `PATCH/DELETE /api/admin/referral-codes/{id}`, `GET /api/admin/referral-codes/{id}/users`. Audit: `referral.create|update|delete`,
   `referral.use` (by the user), `user.create` / `user.update` carry `referral_code`.
+- **Normal users have invite codes too (2026-12-01, owner):** every user may get ONE personal code (account box "Get my invite code" -> `POST /api/referral/mine`,
+  made on first tap, same table with `admin_id` = the user's id, note "personal invite code"); shown with Copy + "Friends who joined with it: N" (`/api/auth/me` ->
+  `my_invite {code, joined, active}`). A friend uses it like an admin's code (once in the app, or an admin types it in Add user); own code refused (`referrals.OWN`).
+  Only the superadmin sees user-owned codes (sky "user" tag on the Referrals page, `owner_is_user`); other admins see only their own codes. No reward yet.
+- Deployed 2026-12-01 (admin codes first, user codes the same evening); DB backup before the new columns: `/opt/movie-recap/backups/app-before-referrals-20261201-1153.db`.
 - Also fixed on this branch: the admin "Add user" form referenced `user` / `locked` (Manage-only variables) in its body, which would throw when the form opens with
   trial off; the Full / Trial picker had slipped out of Manage. Moved back where it belongs.
 Tests: `test_referrals.py` (40 checks, offline); test_admin / accounts / unlock / roles / ratelimit / expiry / trial / delete_account still pass; both apps build, frontend
@@ -805,7 +810,7 @@ Qwen3-ASR not built.
 
 - 2026-12-01: GPU voice (VoxCPM2 on RunPod): recap narrators + Full movie set B (9 narrators + 28 cloned character voices, Beta), one GPU job per film, per-voice speed in the fit, wake after transcription, Demucs on the GPU, admin GPU card; Gemini/Azure = whole-video fallback.
 - 2026-12-01: admin app no longer hangs on "…" when its saved login is refused (401 on start = back to the sign-in page with "Please log in again."); seen after the old droplet DNS record for recap-admin was removed. DNS for recap-admin now Contabo only.
-- 2026-12-01: referral codes (admins make codes, accounts carry one via Add user / Manage / the user once in the app, superadmin sees users per admin); admin Add user form crash fixed.
+- 2026-12-01: referral codes (admins make codes, normal users get a personal invite code, accounts carry one via Add user / Manage / the user once in the app, superadmin sees users per admin); admin Add user form crash fixed.
 - 2026-11-23: High quality card disabled with a red Busy tag when the Gemini voice is fully booked for the chosen video voice reservation per video minute 6 -> 4 (measured). Deployed (web, backend, OTA `ota-202611230745`).
 - 2026-11-20: Added local, Git-ignored Android upload-key configuration for signed release bundles; see `frontend/android/RELEASE.md`.
 

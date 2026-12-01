@@ -943,7 +943,8 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       onReferral={async (code) => {
         try { const { data } = await axios.post(`${API_BASE}/api/referral`, { code }); setAccount((a) => (a ? { ...a, referral_code: data.referral_code } : a)); }
         catch (e) { throw new Error(e?.response?.data?.detail || 'Request failed'); }
-      }}>
+      }}
+      onInvite={async () => { const { data } = await axios.post(`${API_BASE}/api/referral/mine`); setAccount((a) => (a ? { ...a, my_invite: data } : a)); }}>
       {showDelete && <DeleteAccountDialog apiBase={API_BASE} onClose={() => setShowDelete(false)} onDeleted={() => { setShowDelete(false); logout(tr('Your account was deleted. Thank you for using Recat.')); }} />}
       {splash && <Splash onDone={() => setSplash(false)} />}
       {dragOver && view === 'create' && (

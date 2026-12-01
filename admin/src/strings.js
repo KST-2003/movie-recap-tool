@@ -2,6 +2,9 @@
 // Merged into MY by i18n.jsx (a key that already exists there keeps its old text).
 // NOTE: written by an AI assistant: have a native Burmese speaker review the wording before launch.
 export const ADMIN_MY = {
+  "Users brought in, per admin or user": "Admin သို့မဟုတ် အသုံးပြုသူ တစ်ဦးချင်း ခေါ်လာသော အသုံးပြုသူများ",
+  "Brought in by": "ခေါ်လာသူ",
+  "user": "အသုံးပြုသူ",
   "GPU voice (last 14 days)": "GPU အသံ (နောက်ဆုံး ၁၄ ရက်)",
   "GPU videos": "GPU ဗီဒီယိုများ",
   "set B {b} · recap {r} · set A {a}": "set B {b} · recap {r} · set A {a}",

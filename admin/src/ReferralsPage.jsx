@@ -64,15 +64,15 @@ export default function ReferralsPage() {
             <Stat label={tr('Admins with codes')} value={data.by_admin?.length || 0} />
             <Stat label={tr('Codes')} value={items.length} />
           </div>
-          <Card title={tr('Users brought in, per admin')}>
+          <Card title={tr('Users brought in, per admin or user')}>
             {data.by_admin?.length ? (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
-                  <thead className="text-left text-xs text-ink-soft"><tr><th className="py-2 pr-3">{tr('Admin')}</th><th className="py-2 pr-3">{tr('Codes')}</th><th className="py-2 pr-3">{tr('Users')}</th><th className="py-2 pr-3">{tr('This month')}</th><th /></tr></thead>
+                  <thead className="text-left text-xs text-ink-soft"><tr><th className="py-2 pr-3">{tr('Brought in by')}</th><th className="py-2 pr-3">{tr('Codes')}</th><th className="py-2 pr-3">{tr('Users')}</th><th className="py-2 pr-3">{tr('This month')}</th><th /></tr></thead>
                   <tbody className="divide-y divide-violet-100">
                     {data.by_admin.map((a) => (
                       <tr key={a.admin_id}>
-                        <td className="py-2 pr-3"><span className="break-all font-medium">{a.admin_label}</span>{a.admin_deleted && <span className="ml-2 text-[11px] text-ink-faint">{tr('(deleted account)')}</span>}</td>
+                        <td className="py-2 pr-3"><span className="break-all font-medium">{a.admin_label}</span>{a.owner_is_user && <span className="ml-2 rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] text-sky-700">{tr('user')}</span>}{a.admin_deleted && <span className="ml-2 text-[11px] text-ink-faint">{tr('(deleted account)')}</span>}</td>
                         <td className="py-2 pr-3 text-ink-soft">{a.codes}</td>
                         <td className="py-2 pr-3 font-semibold text-violet-600">{a.users}</td>
                         <td className="py-2 pr-3 text-ink-soft">{a.users_month}</td>
@@ -106,7 +106,7 @@ export default function ReferralsPage() {
               <div className="min-w-0 space-y-1">
                 <CopyCode code={c.code} />
                 {c.note && <p className="text-sm">{c.note}</p>}
-                <p className="text-xs text-ink-soft">{all ? `${c.admin_label} · ` : ''}{tr('made {d}', { d: fmtTime(c.created_at) })}{!c.active && <span className="ml-2 rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] text-rose-600">{tr('off')}</span>}</p>
+                <p className="text-xs text-ink-soft">{all ? `${c.admin_label}${c.owner_is_user ? ` (${tr('user')})` : ''} · ` : ''}{tr('made {d}', { d: fmtTime(c.created_at) })}{!c.active && <span className="ml-2 rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] text-rose-600">{tr('off')}</span>}</p>
               </div>
               <div className="flex items-center gap-4">
                 <div className="text-right"><p className="text-2xl font-semibold text-violet-600">{c.users}</p><p className="text-[11px] text-ink-soft">{tr('users · {n} this month', { n: c.users_month })}</p></div>

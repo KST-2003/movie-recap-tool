@@ -159,6 +159,7 @@ def _quota(user: User) -> dict:
             "month_remaining_seconds": round(month_left), "day_remaining_seconds": round(day_left),
             "upload_blocked_seconds": 0 if user.is_admin else round(blocked),
             "referral_code": None if user.is_admin else referrals.code_of(user),
+            "my_invite": referrals.my_invite(user),
             "unlock_request": unlock_state,
             "expires_at": None if (user.is_admin or user.expires_at is None) else (user.expires_at if user.expires_at.tzinfo else user.expires_at.replace(tzinfo=timezone.utc)).isoformat()}
 

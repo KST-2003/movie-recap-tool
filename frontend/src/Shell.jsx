@@ -47,6 +47,27 @@ function Meter({ label, used, limit }) {
   );
 }
 
+// The user's own invite code (2026-12-01): made on first tap (onInvite -> POST /api/referral/mine), then shown with Copy and the number of
+// accounts that joined with it.
+function InviteBox({ account, onInvite }) {
+  const { tr } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const inv = account.my_invite;
+  if (!inv) {
+    return <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { await onInvite(); } catch (e) { /* stays a button */ } finally { setBusy(false); } }}
+      className="text-left text-[11px] font-medium text-violet-600 hover:underline disabled:opacity-50">{tr('Get my invite code')}</button>;
+  }
+  const copy = async () => { try { await navigator.clipboard.writeText(inv.code); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch (e) { /* ignore */ } };
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between gap-2 text-[11px] text-ink-soft"><span>{tr('My invite code')}</span>
+        <button type="button" onClick={copy} className="font-mono font-medium text-violet-600" title={tr('Copy')}>{copied ? tr('Copied') : inv.code}</button></div>
+      <p className="text-[11px] text-ink-faint">{tr('Friends who joined with it: {n}', { n: inv.joined })}</p>
+    </div>
+  );
+}
+
 // Referral code from an admin: entered once; afterwards only shown. onReferral(code) sends it (App.jsx) and throws the server's text on refusal.
 function ReferralBox({ account, onReferral }) {
   const { tr, trs } = useI18n();
@@ -64,7 +85,7 @@ function ReferralBox({ account, onReferral }) {
   };
   return (
     <form onSubmit={save} className="space-y-1.5">
-      <p className="text-[11px] text-ink-soft">{tr('Enter the code the admin gave you. It can be entered only once.')}</p>
+      <p className="text-[11px] text-ink-soft">{tr('Enter the code an admin or a friend gave you. It can be entered only once.')}</p>
       <div className="flex gap-1.5">
         <input value={code} onChange={(e) => setCode(e.target.value)} maxLength={40} autoCapitalize="characters" spellCheck={false} placeholder="RC-XXXXXXXX"
           className="min-w-0 flex-1 rounded-xl border border-violet-200 bg-white px-2 py-1.5 font-mono text-xs uppercase text-ink outline-none focus:border-violet-400" />
@@ -75,7 +96,7 @@ function ReferralBox({ account, onReferral }) {
   );
 }
 
-function AccountBox({ account, onLogout, onDeleteAccount, onReferral }) {
+function AccountBox({ account, onLogout, onDeleteAccount, onReferral, onInvite }) {
   const { tr } = useI18n();
   const [appVersion, setAppVersion] = useState(null);   // phone app only: app version + OTA bundle
   useEffect(() => { nativeVersionLabel().then(setAppVersion); }, []);
@@ -85,7 +106,7 @@ function AccountBox({ account, onLogout, onDeleteAccount, onReferral }) {
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-center">
           <p className="text-sm font-semibold text-amber-700">{tr('Trial User')}</p>
           <p className="mt-1 text-[11px] text-amber-700/80">{tr('Trial accounts cannot make videos. Ask the admin to upgrade your account.')}</p>
-          {onReferral && <div className="mt-2 text-left"><ReferralBox account={account} onReferral={onReferral} /></div>}
+          {onReferral && <div className="mt-2 space-y-2 text-left"><ReferralBox account={account} onReferral={onReferral} />{onInvite && <InviteBox account={account} onInvite={onInvite} />}</div>}
         </div>
       )}
       {account && !account.is_trial && (
@@ -94,6 +115,7 @@ function AccountBox({ account, onLogout, onDeleteAccount, onReferral }) {
           <Meter label={tr('This month')} used={mins(account.month_used_seconds)} limit={account.monthly_minutes} />
           {!isNative && <div className="flex justify-between text-[11px] text-ink-soft"><span>{tr('Bought minutes')}</span><span className="text-ink font-medium">{Math.floor(mins(account.credit_seconds))} {tr('min')}</span></div>}
           {!account.is_admin && onReferral && <ReferralBox account={account} onReferral={onReferral} />}
+          {!account.is_admin && onInvite && <InviteBox account={account} onInvite={onInvite} />}
           {account.expires_at && (() => {
             const days = Math.ceil((new Date(account.expires_at) - Date.now()) / 86400000);
             return (
@@ -118,7 +140,7 @@ function AccountBox({ account, onLogout, onDeleteAccount, onReferral }) {
   );
 }
 
-export default function Shell({ view, setView, account, onLogout, onDeleteAccount, onReferral, children, menuOpen, onMenuChange }) {
+export default function Shell({ view, setView, account, onLogout, onDeleteAccount, onReferral, onInvite, children, menuOpen, onMenuChange }) {
   const { tr } = useI18n();
   const [internalOpen, setInternalOpen] = useState(false);
   const open = menuOpen ?? internalOpen;
@@ -149,7 +171,7 @@ export default function Shell({ view, setView, account, onLogout, onDeleteAccoun
             </button>
           ))}
         </nav>
-        <AccountBox account={account} onLogout={onLogout} onReferral={onReferral} onDeleteAccount={() => { setOpen(false); onDeleteAccount?.(); }} />
+        <AccountBox account={account} onLogout={onLogout} onReferral={onReferral} onInvite={onInvite} onDeleteAccount={() => { setOpen(false); onDeleteAccount?.(); }} />
       </aside>
 
       {/* Phones: top bar */}
@@ -168,7 +190,7 @@ export default function Shell({ view, setView, account, onLogout, onDeleteAccoun
               <Brand size="text-lg" icon="h-9 w-9" />
               <button type="button" aria-label={tr('Close menu')} onClick={() => setOpen(false)} className="h-8 w-8 rounded-full bg-violet-50 text-ink-soft">✕</button>
             </div>
-            <AccountBox account={account} onLogout={onLogout} onReferral={onReferral} onDeleteAccount={() => { setOpen(false); onDeleteAccount?.(); }} />
+            <AccountBox account={account} onLogout={onLogout} onReferral={onReferral} onInvite={onInvite} onDeleteAccount={() => { setOpen(false); onDeleteAccount?.(); }} />
           </div>
         </div>
       )}

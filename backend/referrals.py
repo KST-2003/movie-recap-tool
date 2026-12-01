@@ -5,7 +5,11 @@ A code reaches an account in two ways:
   - the admin types it in "Add user" (or later in Manage) when making the login, or
   - the user enters it once in the user app (account box -> "Referral code").
 Admins see their own codes and the accounts that used them; the superadmin sees every admin's codes and totals.
-Codes are never deleted once used (switched off instead), so the history stays."""
+Codes are never deleted once used (switched off instead), so the history stays.
+
+Normal users have codes too (2026-12-01): every user may get ONE personal invite code (`POST /api/referral/mine`, made on first ask,
+stored in the same table with admin_id = the user's id; "admin_id" means OWNER). A friend uses it like an admin's code. Only the
+superadmin sees user-owned codes in the admin app (marked "user"); a user sees their own code and how many accounts used it."""
 import re
 import secrets
 from datetime import timezone
@@ -24,6 +28,8 @@ CODE_RE = re.compile(r"^RC-[A-Z0-9]{4,12}$")
 MAX_CODES_PER_ADMIN = 50
 INVALID = "That referral code is not valid."
 ALREADY = "Your account already has a referral code."
+OWN = "You cannot use your own invite code."
+PERSONAL_NOTE = "personal invite code"
 
 router = APIRouter()
 admin_router = APIRouter(prefix="/api/admin/referral-codes")
@@ -113,10 +119,44 @@ def use_code(body: UseCode, user: User = Depends(auth.current_user)):
         row = find_active(s, body.code)
         if row is None:
             raise HTTPException(status_code=400, detail=INVALID)
+        if row.admin_id == u.id:
+            raise HTTPException(status_code=400, detail=OWN)
         attach(u, row)
         _audit_self(s, u, "referral.use", {"code": row.code, "admin": row.admin_label})
         s.commit()
         return {"referral_code": row.code}
+
+
+def _mine(s, user_id: int):
+    return s.execute(select(ReferralCode).where(ReferralCode.admin_id == user_id).order_by(ReferralCode.id)).scalars().first()
+
+
+def my_invite(user: User) -> dict | None:
+    """For /api/auth/me: the user's own invite code and how many accounts used it (None until they asked for one)."""
+    if user.is_admin:
+        return None
+    with Session() as s:
+        row = _mine(s, user.id)
+        if row is None:
+            return None
+        n = s.execute(select(func.count()).select_from(User).where(User.referral_code_id == row.id)).scalar_one()
+        return {"code": row.code, "joined": int(n), "active": bool(row.active)}
+
+
+@router.post("/api/referral/mine")
+def get_my_code(user: User = Depends(auth.current_user)):
+    """A normal user's personal invite code: made the first time they ask, the same code afterwards."""
+    if user.is_admin:
+        raise HTTPException(status_code=400, detail="Admins make their codes on the admin page.")
+    from admin.routes import _audit_self
+    with Session() as s:
+        if _mine(s, user.id) is None:
+            row = ReferralCode(code=make_code(s), admin_id=user.id, admin_label=user.email, note=PERSONAL_NOTE, active=True)
+            s.add(row)
+            s.flush()
+            _audit_self(s, s.get(User, user.id), "referral.create", {"code": row.code, "personal": True})
+            s.commit()
+    return my_invite(user)
 
 
 # ---------- admin side ----------
@@ -160,11 +200,15 @@ def list_codes(admin_id: int | None = None, admin: User = Depends(_require_admin
         rows = s.execute(q).scalars().all()
         total, recent = _counts(s, [r.id for r in rows])
         items = [_row(r, int(total.get(r.id, 0)), int(recent.get(r.id, 0))) for r in rows]
+        owners = {r[0]: bool(r[1]) for r in s.execute(select(User.id, User.is_admin).where(User.id.in_({r.admin_id for r in rows}))).all()} if rows else {}
+        for r, it in zip(rows, items):   # owner_is_user: a normal user's personal invite code (owner deleted: known from the code's note)
+            it["owner_is_user"] = (not owners[r.admin_id]) if r.admin_id in owners else r.note == PERSONAL_NOTE
         out = {"items": items, "can_see_all": bool(admin.is_superadmin), "max_codes": MAX_CODES_PER_ADMIN}
         if admin.is_superadmin:
             summary: dict[int, dict] = {}
             for it in items:
-                a = summary.setdefault(it["admin_id"], {"admin_id": it["admin_id"], "admin_label": it["admin_label"], "codes": 0, "users": 0, "users_month": 0})
+                a = summary.setdefault(it["admin_id"], {"admin_id": it["admin_id"], "admin_label": it["admin_label"], "codes": 0, "users": 0, "users_month": 0,
+                                                       "owner_is_user": it["owner_is_user"]})
                 a["codes"] += 1
                 a["users"] += it["users"]
                 a["users_month"] += it["users_month"]
