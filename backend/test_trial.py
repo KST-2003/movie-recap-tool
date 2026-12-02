@@ -21,9 +21,9 @@ with Session() as s:
     s.add(User(email="boss", password_hash="x", is_admin=True, is_superadmin=True)); s.commit()
     B = {"Authorization": f"Bearer {auth.make_token(s.query(User).filter_by(email='boss').one())}"}
 c = TestClient(main.app)
-r = c.post("/api/admin/users", headers=B, json={"username": "tri", "password": "password123", "trial": True, "device_limit": 1, "months": 1, "daily_minutes": 5, "monthly_minutes": 20})
+r = c.post("/api/admin/users", headers=B, json={"username": "tri", "password": "password123", "trial": True, "device_limit": 1, "months": 1, "trial_device_minutes": 4})
 ok(r.status_code == 200 and r.json()["is_trial"] and r.json()["device_limit"] == 0, "trial account created with unlimited devices")
-ok(r.json()["daily_minutes"] == 5 and r.json()["monthly_minutes"] == 20, "the admin's minutes are kept for a trial account (2026-12-03)")
+ok(r.json()["trial_device_minutes"] == 4, "a trial account keeps the admin's minutes PER DEVICE (2026-12-03)")
 for i in range(4):
     lr = c.post("/api/auth/login", json={"email": "tri", "password": "password123", "device_id": f"device-000{i}"})
     ok(lr.status_code == 200 and lr.json()["is_trial"], f"login on device {i}")

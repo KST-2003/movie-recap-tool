@@ -36,8 +36,10 @@ const POLICY = [
     'အသုံးပြုခွင့်ရှိသော ဗီဒီယိုများကိုသာ တင်ပါ။ ဥပဒေနှင့် မညီသော၊ လိင်ပိုင်းဆိုင်ရာ၊ အမုန်းစကား သို့မဟုတ် အခြားသူကို ထိခိုက်စေသော အကြောင်းအရာများ မတင်ပါနှင့်။'],
   ['Finished videos are kept for 14 days. Download the ones you want to keep.',
     'ပြီးသော ဗီဒီယိုများကို ၁၄ ရက် သိမ်းထားပါသည်။ သိမ်းထားလိုသည်များကို Download လုပ်ပါ။'],
-  ['Free videos are limited per device. Trying to get around the limit (new accounts, clearing the app, many devices) can get the device or network blocked.',
-    'အခမဲ့ ဗီဒီယိုများကို စက်တစ်လုံးချင်းစီအလိုက် ကန့်သတ်ထားပါသည်။ ကန့်သတ်ချက်ကို ရှောင်ရန် ကြိုးစားခြင်း (app ကို ရှင်းခြင်း၊ စက်များစွာ သုံးခြင်း) သည် စက် သို့မဟုတ် ကွန်ရက်ကို ပိတ်ခံရနိုင်ပါသည်။'],
+  ['The Free plan uses the Standard voices Hla Hla, Nwe Nwe, Zayar and Kaung only; Moe Moe, Ko Ko and the other voices are part of Plus and Pro.',
+    'Free plan တွင် Standard အသံ လှလှ၊ နွယ်နွယ်၊ ဇေယျာ၊ ကောင်း ကိုသာ သုံးနိုင်ပါသည်။ မိုးမိုး၊ ကိုကို နှင့် အခြားအသံများသည် Plus နှင့် Pro တွင် ပါဝင်ပါသည်။'],
+  ['Trial logins are limited per device. Trying to get around the limit (clearing the app, many devices) can get the device or network blocked.',
+    'စမ်းသပ် login များကို စက်တစ်လုံးချင်းစီအလိုက် ကန့်သတ်ထားပါသည်။ ကန့်သတ်ချက်ကို ရှောင်ရန် ကြိုးစားခြင်း (app ကို ရှင်းခြင်း၊ စက်များစွာ သုံးခြင်း) သည် စက် သို့မဟုတ် ကွန်ရက်ကို ပိတ်ခံရနိုင်ပါသည်။'],
   ['Fake or repeated payment slips are refused and the account can be suspended.',
     'အတု သို့မဟုတ် ထပ်ခါတင်သော ငွေလွှဲပြေစာများကို ငြင်းပယ်ပြီး အကောင့်ကို ရပ်ဆိုင်းနိုင်ပါသည်။'],
 ];
@@ -137,16 +139,16 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
         </div>
       </section>
 
-      {account && !account.is_admin && account.plan !== 'free' && onInvite && <InviteCard invite={account.my_invite} onInvite={onInvite} L={L} />}
+      {account && !account.is_admin && account.plan !== 'free' && !account.is_trial && onInvite && <InviteCard invite={account.my_invite} onInvite={onInvite} L={L} />}
 
       {/* usage summary */}
       <Card title={L('Usage', 'အသုံးပြုမှု')} action={<button type="button" onClick={onUsage} className="rounded-full bg-violet-50 px-3 py-1.5 text-xs font-semibold text-violet-600 hover:bg-violet-100">{L('Usage details', 'အသေးစိတ် ကြည့်ရန်')} →</button>}>
-        {plan === 'free' && free && (
+        {free && (
           <div className="mb-3 rounded-2xl bg-violet-50 p-3 text-sm text-ink">
-            <b>{L('Free', 'အခမဲ့')}: {L(`${clock(free.left)} left on this device`, `ဤစက်တွင် ${clock(free.left)} ကျန်သည်`)}</b>
-            <p className="mt-1 text-xs text-ink-soft">{L(`Every device gets ${clock(free.device_total)} of free video once. Plus and Pro remove this limit.`,
-              `စက်တစ်လုံးလျှင် အခမဲ့ ဗီဒီယို ${clock(free.device_total)} တစ်ကြိမ်သာ ရပါသည်။ Plus နှင့် Pro တွင် ဤကန့်သတ်ချက် မရှိပါ။`)}</p>
-            {free.ip_left < free.device_left && <p className="mt-1 text-xs text-amber-700">{L('Free videos from your network are almost used up for today.', 'သင့်ကွန်ရက်မှ ယနေ့အတွက် အခမဲ့ ဗီဒီယိုများ ကုန်ခါနီးပါပြီ။')}</p>}
+            <b>{L('Trial', 'စမ်းသပ်')}: {L(`${clock(free.left)} left on this device`, `ဤစက်တွင် ${clock(free.left)} ကျန်သည်`)}</b>
+            <p className="mt-1 text-xs text-ink-soft">{L(`Every device gets ${clock(free.device_total)} of video once on this trial login. A plan removes this limit.`,
+              `ဤစမ်းသပ် login တွင် စက်တစ်လုံးလျှင် ဗီဒီယို ${clock(free.device_total)} တစ်ကြိမ်သာ ရပါသည်။ Plan ရယူပါက ဤကန့်သတ်ချက် မရှိပါ။`)}</p>
+            {free.ip_left < free.device_left && <p className="mt-1 text-xs text-amber-700">{L('Trial videos from your network are almost used up for today.', 'သင့်ကွန်ရက်မှ ယနေ့အတွက် စမ်းသပ် ဗီဒီယိုများ ကုန်ခါနီးပါပြီ။')}</p>}
           </div>
         )}
         <div className="grid grid-cols-3 gap-2 text-center">
@@ -159,7 +161,7 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
       </Card>
 
       {/* limits */}
-      {account && plan !== 'free' && (
+      {account && !free && (
         <Card title={L('Limits', 'ကန့်သတ်ချက်များ')}>
           <div className="space-y-3">
             <Bar label={tr('Today')} used={minutes(account.used_seconds)} limit={account.daily_minutes} unit={tr('min')} />
@@ -179,12 +181,25 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
               return (
                 <div key={p.id} className={`flex flex-col rounded-2xl border p-4 ${current ? 'border-violet-400 bg-violet-50 ring-2 ring-violet-200' : 'border-violet-100 bg-white'}`}>
                   <div className="flex items-center justify-between"><PlanBadge plan={p.id} />{current && <span className="text-[11px] font-semibold text-violet-600">{L('Your plan', 'သင့် Plan')}</span>}</div>
-                  {<p className="mt-2 text-lg font-bold text-ink">{p.price_ks ? <>{ks(p.price_ks)}<span className="text-xs font-normal text-ink-soft"> / {L('month', 'လ')}</span></> : L('Free', 'အခမဲ့')}</p>}
+                  {!(p.options || []).length && <p className="mt-2 text-lg font-bold text-ink">{p.price_ks ? <>{ks(p.price_ks)}<span className="text-xs font-normal text-ink-soft"> / {L('month', 'လ')}</span></> : L('Free', 'အခမဲ့')}</p>}
+                  {(p.options || []).length > 0 && (
+                    <div className="mt-2 space-y-1.5" data-testid={`plan-options-${p.id}`}>
+                      {p.options.map((o) => (
+                        <div key={o.months} className="flex flex-wrap items-center justify-between gap-1 rounded-xl bg-white/70 px-2.5 py-1.5 ring-1 ring-violet-100">
+                          <span className="text-xs text-ink-soft">{o.months === 1 ? L('1 month', '၁ လ') : L(`${o.months} months`, `${o.months} လ`)}</span>
+                          <span className="flex items-center gap-1.5">
+                            <span className="text-sm font-bold text-ink">{ks(o.price_ks)}</span>
+                            {o.save_percent > 0 && <span className="rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-bold text-white">{L(`Save ${o.save_percent}%`, `${o.save_percent}% သက်သာ`)}</span>}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   <ul className="mt-2 space-y-1 text-xs text-ink-soft">
+                    <li>• {L(`${p.minutes_day} min a day, ${p.minutes_month} a month`, `တစ်ရက် ${p.minutes_day} မိနစ်၊ တစ်လ ${p.minutes_month} မိနစ်`)}</li>
                     {p.id === 'free'
-                      ? <li>• {L(`${clock(p.free_seconds)} of video per device`, `စက်တစ်လုံးလျှင် ဗီဒီယို ${clock(p.free_seconds)}`)}</li>
-                      : <li>• {L(`${p.minutes_day} min a day, ${p.minutes_month} a month`, `တစ်ရက် ${p.minutes_day} မိနစ်၊ တစ်လ ${p.minutes_month} မိနစ်`)}</li>}
-                    {p.voices.map((v) => <li key={v}>• {VOICE_TEXT[v][my ? 1 : 0]}</li>)}
+                      ? <li>• {L('Standard voices: Hla Hla, Nwe Nwe, Zayar, Kaung', 'Standard အသံ: လှလှ၊ နွယ်နွယ်၊ ဇေယျာ၊ ကောင်း')}</li>
+                      : p.voices.map((v) => <li key={v}>• {VOICE_TEXT[v][my ? 1 : 0]}</li>)}
                     <li>• {p.editor ? L('Editor: change lines, voices, look', 'Editor: စာကြောင်း၊ အသံ၊ ပုံစံ ပြင်နိုင်') : L('No editor', 'Editor မပါ')}</li>
                   </ul>
                 </div>

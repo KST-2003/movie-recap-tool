@@ -54,15 +54,23 @@ for sec in (30, 60, 200):
 
 PW = "secret-pass-1"
 with Session() as s:
-    for name, plan in (("old", None), ("fr", "free"), ("pl", "plus"), ("pr", "pro")):
+    for name, plan in (("old", None), ("fr", "free"), ("ff", "free"), ("pl", "plus"), ("pr", "pro")):
         u = User(email=name, password_hash=auth.hash_password(PW), daily_minutes=1000, monthly_minutes=100000)
         if plan:
-            u.plan, u.device_limit = plan, (0 if plan == "free" else 1)
+            u.plan, u.device_limit = plan, 1
+        if name == "fr":   # the shared TRIAL login (2026-12-03: per-device minutes moved from the Free plan to trial accounts)
+            u.is_trial, u.device_limit, u.trial_device_seconds = True, 0, 120
+        if name == "ff":   # a normal Free-plan account: 10 / 10 minutes, one device
+            u.daily_minutes, u.monthly_minutes = 10, 10
         s.add(u)
     s.add(User(email="boss", password_hash=auth.hash_password(PW), is_admin=True, is_superadmin=True, daily_minutes=1000, monthly_minutes=100000))
     s.commit()
     H = {u.email: {"Authorization": f"Bearer {auth.make_token(u)}"} for u in s.query(User).all()}
 c = TestClient(main.app, raise_server_exceptions=False)
+import nara_tts  # noqa: E402
+nara_tts.enabled = lambda: True                       # no model files here: pretend the 4 Nara voices are installed
+nara_tts.available = lambda: list(nara_tts.VOICE_IDS)
+NARA = "nara:ko-banyar"
 
 
 def login(name, device, ip="10.0.0.1"):
@@ -72,7 +80,7 @@ def login(name, device, ip="10.0.0.1"):
 
 
 def upload(headers, sec=30, **form):
-    data = {"voice_type": "Kore", "fit_translation": "false", "resolution": "720", "voice_quality": "standard", **form}
+    data = {"voice_type": NARA, "fit_translation": "false", "resolution": "720", "voice_quality": "standard", **form}
     return c.post("/api/jobs", headers=headers, files={"video_file": ("a.mp4", V[sec], "video/mp4")}, data=data)
 
 
@@ -95,13 +103,35 @@ check(r.status_code == 503, "plus: GPU switched off -> refused at upload instead
 check(upload(H["pr"], voice_quality="premium", voice_type="NAR-01").status_code == 200, "pro: GPU switched off -> the Gemini standby voice is fine")
 del os.environ["VOXCPM"]
 
+# Free plan (a normal account): Standard voices on our CPU only, never Moe Moe / Ko Ko (Azure)
+r = upload(H["ff"], voice_type="Kore")
+check(r.status_code == 403 and "Moe Moe" in r.json()["detail"], "free: Moe Moe (Azure) is refused with a text naming the allowed voices")
+check(upload(H["ff"], voice_type="Charon").status_code == 403, "free: Ko Ko (Azure) is refused")
+r = upload(H["ff"])
+check(r.status_code == 200, f"free: a Nara voice is allowed ({r.status_code} {r.text[:120]})")
+check(upload(H["pl"], voice_type="Kore").status_code == 200, "plus: Moe Moe stays allowed")
+with Session() as s:
+    j = s.get(Job, r.json()["job_id"])
+    check(j.charged_seconds > 0 and "free_seconds" not in j.params, "free: charged against the account's minutes, no per-device seconds")
+r = upload(H["ff"], 30, mode="full")
+with Session() as s:
+    j = s.get(Job, r.json()["job_id"]) if r.status_code == 200 else None
+check(j is not None and j.params.get("nara_full") and nara_tts.job_uses_nara(j.params), "free: a full movie is voiced with Nara, not Moe Moe / Ko Ko")
+check("free" not in c.get("/api/auth/me", headers=H["ff"]).json(), "free account: no per-device time in /me")
+fa = login("ff", "ff-phone-1")
+fb = login("ff", "ff-phone-2")
+check(c.get("/api/auth/me", headers=fa).status_code == 401 and c.get("/api/auth/me", headers=fb).status_code == 200,
+      "free account with 1 device: the newest login signs the older device out (like every full account)")
+
 # ---------------------------------------------------------------- 2. editing per plan
-def done_job(user_email, params, tts_model):
+def done_job(user_email, params, tts_model, device=None):
     with Session() as s:
         uid = s.query(User).filter_by(email=user_email).one().id
         jid = os.urandom(6).hex()
         project = {"segments": [{"id": 1, "start": 0, "end": 2, "translated_text": "မင်္ဂလာပါ။", "voice": params.get("voice_type", "Kore")}],
                    "tts_model": tts_model, "voice_model": {}}
+        if device:
+            params = {**params, "trial_device": device}
         s.add(Job(id=jid, user_id=uid, status="done", params=params, data={"result": {"project": project}}, input_key=f"{tmp}/v30.mp4"))
         s.commit()
     return jid
@@ -113,7 +143,7 @@ for who, kind_params, model, want_block, label in (
         ("pl", {"voice_quality": "premium", "output": "dub", "voice_type": "NAR-01"}, "voxcpm/voxcpm2", False, "plus: re-render of a GPU video passes the plan check"),
         ("pr", {"voice_quality": "premium", "output": "dub"}, "gemini-3.8-flash-tts", False, "pro: re-render of a Gemini video passes the plan check")):
     h = fr if who == "fr" else H[who]
-    jid = done_job(who, kind_params, model)
+    jid = done_job(who, kind_params, model, "phone-aaaa-0001" if who == "fr" else None)
     r = c.post(f"/api/jobs/{jid}/rerender", headers=h, json={"segments": [{"id": 1, "start": 0, "text": "မင်္ဂလာပါ။"}]})
     blocked = r.status_code in (402, 403)
     check(blocked == want_block, f"{label} (status {r.status_code})")
@@ -141,10 +171,15 @@ with Session() as s:
     check(abs(job.charged_seconds - p["trimmed_to"]) < 0.01, "the job is charged the cut length")
 check(c.get("/api/auth/me", headers=phones[0]).json()["free"]["device_left"] < 1, "me: nothing left on that phone")
 r = upload(phones[0], 30)
-check(r.status_code == 402 and "free 2 minutes" in r.json()["detail"], "free: the next upload from that phone is refused (402, free 2 minutes)")
+check(r.status_code == 402 and "2 trial minutes" in r.json()["detail"], "trial: the next upload from that phone is refused (402, 2 trial minutes)")
 check(upload(phones[1], 60).status_code == 200 and upload(phones[1], 60).status_code == 200, "a second phone has its own 120 s (2 x 60 s)")
 check(upload(phones[1], 30).status_code == 402, "... and then it is used up too")
-jid = done_job("fr", {"voice_quality": "standard", "output": "dub"}, "azure/neural")
+mine = c.get("/api/jobs", headers=phones[0]).json()["items"]
+other = c.get("/api/jobs", headers=phones[1]).json()["items"]
+check(mine and other and not ({x["id"] for x in mine} & {x["id"] for x in other}), "trial: each phone sees only its own videos in My videos")
+check(c.get(f"/api/jobs/{mine[0]['id']}", headers=phones[1]).status_code == 404, "trial: another phone cannot open this phone's video")
+check(c.get(f"/api/jobs/{mine[0]['id']}", headers=phones[0]).status_code == 200, "trial: the phone that made it can open it")
+jid = done_job("fr", {"voice_quality": "standard", "output": "dub"}, "azure/neural", "phone-bbbb-0002")
 check(c.post(f"/api/jobs/{jid}/rerender", headers=phones[2], json={"segments": [{"id": 1, "start": 0, "text": "မင်္ဂလာပါ။"}]}).status_code == 402, "free: no editor re-render")
 
 # ---------------------------------------------------------------- 4. six uploads at once from one phone
@@ -184,8 +219,17 @@ check(c.get("/api/auth/me", headers=h).json()["free"]["device_left"] == 120, "..
 # ---------------------------------------------------------------- 7. admin plan picker + audit
 r = c.post("/api/admin/users", headers=H["boss"], json={"username": "newplus", "plan": "plus", "months": 1})
 check(r.status_code == 200 and r.json()["plan"] == "plus" and r.json()["expires_at"], "admin creates a Plus user for 1 month")
-r = c.post("/api/admin/users", headers=H["boss"], json={"username": "newfree", "plan": "free"})
-check(r.status_code == 200 and r.json()["device_limit"] == 0, "a free account gets device_limit 0")
+r = c.post("/api/admin/users", headers=H["boss"], json={"username": "newfree", "plan": "free", "daily_minutes": 10, "monthly_minutes": 10, "device_limit": 1})
+check(r.status_code == 200 and r.json()["device_limit"] == 1 and r.json()["daily_minutes"] == 10 and r.json()["monthly_minutes"] == 10,
+      "a free account keeps the limits and device limit the admin typed (10 / 10 / 1)")
+r2 = c.post("/api/admin/users", headers=H["boss"], json={"username": "newtrial", "trial": True, "trial_device_minutes": 5})
+check(r2.status_code == 200 and r2.json()["is_trial"] and r2.json()["device_limit"] == 0 and r2.json()["trial_device_minutes"] == 5
+      and r2.json()["plan"] == "free", "a trial account: any number of devices, 5 minutes per device, Free voices")
+tid = r2.json()["id"]
+r2 = c.patch(f"/api/admin/users/{tid}", headers=H["boss"], json={"trial_device_minutes": 3})
+check(r2.status_code == 200 and r2.json()["trial_device_minutes"] == 3, "admin changes a trial's minutes per device")
+with Session() as s:
+    check(s.get(User, tid).trial_device_seconds == 180, "... stored as 180 s")
 nid = r.json()["id"]
 r = c.patch(f"/api/admin/users/{nid}", headers=H["boss"], json={"plan": "pro", "extend_months": 3})
 check(r.status_code == 200, "admin upgrades free -> pro + 3 months")

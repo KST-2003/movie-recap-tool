@@ -221,6 +221,9 @@ const MY = {
   'Your account already has a referral code.': 'သင့်အကောင့်တွင် ရည်ညွှန်းကုဒ် ရှိပြီးသားဖြစ်သည်။',
   // Plans (2026-12-03, AI-written Burmese: needs a native read)
   'Profile': 'ပရိုဖိုင်',
+  'Trial: {t} of video left on this device.': 'စမ်းသပ်: ဤစက်တွင် ဗီဒီယို {t} ကျန်ပါသည်။',
+  'Trial · {t} left': 'စမ်းသပ် · {t} ကျန်',
+  'Moe Moe and Ko Ko are part of the Plus and Pro plans. On the Free plan please choose Hla Hla, Nwe Nwe, Zayar or Kaung.': 'မိုးမိုး နှင့် ကိုကို သည် Plus နှင့် Pro plan တွင်သာ ပါဝင်ပါသည်။ Free plan တွင် လှလှ၊ နွယ်နွယ်၊ ဇေယျာ သို့မဟုတ် ကောင်း ကို ရွေးပါ။',
   'Choose the part to use': 'အသုံးပြုမည့် အပိုင်းကို ရွေးပါ',
   'This video is {total} long, but you have {allowed} left. Only the part you choose is uploaded and used.': 'ဤဗီဒီယိုသည် {total} ကြာသော်လည်း သင့်တွင် {allowed} သာ ကျန်ပါသည်။ သင်ရွေးသော အပိုင်းကိုသာ upload လုပ်၍ အသုံးပြုပါမည်။',
   'This video is {total} long. A video can be at most {allowed}. Only the part you choose is uploaded and used.': 'ဤဗီဒီယိုသည် {total} ကြာပါသည်။ ဗီဒီယိုတစ်ခုကို အများဆုံး {allowed} သာ သုံးနိုင်ပါသည်။ သင်ရွေးသော အပိုင်းကိုသာ upload လုပ်၍ အသုံးပြုပါမည်။',
@@ -603,6 +606,8 @@ const SERVER = [
   [/^This video file says it is (\d+:\d{2}) long but contains about (\d+:\d{2}), so only the first (\d+:\d{2}) were used\.$/, 'ဤဗီဒီယိုဖိုင်သည် $1 ရှည်သည်ဟု ဖော်ပြထားသော်လည်း အမှန်တကယ်တွင် $2 ခန့်ရှိသောကြောင့် ပထမ $3 ကိုသာ အသုံးပြုထားပါသည်။'],   // AI-written Burmese, needs native review
   [/^This video file looks damaged: its length does not match its content\. Please export it again and upload the new file\.$/, 'ဤဗီဒီယိုဖိုင် ပျက်စီးနေပုံရသည် — ၎င်း၏ အရှည်သည် ပါဝင်သောအကြောင်းအရာနှင့် မကိုက်ညီပါ။ ဖိုင်ကို ပြန်လည် export လုပ်ပြီး ဖိုင်အသစ်ကို တင်ပါ။'],   // AI-written Burmese, needs native review
   [/^Videos can be at most ([\d.]+) minutes long\.$/, 'ဗီဒီယိုသည် အများဆုံး $1 မိနစ်သာ ရှည်နိုင်ပါသည်။'],
+  [/^This device has used its ([\d.]+) trial minutes\. Please contact the admin to get a plan\.$/, 'ဤစက်သည် စမ်းသပ်မိနစ် $1 ကို သုံးပြီးပါပြီ။ Plan ရယူရန် admin ကို ဆက်သွယ်ပါ။'],
+  [/^Trial videos from this network are used up for today\. Please try again tomorrow, or contact the admin to get a plan\.$/, 'ဤကွန်ရက်မှ ယနေ့အတွက် စမ်းသပ်ဗီဒီယိုများ ကုန်သွားပါပြီ။ မနက်ဖြန် ပြန်ကြိုးစားပါ သို့မဟုတ် Plan ရယူရန် admin ကို ဆက်သွယ်ပါ။'],
   [/^File is larger than (\d+) MB\.$/, 'ဖိုင်အရွယ်အစားသည် $1 MB ထက် ကြီးနေသည်။'],
   [/^Link expired\. Reload the page to get a new one\.$/, 'လင့်ခ် သက်တမ်းကုန်ပြီ။ စာမျက်နှာကို ပြန်ဖွင့်၍ အသစ်ရယူပါ။'],
   [/^The voice service ran out of requests half way through, so the second part of this video uses a slightly different voice\. For one voice all the way, try again later, or pick the voice again in the editor and re-render\.$/, 'အသံဝန်ဆောင်မှု၏ တောင်းဆိုမှုအကန့်အသတ် အလယ်တွင် ပြည့်သွားသဖြင့် ဗီဒီယိုနောက်ပိုင်းအပိုင်းတွင် အသံအနည်းငယ် ကွဲပြားနေပါသည်။ အသံတစ်မျိုးတည်း ရလိုပါက နောက်မှ ပြန်ကြိုးစားပါ၊ သို့မဟုတ် တည်းဖြတ်ကိရိယာတွင် အသံကို ပြန်ရွေးပြီး ထပ်မံထုတ်ပါ။'],

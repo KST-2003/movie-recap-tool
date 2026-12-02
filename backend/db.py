@@ -53,7 +53,8 @@ class User(Base):
     credit_seconds = Column(Float, default=0.0, nullable=False)     # BOUGHT video seconds (top-ups): used only after the daily / monthly allowance is used up
     device_limit = Column(Integer, default=0, nullable=False)       # how many different devices may use the login; 0 = any number
     fail_reset_at = Column(DateTime(timezone=True))                 # an admin approved an unlock request at this time: failed videos before it no longer count toward the pause
-    is_trial = Column(Boolean, default=False, nullable=False)       # trial account: any number of devices, but NO videos (the admin upgrades it later)
+    is_trial = Column(Boolean, default=False, nullable=False)       # trial account = a login shared by many people: any number of devices, video seconds PER DEVICE (plans.py)
+    trial_device_seconds = Column(Integer, default=120, nullable=False)   # trial: video seconds each device may use (lifetime); the admin sets it
     expires_at = Column(DateTime(timezone=True))                    # the login works until then (months chosen by the admin); empty = no end date
     referral_code_id = Column(Integer, index=True)                  # the admin's referral code this account came with (referrals.py); empty = none
     referred_at = Column(DateTime(timezone=True))                   # when the code was attached
@@ -107,7 +108,7 @@ class UserDevice(Base):
     first_ip = Column(String(64))
     first_seen = Column(DateTime(timezone=True), default=utcnow)
     last_seen = Column(DateTime(timezone=True), default=utcnow)
-    free_used_seconds = Column(Float, default=0.0, nullable=False)   # free plan: video seconds this device has used (lifetime, plans.py)
+    free_used_seconds = Column(Float, default=0.0, nullable=False)   # trial account: video seconds this device has used (lifetime, plans.py)
 
 
 class Job(Base):
@@ -248,7 +249,8 @@ for _col, _ddl in (("is_superadmin", "is_superadmin BOOLEAN NOT NULL DEFAULT 0" 
                    ("device_limit", "device_limit INTEGER NOT NULL DEFAULT 0"), ("expires_at", "expires_at TIMESTAMP"), ("fail_reset_at", "fail_reset_at TIMESTAMP"),
                    ("is_trial", "is_trial BOOLEAN NOT NULL DEFAULT 0" if DATABASE_URL.startswith("sqlite") else "is_trial BOOLEAN NOT NULL DEFAULT FALSE"),
                    ("referral_code_id", "referral_code_id INTEGER"), ("referred_at", "referred_at TIMESTAMP"),
-                   ("plan", "plan VARCHAR(8) NOT NULL DEFAULT 'pro'")):
+                   ("plan", "plan VARCHAR(8) NOT NULL DEFAULT 'pro'"),
+                   ("trial_device_seconds", "trial_device_seconds INTEGER NOT NULL DEFAULT 120")):
     if _col not in _user_cols:
         with engine.begin() as _conn:
             _conn.execute(text(f"ALTER TABLE users ADD COLUMN {_ddl}"))

@@ -4,6 +4,14 @@
 export const ADMIN_MY = {
   // Plans (2026-12-03, AI-written)
   "Plan": "Plan",
+  "{plan} plan, {n} months at once (MMK, 0 = not offered)": "{plan} plan၊ {n} လ တစ်ခါတည်း (MMK၊ 0 = မရောင်း)",
+  "Save {n}%": "{n}% သက်သာ",
+  "Shown to users on their Profile page (website and phone app). Payment stays manual: set the plan and months in Users -> Manage. The marketing website has its own copy of these prices (site.config.js).": "အသုံးပြုသူများ၏ Profile စာမျက်နှာတွင် ပြသည် (website နှင့် ဖုန်း app)။ ငွေပေးချေမှုကို လူကိုယ်တိုင် စစ်ဆေးသည်: Users -> Manage တွင် plan နှင့် လ ကို သတ်မှတ်ပါ။ Marketing website တွင် ဤဈေးနှုန်းများ၏ မိတ္တူ သီးသန့်ရှိသည် (site.config.js)။",
+  "Trial: ONE login you can give to many people. Any number of devices; each device gets the minutes you set below. Each device sees only its own videos. No top-ups.": "စမ်းသပ်: လူများစွာကို ပေးနိုင်သော login တစ်ခု။ စက်အရေအတွက် အကန့်အသတ်မရှိ၊ စက်တစ်ခုစီသည် အောက်တွင် သတ်မှတ်သော မိနစ်ကို ရမည်။ စက်တစ်ခုစီသည် ၎င်း၏ ဗီဒီယိုများကိုသာ မြင်ရမည်။ မိနစ်ဝယ်၍ မရပါ။",
+  "Free: Standard voices Hla Hla, Nwe Nwe, Zayar and Kaung only (not Moe Moe / Ko Ko), no editor, the minutes below.": "Free: Standard အသံ လှလှ၊ နွယ်နွယ်၊ ဇေယျာ၊ ကောင်း သာ (မိုးမိုး / ကိုကို မပါ)၊ editor မပါ၊ အောက်ပါ မိနစ်များ။",
+  "Minutes per device": "စက်တစ်ခုလျှင် မိနစ်",
+  "Each phone or browser that signs in with this login may make this many minutes of video in total.": "ဤ login ဖြင့် ဝင်သော ဖုန်း သို့မဟုတ် browser တစ်ခုစီသည် စုစုပေါင်း ဤမိနစ်အထိ ဗီဒီယို ပြုလုပ်နိုင်သည်။",
+  "Trial time used: {u} of {t} s": "စမ်းသပ်ချိန် သုံးပြီး: {t} s အနက် {u} s",
   "Show password": "စကားဝှက် ပြရန်",
   "Hide password": "စကားဝှက် ဖျောက်ရန်",
   "Trial: any number of devices; videos within the daily and monthly minutes you set below. No top-ups.": "စမ်းသပ်: စက်အရေအတွက် အကန့်အသတ်မရှိ၊ အောက်တွင် သတ်မှတ်သော နေ့စဉ်/လစဉ် မိနစ်အတွင်း ဗီဒီယို ပြုလုပ်နိုင်သည်။ မိနစ်ဝယ်၍ မရပါ။",

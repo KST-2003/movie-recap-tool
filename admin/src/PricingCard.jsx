@@ -15,17 +15,21 @@ export default function PricingCard({ settings, onSaved }) {
   const [note, setNote] = useState('');
   const [plusKs, setPlusKs] = useState('');
   const [proKs, setProKs] = useState('');
+  const MULTI = ['plus_price_2m_ks', 'plus_price_3m_ks', 'pro_price_2m_ks', 'pro_price_3m_ks'];   // several months at once (0 = not offered)
+  const [multi, setMulti] = useState({});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const fileRef = useRef(null);
-  useEffect(() => { if (settings) { setPrice(String(settings.price_per_minute_thb)); setPacks(settings.topup_packs.join(', ')); setNote(settings.payment_note || ''); setPlusKs(String(settings.plus_price_ks ?? 250000)); setProKs(String(settings.pro_price_ks ?? 350000)); } }, [settings]);
+  useEffect(() => { if (settings) { setPrice(String(settings.price_per_minute_thb)); setPacks(settings.topup_packs.join(', ')); setNote(settings.payment_note || ''); setPlusKs(String(settings.plus_price_ks ?? 250000)); setProKs(String(settings.pro_price_ks ?? 350000)); setMulti(Object.fromEntries(MULTI.map((k) => [k, String(settings[k] ?? 0)]))); } }, [settings]);   // eslint-disable-line react-hooks/exhaustive-deps
   if (!data) return null;
 
   const run = async (fn, ok) => { setBusy(true); setMsg(''); try { await fn(); await reload(); onSaved?.(); setMsg(ok); } catch (e) { setMsg(trs(errText(e))); } finally { setBusy(false); } };
   const save = () => run(() => axios.put('/api/admin/settings', {
     price_per_minute_thb: Number(price), topup_packs: packs.split(/[ ,]+/).filter(Boolean).map(Number), payment_note: note,
     plus_price_ks: Math.round(Number(plusKs) || 0), pro_price_ks: Math.round(Number(proKs) || 0),
+    ...Object.fromEntries(MULTI.map((k) => [k, Math.round(Number(multi[k]) || 0)])),
   }), tr('Pricing saved.'));
+  const savePct = (plan, n) => { const one = Number(plan === 'plus' ? plusKs : proKs); const v = Number(multi[`${plan}_price_${n}m_ks`]); return one && v ? Math.round(100 * (1 - v / (one * n))) : null; };
   const upload = (e) => {
     const f = e.target.files?.[0]; e.target.value = '';
     if (!f) return;
@@ -45,8 +49,17 @@ export default function PricingCard({ settings, onSaved }) {
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <label className="block text-xs text-ink-soft">{tr('Plus plan, MMK per month')}<input className={`${field} mt-1`} type="number" min="0" step="1000" value={plusKs} onChange={(e) => setPlusKs(e.target.value)} /></label>
         <label className="block text-xs text-ink-soft">{tr('Pro plan, MMK per month')}<input className={`${field} mt-1`} type="number" min="0" step="1000" value={proKs} onChange={(e) => setProKs(e.target.value)} /></label>
+        {['plus', 'pro'].flatMap((plan) => [2, 3].map((n) => {
+          const k = `${plan}_price_${n}m_ks`; const pct = savePct(plan, n);
+          return (
+            <label key={k} className="block text-xs text-ink-soft">{tr('{plan} plan, {n} months at once (MMK, 0 = not offered)', { plan: plan === 'plus' ? 'Plus' : 'Pro', n })}
+              <input className={`${field} mt-1`} type="number" min="0" step="1000" value={multi[k] ?? ''} onChange={(e) => setMulti({ ...multi, [k]: e.target.value })} />
+              {pct != null && pct > 0 && <span className="mt-1 inline-block rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-bold text-white">{tr('Save {n}%', { n: pct })}</span>}
+            </label>
+          );
+        }))}
       </div>
-      <p className="mt-1 text-[11px] text-ink-faint">{tr('Shown to users on their Profile page (website only, not in the phone app). Payment stays manual: set the plan and months in Users -> Manage. The marketing website has its own copy of these prices (site.config.js).')}</p>
+      <p className="mt-1 text-[11px] text-ink-faint">{tr('Shown to users on their Profile page (website and phone app). Payment stays manual: set the plan and months in Users -> Manage. The marketing website has its own copy of these prices (site.config.js).')}</p>
       <label className="mt-3 block text-xs text-ink-soft">{tr('Note shown next to the QR (account name, what to write on the transfer...)')}
         <textarea className={`${field} mt-1`} rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></label>
 

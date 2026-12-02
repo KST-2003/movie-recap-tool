@@ -14,7 +14,9 @@ export const SITE = {
   },
   // Shown on the Pricing page. Keep in sync with admin Settings -> Pricing (the app always shows the current price).
   // Monthly plans (owner, 2026-12-03). Keep in sync with admin Settings -> Pricing (plus_price_ks / pro_price_ks) and the minutes in plans.py.
-  plans: { plusKs: 250000, proKs: 350000, minutesDay: 100, minutesMonth: 2000, freeMinutes: 2 },
+  // multi: price for 2 / 3 months at once (owner, 2026-12-03); keep equal to admin Settings -> Pricing. A missing length is not shown.
+  plans: { plusKs: 250000, proKs: 350000, minutesDay: 100, minutesMonth: 2000, freeDay: 10, freeMonth: 10,
+    multi: { plus: { 2: 400000 }, pro: { 2: 600000 } } },
   pricePerMinuteTHB: 5,
   packs: [30, 60, 100, 200],
   maxVideoMinutes: 10,

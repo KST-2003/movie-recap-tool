@@ -114,8 +114,8 @@ def register_device(s, user: User, device_id: str, request: Request) -> None:
     row = s.execute(select(UserDevice).where(UserDevice.user_id == user.id, UserDevice.device_id == device_id)).scalar_one_or_none()
     if row is None:
         count = len(s.execute(select(UserDevice.id).where(UserDevice.user_id == user.id)).all())
-        if user.device_limit and not user.is_trial and getattr(user, "plan", "pro") != "free" and count >= user.device_limit:
-            # a trial account and the shared FREE login sign in on any number of devices (free: the limit is per device, plans.py)
+        if user.device_limit and not user.is_trial and count >= user.device_limit:
+            # a trial account (the shared login) signs in on any number of devices: its limit is per device (plans.py)
             # Newest login wins (owner's rule, 2026-11-13): the device(s) used longest ago are signed out to make room, so a login
             # limited to ONE device works on one device AT A TIME and nobody has to ask the admin after changing phones.
             # (Before: the new device was refused with DEVICE_FULL until the admin freed the slot.)
@@ -150,7 +150,8 @@ def current_user(request: Request, creds: HTTPAuthorizationCredentials | None = 
         if claims.get("pw") and claims["pw"] != _pw_mark(user):
             raise HTTPException(status_code=401, detail="Your password was changed. Please log in again.")
         did = claims.get("did")
-        request.state.device_id = did or "unknown"   # the free plan's per-device seconds are charged to this device (plans.py)
+        request.state.device_id = did or "unknown"   # a trial account's per-device seconds are charged to this device (plans.py)
+        user.request_device = did or "unknown"       # trial accounts see only this device's videos (main.owns)
         if did:   # tokens without a device (made by scripts/tests) are not device-checked
             row = s.execute(select(UserDevice).where(UserDevice.user_id == user.id, UserDevice.device_id == did)).scalar_one_or_none()
             if row is None:

@@ -91,15 +91,17 @@ function TypePicker({ value, onChange, disabled }) {
             className={`rounded-2xl border px-2 py-2 text-sm disabled:opacity-50 ${value === v ? 'border-violet-400 bg-violet-500/30 text-ink' : 'border-violet-200 text-ink-soft hover:bg-violet-50'}`}>{tr(label)}</button>
         ))}
       </div>
-      {value && <p className="mt-1.5 text-xs text-ink-faint">{tr('Trial: any number of devices; videos within the daily and monthly minutes you set below. No top-ups.')}</p>}
+      {value && <p className="mt-1.5 text-xs text-ink-faint">{tr('Trial: ONE login you can give to many people. Any number of devices; each device gets the minutes you set below. Each device sees only its own videos. No top-ups.')}</p>}
     </div>
   );
 }
 
-// Plans (2026-12-03, backend plans.py): free = Standard voice only, 2 min per DEVICE (the shared free login: any number of devices,
-// nobody signed out); plus = Standard + the natural (GPU) voices; pro = everything. Paid plans: 100 min a day, 2000 a month by default.
+// Plans (backend plans.py, changed 2026-12-03): free = a normal account with the Standard voices on our CPU only (Hla Hla, Nwe Nwe,
+// Zayar, Kaung; NOT Moe Moe / Ko Ko), default 10 min a day and a month; plus = Standard + the natural (GPU) voices; pro = everything.
+// Plus / Pro: 100 min a day, 2000 a month by default. Minutes PER DEVICE belong to TRIAL accounts (the shared login), not to Free.
+export const PLAN_LIMITS = { free: [10, 10, 1], plus: [100, 2000, 1], pro: [100, 2000, 1] };
 const PLAN_HELP = {
-  free: 'Free: Standard voice only, {s} of video per device, no editor. Any number of devices; nobody is signed out. Meant for ONE shared login.',
+  free: 'Free: Standard voices Hla Hla, Nwe Nwe, Zayar and Kaung only (not Moe Moe / Ko Ko), no editor, the minutes below.',
   plus: 'Plus: Standard + natural voices, editor, the minutes below.',
   pro: 'Pro: every voice (also High quality with emotion), editor, the minutes below.',
 };
@@ -121,8 +123,19 @@ function PlanPicker({ value, onChange, disabled }) {
             className={`rounded-2xl border px-2 py-2 text-sm disabled:opacity-50 ${value === p ? 'border-violet-400 bg-violet-500/30 text-ink' : 'border-violet-200 text-ink-soft hover:bg-violet-50'}`}>{tr(p === 'free' ? 'Free' : p === 'plus' ? 'Plus' : 'Pro')}</button>
         ))}
       </div>
-      <p className="mt-1.5 text-xs text-ink-faint">{tr(PLAN_HELP[value] || PLAN_HELP.pro, { s: '2:00' })}</p>
+      <p className="mt-1.5 text-xs text-ink-faint">{tr(PLAN_HELP[value] || PLAN_HELP.pro)}</p>
     </div>
+  );
+}
+
+// Trial (shared) login: minutes each device may use, for the device's whole life.
+function TrialMinutes({ value, onChange }) {
+  const { tr } = useI18n();
+  return (
+    <label className="block text-xs text-ink-soft">{tr('Minutes per device')}
+      <input className={`${field} mt-1`} type="number" min="0.25" max="600" step="0.25" value={value} onChange={(e) => onChange(e.target.value)} required />
+      <span className="mt-1 block text-[11px] text-ink-faint">{tr('Each phone or browser that signs in with this login may make this many minutes of video in total.')}</span>
+    </label>
   );
 }
 
@@ -146,21 +159,25 @@ function CreateForm({ defaultMinutes, defaultMonthly, superadmin, onClose, onCre
   const { tr, trs } = useI18n();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [minutes, setMinutes] = useState(defaultMinutes ?? 100);
-  const [monthly, setMonthly] = useState(defaultMonthly ?? 2000);
+  const [minutes, setMinutes] = useState(100);   // Plus / Pro default (owner: 100 a day); the plan picker sets the rest
+  const [monthly, setMonthly] = useState(2000);
   const [devices, setDevices] = useState(1);
   const [role, setRole] = useState('user');
   const [months, setMonths] = useState(1);
-  const [trial, setTrial] = useState(false);
-  const [plan, setPlan] = useState('pro');
+  const [trial, setTrialState] = useState(false);
+  const [plan, setPlanState] = useState('pro');
+  const [trialMin, setTrialMin] = useState(2);
+  const setPlan = (p) => { setPlanState(p); const [d, m, dev] = PLAN_LIMITS[p] || PLAN_LIMITS.pro; setMinutes(d); setMonthly(m); setDevices(dev); };
+  const setTrial = (v) => { setTrialState(v); if (v) setPlanState('free'); };   // a trial login uses the Free voices unless the admin picks another plan
   const [referral, setReferral] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const freePlan = role !== 'admin' && plan === 'free';
+  const isTrial = role !== 'admin' && trial;
   const save = async (e) => {
     e.preventDefault(); setBusy(true); setError('');
     try {
-      const { data } = await axios.post('/api/admin/users', { username: username.trim() || null, password: password || null, daily_minutes: Number(minutes), monthly_minutes: Number(monthly), device_limit: devices, role, months: role === 'admin' ? 0 : months, trial: role !== 'admin' && trial, plan: role === 'admin' ? null : plan, referral_code: role !== 'admin' && referral.trim() ? referral.trim() : null });
+      const limits = isTrial ? { trial_device_minutes: Number(trialMin) } : { daily_minutes: Number(minutes), monthly_minutes: Number(monthly), device_limit: devices };
+      const { data } = await axios.post('/api/admin/users', { username: username.trim() || null, password: password || null, ...limits, role, months: role === 'admin' ? 0 : months, trial: isTrial, plan: role === 'admin' ? null : plan, referral_code: role !== 'admin' && referral.trim() ? referral.trim() : null });
       onCreated(data);
     } catch (err) { setError(errText(err)); setBusy(false); }
   };
@@ -177,15 +194,15 @@ function CreateForm({ defaultMinutes, defaultMonthly, superadmin, onClose, onCre
           </div>
         )}
         {role !== 'admin' && <TypePicker value={trial} onChange={setTrial} />}
-        {role !== 'admin' && !trial && <PlanPicker value={plan} onChange={setPlan} />}
+        {role !== 'admin' && <PlanPicker value={plan} onChange={isTrial ? setPlanState : setPlan} />}
         {role !== 'admin' && (
           <label className="block text-xs text-ink-soft">{tr('Referral code (optional)')}
             <input className={`${field} mt-1 uppercase`} type="text" autoCapitalize="characters" spellCheck={false} placeholder="RC-XXXXXXXX" value={referral} onChange={(e) => setReferral(e.target.value)} maxLength={40} />
             <span className="mt-1 block text-[11px] text-ink-faint">{tr('The code the user was given by an admin. It records which admin brought this user in.')}</span>
           </label>
         )}
-        {!freePlan && <>
-        {!trial && <DevicePolicy value={devices} onChange={setDevices} />}
+        {isTrial ? <TrialMinutes value={trialMin} onChange={setTrialMin} /> : <>
+        <DevicePolicy value={devices} onChange={setDevices} />
         <label className="block text-xs text-ink-soft">{tr('Daily minutes')}<input className={`${field} mt-1`} type="number" min="0" value={minutes} onChange={(e) => setMinutes(e.target.value)} required /></label>
         <label className="block text-xs text-ink-soft">{tr('Monthly minutes')}<input className={`${field} mt-1`} type="number" min="0" value={monthly} onChange={(e) => setMonthly(e.target.value)} required /></label>
         </>}
@@ -210,10 +227,14 @@ function EditSheet({ user, me, superadmin, onClose, onSaved, onCredentials, defa
   const [devices, setDevices] = useState(user.device_limit);
   const [trial, setTrial] = useState(!!user.is_trial);
   const [plan, setPlan] = useState(user.plan || 'pro');
-  const freePlan = !user.is_admin && plan === 'free';
-  const pickPlan = (p) => {   // leaving the free plan: start from the paid plan's limits (the free account's are huge on purpose)
-    if (p !== 'free' && plan === 'free') { setMinutes(defaultMinutes ?? 100); setMonthly(defaultMonthly ?? 2000); setDevices(1); }
+  const [trialMin, setTrialMin] = useState(user.trial_device_minutes ?? 2);
+  const pickPlan = (p) => {   // a full account takes the new plan's limits (still editable); a trial keeps its per-device minutes
+    if (!trial && p !== plan) { const [d, m, dev] = PLAN_LIMITS[p] || PLAN_LIMITS.pro; setMinutes(d); setMonthly(m); setDevices(dev); }
     setPlan(p);
+  };
+  const pickTrial = (v) => {
+    if (!v && trial) { const [d, m, dev] = PLAN_LIMITS[plan] || PLAN_LIMITS.pro; setMinutes(d); setMonthly(m); setDevices(dev); }   // back to a full account
+    setTrial(v);
   };
   const [role, setRole] = useState(user.is_admin ? 'admin' : 'user');
   const locked = !superadmin && user.is_superadmin && !self;   // only the owner can change the owner account
@@ -233,7 +254,8 @@ function EditSheet({ user, me, superadmin, onClose, onSaved, onCredentials, defa
 
   const run = async (fn) => { setBusy(true); setError(''); try { await fn(); } catch (err) { setError(errText(err)); } finally { setBusy(false); } };
   const save = (e) => { e.preventDefault(); run(async () => {
-    await axios.patch(`/api/admin/users/${user.id}`, { ...(freePlan ? {} : { daily_minutes: Number(minutes), monthly_minutes: Number(monthly), device_limit: devices }), status, status_reason: status === 'active' ? '' : reason, ...(user.is_admin ? {} : { is_trial: trial, plan }), ...(superadmin && !user.is_superadmin ? { role } : {}) });
+    const isTrial = !user.is_admin && trial;
+    await axios.patch(`/api/admin/users/${user.id}`, { ...(isTrial ? { trial_device_minutes: Number(trialMin) } : { daily_minutes: Number(minutes), monthly_minutes: Number(monthly), device_limit: devices }), status, status_reason: status === 'active' ? '' : reason, ...(user.is_admin ? {} : { is_trial: trial, plan }), ...(superadmin && !user.is_superadmin ? { role } : {}) });
     onSaved();
   }); };
   const regenerate = () => { if (!window.confirm(tr('Make a new password? The old one stops working and the user is signed out everywhere.'))) return; run(async () => {
@@ -261,10 +283,11 @@ function EditSheet({ user, me, superadmin, onClose, onSaved, onCredentials, defa
           <p className="mt-1.5 text-xs text-ink-faint">{tr(STATUS_HELP[status])}</p>
           {status !== 'active' && <input className={`${field} mt-2`} placeholder={tr('Reason (only you see it)')} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />}
         </div>
-        {!user.is_admin && <TypePicker value={trial} onChange={setTrial} disabled={locked} />}
-        {!user.is_admin && !trial && <PlanPicker value={plan} onChange={pickPlan} disabled={locked} />}
-        {!trial && !freePlan && <DevicePolicy value={devices} onChange={setDevices} />}
-        {!freePlan && <>
+        {!user.is_admin && <TypePicker value={trial} onChange={pickTrial} disabled={locked} />}
+        {!user.is_admin && <PlanPicker value={plan} onChange={pickPlan} disabled={locked} />}
+        {trial && !user.is_admin && <TrialMinutes value={trialMin} onChange={setTrialMin} />}
+        {!(trial && !user.is_admin) && <DevicePolicy value={devices} onChange={setDevices} />}
+        {!(trial && !user.is_admin) && <>
         <label className="block text-xs text-ink-soft">{tr('Daily minutes')}<input className={`${field} mt-1`} type="number" min="0" value={minutes} onChange={(e) => setMinutes(e.target.value)} required /></label>
         <label className="block text-xs text-ink-soft">{tr('Monthly minutes')}<input className={`${field} mt-1`} type="number" min="0" value={monthly} onChange={(e) => setMonthly(e.target.value)} required /></label>
         </>}
@@ -285,7 +308,7 @@ function EditSheet({ user, me, superadmin, onClose, onSaved, onCredentials, defa
               <li key={d.id} className="flex items-start justify-between gap-2 py-2 text-xs">
                 <div className="min-w-0"><p className="flex items-center gap-1.5 text-ink"><Monitor size={13} />{d.name || tr('Unknown device')}</p>
                   <p className="mt-0.5 text-ink-soft">{d.ip || '–'} · {tr('first')} {fmtTime(d.first_seen)} · {tr('last')} {fmtTime(d.last_seen)}</p>
-                  {(user.plan === 'free' || d.free_used_seconds > 0) && <p className="mt-0.5 text-ink-soft">{tr('Free time used: {u} of {t} s', { u: Math.round(d.free_used_seconds || 0), t: Math.round(d.free_total_seconds || 120) })}
+                  {(user.is_trial || d.free_used_seconds > 0) && <p className="mt-0.5 text-ink-soft">{tr('Trial time used: {u} of {t} s', { u: Math.round(d.free_used_seconds || 0), t: Math.round(d.free_total_seconds || 120) })}
                     {d.free_used_seconds > 0 && <button type="button" className="ml-2 font-medium text-violet-600 hover:underline" onClick={() => resetFree(d)} disabled={busy}>{tr('Reset')}</button>}</p>}</div>
                 <button type="button" className="shrink-0 text-ink-soft hover:text-rose-600" aria-label={tr('Remove')} onClick={() => removeDevice(d)} disabled={busy}><Trash2 size={14} /></button>
               </li>

@@ -10,6 +10,13 @@ from admin.routes import _iso, require_admin
 from db import Job, Review, Session, User, utcnow
 
 router = APIRouter()
+
+
+def main_owns(job, user):
+    import main   # late import: main imports this module
+    return main.owns(job, user)
+
+
 admin_router = APIRouter(prefix="/api/admin/reviews", dependencies=[Depends(require_admin)])
 
 
@@ -30,7 +37,7 @@ def wanted(job: Job) -> bool:
 def give_review(job_id: str, body: ReviewIn, user: User = Depends(auth.current_user)):
     with Session() as s:
         job = s.get(Job, job_id)
-        if job is None or job.user_id != user.id:
+        if job is None or not main_owns(job, user):
             raise HTTPException(status_code=404, detail="Unknown job")
         if job.status != "done":
             raise HTTPException(status_code=409, detail="This video is not finished.")

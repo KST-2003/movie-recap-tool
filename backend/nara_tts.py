@@ -389,7 +389,7 @@ def job_uses_nara(params: dict | None) -> bool:
     if p.get("voice_quality") != "standard" or not is_nara_voice(p.get("voice_type")):
         return False
     # full movie: only with the later option NARA_FULL_MOVIE=1 (main.create_job maps the voice to Moe Moe / Ko Ko otherwise)
-    return p.get("mode", "recap") != "full" or os.getenv("NARA_FULL_MOVIE", "0") == "1"
+    return p.get("mode", "recap") != "full" or bool(p.get("nara_full")) or os.getenv("NARA_FULL_MOVIE", "0") == "1"   # nara_full: Free plan full movie
 
 
 # ---------- how many Nara videos run at once ----------

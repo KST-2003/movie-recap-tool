@@ -22,11 +22,20 @@ export default function Pricing() {
             {p.plansList.map((pl, i) => {
               const ks = pl.id === 'plus' ? SITE.plans.plusKs : pl.id === 'pro' ? SITE.plans.proKs : 0;
               const hot = pl.id === 'pro';
-              const fill = (t) => t.replace('{free}', SITE.plans.freeMinutes).replace('{day}', SITE.plans.minutesDay).replace('{month}', SITE.plans.minutesMonth.toLocaleString('en-US'));
+              const fill = (t) => t.replace('{freeDay}', SITE.plans.freeDay).replace('{freeMonth}', SITE.plans.freeMonth).replace('{day}', SITE.plans.minutesDay).replace('{month}', SITE.plans.minutesMonth.toLocaleString('en-US'));
               return (
                 <Reveal key={pl.id} delay={i * 90} className={`rounded-3xl p-6 hover:-translate-y-1.5 hover:shadow-lift ${hot ? 'bg-gradient-to-br from-violet-600 to-fuchsia-500 text-white shadow-pop' : 'bg-white shadow-card'}`}>
                   <div className="font-display text-xl font-semibold">{pl.name}</div>
                   <div className={`mt-2 text-3xl font-semibold ${hot ? '' : 'text-violet-700'}`}>{ks ? <>{ks.toLocaleString('en-US')} <span className="text-sm font-medium">MMK {p.perMonth}</span></> : p.freePrice}</div>
+                  {ks > 0 && Object.entries(SITE.plans.multi?.[pl.id] || {}).map(([n, price]) => {
+                    const save = Math.round(100 * (1 - price / (ks * Number(n))));
+                    return (
+                      <div key={n} className={`mt-2 flex flex-wrap items-center gap-2 text-sm ${hot ? 'text-white' : 'text-ink'}`}>
+                        <span>{p.monthsLabel.replace('{n}', n)}: <b>{price.toLocaleString('en-US')} MMK</b></span>
+                        {save > 0 && <span className="rounded-full bg-emerald-500 px-2 py-0.5 text-xs font-bold text-white">{p.saveLabel.replace('{n}', save)}</span>}
+                      </div>
+                    );
+                  })}
                   <ul className={`mt-4 space-y-2 text-sm ${hot ? 'text-white/90' : 'text-ink-soft'}`}>
                     {pl.f.map((t) => <li key={t} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0" />{fill(t)}</li>)}
                   </ul>

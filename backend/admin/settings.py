@@ -99,6 +99,31 @@ def plan_price_ks(plan: str) -> int:
     return int(value) if value is not None else PLAN_PRICES_KS.get(plan, 0)
 
 
+# Price for buying several months at once (owner, 2026-12-03): Plus 2 months 400,000 (not 500,000), Pro 2 months 600,000 (not 700,000).
+# 0 = that length is not offered (3 months: the owner types a price in Settings -> Pricing to offer it).
+MULTI_MONTH_KS = {("plus", 2): 400000, ("pro", 2): 600000}
+
+
+def plan_price_months_ks(plan: str, months: int) -> int:
+    if months == 1:
+        return plan_price_ks(plan)
+    value = _load().get(f"{plan}_price_{months}m_ks")
+    return int(value) if value is not None else MULTI_MONTH_KS.get((plan, months), 0)
+
+
+def plan_options(plan: str) -> list[dict]:
+    """The lengths a plan is sold for: [{months, price_ks, save_percent}] (save = against paying month by month)."""
+    monthly = plan_price_ks(plan)
+    out = []
+    for n in (1, 2, 3):
+        price = plan_price_months_ks(plan, n)
+        if price <= 0:
+            continue
+        save = round(100 * (1 - price / (monthly * n))) if monthly and n > 1 else 0
+        out.append({"months": n, "price_ks": price, "save_percent": max(0, save)})
+    return out
+
+
 def payment_note() -> str:
     return str(_load().get("payment_note") or "")
 
@@ -142,4 +167,5 @@ def view() -> dict:
             "min_free_minutes": min_free_minutes(), "usd_thb": usd_thb(),
             "keep_result_days": keep_result_days(), "keep_source_days": keep_source_days(), "video_crf": video_crf(),
             "price_per_minute_thb": price_per_minute_thb(), "topup_packs": topup_packs(), "payment_note": payment_note(), "payment_qr_file": payment_qr_file(),
-            "plus_price_ks": plan_price_ks("plus"), "pro_price_ks": plan_price_ks("pro")}
+            "plus_price_ks": plan_price_ks("plus"), "pro_price_ks": plan_price_ks("pro"),
+            **{f"{p}_price_{n}m_ks": plan_price_months_ks(p, n) for p in ("plus", "pro") for n in (2, 3)}}

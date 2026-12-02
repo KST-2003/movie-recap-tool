@@ -11,7 +11,8 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const PLANS = { current: 'plus', plans: [
   { id: 'free', price_ks: 0, free_seconds: 120, voices: ['standard'], editor: false },
-  { id: 'plus', price_ks: 250000, minutes_day: 100, minutes_month: 2000, voices: ['standard', 'natural'], editor: true },
+  { id: 'plus', price_ks: 250000, minutes_day: 100, minutes_month: 2000, voices: ['standard', 'natural'], editor: true,
+    options: [{ months: 1, price_ks: 250000, save_percent: 0 }, { months: 2, price_ks: 400000, save_percent: 20 }] },
   { id: 'pro', price_ks: 350000, minutes_day: 100, minutes_month: 2000, voices: ['standard', 'natural', 'high'], editor: true }] };
 const USAGE = { month_videos: 4, total_videos: 9, month_used_seconds: 1500 };
 
@@ -27,6 +28,8 @@ describe('profile page', () => {
     render(<ProfilePage apiBase="" account={account} onUsage={onUsage} onHelp={() => {}} onLogout={() => {}} />);
     await waitFor(() => expect(screen.getByText('250,000 MMK')).toBeTruthy());
     expect(screen.getByText('Your plan')).toBeTruthy();
+    expect(screen.getByText('400,000 MMK')).toBeTruthy();   // 2 months at once
+    expect(screen.getByText('Save 20%')).toBeTruthy();
     expect(screen.getByText('9')).toBeTruthy();   // videos in total
     expect(screen.getByText('10 / 100 min')).toBeTruthy();   // today
     await userEvent.click(screen.getByRole('button', { name: /Usage details/ }));
@@ -35,9 +38,9 @@ describe('profile page', () => {
     for (const word of ['gemini', 'azure', 'voxcpm', 'nara', 'google', 'runpod']) expect(text).not.toContain(word);
   });
 
-  it('free plan: shows the free time left on this device and no minute limits', async () => {
+  it('trial (shared) login: shows the time left on this device and no minute limits', async () => {
     mockApi('free');
-    const account = { email: 'free', plan: 'free', free: { left: 80, device_left: 80, ip_left: 600, device_total: 120 } };
+    const account = { email: 'trial', plan: 'free', is_trial: true, free: { left: 80, device_left: 80, ip_left: 600, device_total: 120 } };
     render(<ProfilePage apiBase="" account={account} onUsage={() => {}} onHelp={() => {}} onLogout={() => {}} />);
     expect(screen.getByText(/1:20 left on this device/)).toBeTruthy();
     expect(screen.queryByText('Limits')).toBeNull();

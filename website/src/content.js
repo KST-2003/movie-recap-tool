@@ -120,9 +120,9 @@ export const C = {
     pricing: {
       plansTitle: 'Monthly plans',
       plansSub: 'Pick the voices you need. Pay by bank transfer; the admin team turns your plan on.',
-      perMonth: '/ month',
+      perMonth: '/ month', monthsLabel: '{n} months', saveLabel: 'Save {n}%',
       plansList: [
-        { id: 'free', name: 'Free', f: ['{free} minutes of video per device', 'Standard voices', 'No editor'] },
+        { id: 'free', name: 'Free', f: ['{freeDay} min a day, {freeMonth} a month', 'Standard voices Hla Hla, Nwe Nwe, Zayar, Kaung', 'No editor'] },
         { id: 'plus', name: 'Plus', f: ['{day} min a day, {month} a month', 'Standard + natural narrator and character voices', 'Editor'] },
         { id: 'pro', name: 'Pro', f: ['{day} min a day, {month} a month', 'Every voice, also High quality with emotion', 'Editor'] },
       ],
@@ -269,9 +269,9 @@ export const C = {
     pricing: {
       plansTitle: 'လစဉ် Plan များ',
       plansSub: 'လိုအပ်သော အသံများကို ရွေးပါ။ ဘဏ်မှ ငွေလွှဲပြီး Admin အဖွဲ့က plan ဖွင့်ပေးပါမည်။',
-      perMonth: '/ လ',
+      perMonth: '/ လ', monthsLabel: '{n} လ', saveLabel: '{n}% သက်သာ',
       plansList: [
-        { id: 'free', name: 'အခမဲ့', f: ['စက်တစ်လုံးလျှင် ဗီဒီယို {free} မိနစ်', 'Standard အသံများ', 'Editor မပါ'] },
+        { id: 'free', name: 'အခမဲ့', f: ['တစ်ရက် {freeDay} မိနစ်၊ တစ်လ {freeMonth} မိနစ်', 'Standard အသံ လှလှ၊ နွယ်နွယ်၊ ဇေယျာ၊ ကောင်း', 'Editor မပါ'] },
         { id: 'plus', name: 'Plus', f: ['တစ်ရက် {day} မိနစ်၊ တစ်လ {month} မိနစ်', 'Standard + သဘာဝကျသော ဇာတ်ကြောင်းပြော နှင့် ဇာတ်ကောင် အသံများ', 'Editor'] },
         { id: 'pro', name: 'Pro', f: ['တစ်ရက် {day} မိနစ်၊ တစ်လ {month} မိနစ်', 'ခံစားချက်ပါ High quality အပါအဝင် အသံအားလုံး', 'Editor'] },
       ],

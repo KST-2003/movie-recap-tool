@@ -223,11 +223,20 @@ def me(request: Request, user: User = Depends(auth.current_user)):
             **_quota(user), **_plan_view(user, getattr(request.state, "device_id", None), auth.client_ip(request))}
 
 
+def owns(job: Job | None, user: User) -> bool:
+    """The job is this user's. A trial account is ONE login shared by many people: each device sees only the videos made on it."""
+    if job is None or job.user_id != user.id:
+        return False
+    if not plans.is_shared(user):
+        return True
+    return (job.params or {}).get("trial_device") == getattr(user, "request_device", None)
+
+
 def _plan_view(user: User, device_id: str | None, ip: str) -> dict:
-    """The user's plan and, on the free plan, the free seconds left on THIS device (and on this network today)."""
+    """The user's plan and, on a trial (shared) account, the seconds left on THIS device (and on this network today)."""
     plan = plans.plan_of(user)
     out = {"plan": plan}
-    if plan == "free":
+    if plans.is_shared(user):   # trial (shared) login: seconds per device ("free" = the device's time left)
         with Session() as s:
             out["free"] = plans.free_left(s, user, device_id, ip)
     return out
@@ -280,6 +289,7 @@ def usage(user: User = Depends(auth.current_user)):
         rows = s.execute(select(Job).where(Job.user_id == user.id, Job.created_at >= min(first, month_start()))
                          .order_by(Job.created_at.desc())).scalars().all()
         recent = s.execute(select(Job).where(Job.user_id == user.id).order_by(Job.created_at.desc()).limit(20)).scalars().all()
+        recent = [j for j in recent if owns(j, user)]   # trial (shared) login: this device's videos only
         total_videos = s.execute(select(func.count()).select_from(Job).where(Job.user_id == user.id, Job.status == "done")).scalar_one()
     per_day: dict[str, float] = {}
     by_kind = {"recap": 0.0, "full": 0.0, "subtitles": 0.0}
@@ -617,7 +627,7 @@ def create_job(
     import nara_tts
     import standard_voices
     if voice_quality == "standard":
-        if nara_tts.is_nara_voice(voice_type) and mode == "full" and not standard_voices.full_movie_nara():
+        if nara_tts.is_nara_voice(voice_type) and mode == "full" and not standard_voices.full_movie_nara() and plans.plan_of(user) != "free":
             # full movie on Standard = Moe Moe / Ko Ko by character gender (Nara for full movies is a later option, NARA_FULL_MOVIE)
             voice_type = "Charon" if nara_tts.gender_of(voice_type) == "male" else "Kore"
         if output == "dub" and not standard_voices.usable(voice_type):
@@ -639,7 +649,7 @@ def create_job(
         if not plans.gemini_fallback_allowed(plan):   # the GPU voice is off: a Plus video is never voiced with the Pro-only voices instead
             raise HTTPException(status_code=503, detail=plans.GPU_DOWN_PLUS)
     elif plan != "pro":
-        plans.check(user, plans.voice_kind(output, voice_quality, use_gpu_voice))   # the plan's voices only (403 with a user text)
+        plans.check(user, plans.voice_kind(output, voice_quality, use_gpu_voice), voice_type)   # the plan's voices only (403 with a user text)
     if voxcpm_tts.is_narrator(voice_type) and not use_gpu_voice:
         voice_type = voxcpm_tts.fallback_voice(voice_type)   # full movie / Standard / GPU off: the Gemini voice of the same gender
     if tts_provider() == "gemini" and voice_type != "su" and voice_type not in VOICE_NAMES and not use_gpu_voice \
@@ -661,14 +671,16 @@ def create_job(
               "device_render": device_render, "resolution": resolution, "aspect": aspect, "fit_mode": fit_mode, "pan_x": pan_x, "pan_y": pan_y,
               "filename": (os.path.basename(video_file.filename or "") if video_file else (link_title.strip() or "Video from a link"))[:120],
               "from_link": bool(linked and not video_file), "plan": plan}   # shown in "My videos"
+    if plan == "free" and mode == "full" and voice_quality == "standard" and output == "dub":
+        params["nara_full"] = True   # Free plan: a full movie is voiced on our CPU (Nara) too, never with Moe Moe / Ko Ko
     device_id, ip = getattr(request.state, "device_id", None), auth.client_ip(request)
 
     with Session() as s:
         _refuse_if_failing(s, user)
-        if plan == "free":   # say it before the whole file is uploaded (checked again, and charged, in the admission step)
+        if plans.is_shared(user):   # trial: say it before the whole file is uploaded (checked again, and charged, in the admission step)
             left = plans.free_left(s, user, device_id, ip)
             if left["device_left"] < 1:
-                raise HTTPException(status_code=402, detail=plans.device_used_message())
+                raise HTTPException(status_code=402, detail=plans.device_used_message(user))
             if left["ip_left"] < 1:
                 raise HTTPException(status_code=402, detail=plans.IP_USED)
         if active_jobs(s, user.id) >= MAX_ACTIVE_JOBS_PER_USER:
@@ -701,7 +713,7 @@ def create_job(
             if active_jobs(s, user.id) >= MAX_ACTIVE_JOBS_PER_USER:
                 raise HTTPException(status_code=429, detail="You already have videos processing. Wait for one to finish.")
             user = s.get(User, user.id)
-            if plan == "free":   # per-device lifetime seconds + per-IP day cap, charged in this same locked step (plans.py)
+            if plans.is_shared(user):   # trial: per-device lifetime seconds + per-IP day cap, charged in this same locked step (plans.py)
                 seconds, extra = plans.admit_free(s, user, device_id, ip, seconds, lambda lim: keep_first_seconds(video_path, lim))
                 if params.get("trimmed_from") and extra.get("trimmed_from"):
                     extra["trimmed_from"] = params["trimmed_from"]   # the length the user uploaded, also when the 10-minute cut came first
@@ -873,7 +885,7 @@ def _job_view(job: Job) -> dict:
 def get_job(job_id: str, user: User = Depends(auth.current_user)):
     with Session() as s:
         job = s.get(Job, job_id)
-    if job is None or job.user_id != user.id:
+    if job is None or not owns(job, user):
         raise HTTPException(status_code=404, detail="Unknown job")
     return _job_view(job)
 
@@ -903,6 +915,7 @@ def my_videos(page: int = 1, per_page: int = 20, user: User = Depends(auth.curre
     with Session() as s:
         jobs = s.execute(select(Job).where(Job.user_id == user.id).order_by(Job.created_at.desc()).limit(1000)).scalars().all()
     jobs = [j for j in jobs if not (j.data or {}).get("user_deleted") and j.status != "cancelled"]   # a cancelled video has nothing to show
+    jobs = [j for j in jobs if owns(j, user)]   # trial (shared) login: this device's videos only
     return {"total": len(jobs), "page": page, "per_page": per_page,
             "keep_result_days": runtime_settings.keep_result_days(), "keep_source_days": runtime_settings.keep_source_days(),
             "items": [_history_row(j) for j in jobs[(page - 1) * per_page: page * per_page]]}
@@ -913,7 +926,7 @@ def delete_my_video(job_id: str, user: User = Depends(auth.current_user)):
     """Remove a video from the user's history and delete its files now (saves storage). The minutes it used stay counted."""
     with Session() as s:
         job = s.get(Job, job_id)
-        if job is None or job.user_id != user.id:
+        if job is None or not owns(job, user):
             raise HTTPException(status_code=404, detail="Unknown job")
         if job.status in ("queued", "running"):
             raise HTTPException(status_code=409, detail="This video is still processing. Cancel it first.")
@@ -989,7 +1002,7 @@ def device_log(job_id: str, body: DeviceLog, user: User = Depends(auth.current_u
     """How the on-device render went (to measure the success rate per device before making it the default)."""
     with Session() as s:
         job = s.get(Job, job_id)
-        if job is None or job.user_id != user.id:
+        if job is None or not owns(job, user):
             raise HTTPException(status_code=404, detail="Unknown job")
         data = dict(job.data or {})
         info = {k: (str(v)[:200] if not isinstance(v, (int, float, bool)) else v) for k, v in (body.info or {}).items()}
@@ -1010,7 +1023,7 @@ def device_video(job_id: str, video: UploadFile = File(...), user: User = Depend
     about the planned length (it is served back to that user only)."""
     with Session() as s:
         job = s.get(Job, job_id)
-        if job is None or job.user_id != user.id:
+        if job is None or not owns(job, user):
             raise HTTPException(status_code=404, detail="Unknown job")
         plan = ((job.data or {}).get("result") or {}).get("device_plan")
         if job.status != "done" or not plan:
@@ -1105,7 +1118,7 @@ def edit_price(job_id: str, user: User = Depends(auth.current_user)):
     """What "Apply changes & re-render" will cost right now (shown on the editor's button)."""
     with Session() as s:
         job = s.get(Job, job_id)
-        project = ((job.data or {}).get("result") or {}).get("project") if job and job.user_id == user.id else None
+        project = ((job.data or {}).get("result") or {}).get("project") if job and owns(job, user) else None
         if not project:
             raise HTTPException(status_code=404, detail="Unknown job")
         return rerender_quote(s, user.id, job, project)
@@ -1119,7 +1132,7 @@ def rerender(job_id: str, body: RerenderBody, user: User = Depends(auth.current_
         raise HTTPException(status_code=503, detail="We're temporarily not accepting new work. Please try again later.")
     with Session() as s:
         job = s.get(Job, job_id)
-        if job is None or job.user_id != user.id:
+        if job is None or not owns(job, user):
             raise HTTPException(status_code=404, detail="Unknown job")
         if active_jobs(s, user.id) >= MAX_ACTIVE_JOBS_PER_USER:
             raise HTTPException(status_code=429, detail="You already have videos processing. Wait for one to finish.")
@@ -1159,7 +1172,7 @@ def rerender(job_id: str, body: RerenderBody, user: User = Depends(auth.current_
             raise HTTPException(status_code=400, detail="A free fallback is only available for an unchanged device-rendered video.")
     params = dict(job.params or {})
     params["plan"] = plans.plan_of(user)   # the plan NOW decides e.g. whether a GPU failure may fall back (pipeline)
-    for k in ("free_seconds", "free_device_row", "free_ip", "trimmed_reason"):
+    for k in ("free_seconds", "free_device_row", "free_ip", "trimmed_reason"):   # trial_device stays: the edit belongs to the same device
         params.pop(k, None)   # an edit charges no free-device seconds (the free plan cannot edit at all)
     params.pop("fallback", None)
     params.pop("fallback_source", None)
@@ -1279,7 +1292,7 @@ def preview_line(job_id: str, body: PreviewBody, user: User = Depends(auth.curre
         raise HTTPException(status_code=400, detail="This line has no text.")
     with admission_session() as s:
         job = s.get(Job, job_id)
-        project = ((job.data or {}).get("result") or {}).get("project") if job and job.user_id == user.id else None
+        project = ((job.data or {}).get("result") or {}).get("project") if job and owns(job, user) else None
         if not project:
             raise HTTPException(status_code=404, detail="Unknown job")
         kind = plans.project_kind(job.params or {}, project.get("tts_model"))
@@ -1310,7 +1323,7 @@ def cancel_job(job_id: str, user: User = Depends(auth.current_user)):
     from db import update_job
     with Session() as s:
         job = s.get(Job, job_id)
-    if job is None or job.user_id != user.id:
+    if job is None or not owns(job, user):
         raise HTTPException(status_code=404, detail="Unknown job")
     if job.status in ("queued", "running"):
         update_job(job_id, status="cancelled", stage="Cancelled")

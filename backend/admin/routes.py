@@ -180,17 +180,17 @@ def make_username(s) -> str:
             return name
 
 
-def _device_row(d: UserDevice) -> dict:
+def _device_row(d: UserDevice, total: float | None = None) -> dict:
     return {"id": d.id, "name": d.name, "browser": d.browser, "os": d.os, "ip": d.ip, "first_ip": d.first_ip,
             "first_seen": _iso(d.first_seen), "last_seen": _iso(d.last_seen),
-            "free_used_seconds": round(float(d.free_used_seconds or 0.0), 1), "free_total_seconds": plans.FREE_DEVICE_SECONDS}
+            "free_used_seconds": round(float(d.free_used_seconds or 0.0), 1), "free_total_seconds": total or plans.FREE_DEVICE_SECONDS}
 
 
 def _user_row(u: User, used_seconds: float, month_seconds: float = 0.0, devices: list | None = None, referral: dict | None = None) -> dict:
     devices = sorted(devices or [], key=lambda d: d.last_seen or d.first_seen, reverse=True)
     last = devices[0] if devices else None
     return {"id": u.id, "email": u.email, "daily_minutes": u.daily_minutes, "monthly_minutes": u.monthly_minutes,
-            "is_admin": u.is_admin, "is_superadmin": u.is_superadmin, "role": user_role(u), "is_trial": bool(u.is_trial), "plan": plans.plan_of(u), "is_active": u.is_active, "status": u.status, "status_reason": u.status_reason,
+            "is_admin": u.is_admin, "is_superadmin": u.is_superadmin, "role": user_role(u), "is_trial": bool(u.is_trial), "trial_device_minutes": round(plans.device_seconds(u) / 60, 2), "plan": plans.plan_of(u), "is_active": u.is_active, "status": u.status, "status_reason": u.status_reason,
             "expires_at": _iso(u.expires_at), "expired": expired(u),
             "device_limit": u.device_limit, "device_count": len(devices), "credit_minutes": round(max(0.0, u.credit_seconds or 0.0) / 60, 1),
             "last_seen": _iso(last.last_seen) if last else None, "last_ip": last.ip if last else None,
@@ -258,7 +258,8 @@ class NewUser(BaseModel):
     role: str | None = None              # "user" | "admin" (superadmin cannot be created here)
     device_limit: int = Field(1, ge=0, le=20)   # 1 = one device only, 0 = any number of devices (the admin chooses per account)
     months: int = Field(0, ge=0, le=120)        # how long the login works from now (1, 3, 6, 12 ...); 0 = no end date
-    trial: bool = False                         # trial account: any number of devices, NO videos, shown as "Trial User"; the admin upgrades it later
+    trial: bool = False                         # trial account = one login shared by many people: any number of devices, minutes PER DEVICE
+    trial_device_minutes: float | None = Field(None, ge=0.25, le=600)   # trial: minutes each device may use (default 2)
     referral_code: str | None = Field(None, max_length=40)   # the admin referral code the new user came with (optional)
     plan: str | None = None                     # free | plus | pro (plans.py); empty = pro (what every account was before plans existed)
 
@@ -280,18 +281,25 @@ def create_user(body: NewUser, admin: User = Depends(require_admin)):
         if s.execute(select(User).where(User.email == name)).scalar_one_or_none():
             raise HTTPException(status_code=409, detail="That username is already taken.")
         trial = bool(body.trial) and role == "user"
-        plan = (body.plan or "pro") if role == "user" else "pro"
+        plan = (body.plan or ("free" if trial else "pro")) if role == "user" else "pro"
         if plan not in plans.PLANS:
             raise HTTPException(status_code=400, detail="Plan must be free, plus or pro.")
-        if plan == "free":   # the shared free login: any number of devices, huge account limits (the real limit is per device)
-            body.daily_minutes, body.monthly_minutes, body.device_limit = plans.limits_for("free")
+        if trial:   # the shared trial login: any number of devices, huge account limits (the real limit is per device)
+            body.daily_minutes, body.monthly_minutes, body.device_limit = plans.trial_limits()
+        elif role == "user":   # limits the admin did not type come from the plan (Free 10 / 10, Plus / Pro 100 / 2000)
+            d, m, dev = plans.limits_for(plan)
+            sent = body.model_fields_set
+            body.daily_minutes = body.daily_minutes if "daily_minutes" in sent else d
+            body.monthly_minutes = body.monthly_minutes if "monthly_minutes" in sent else m
+            body.device_limit = body.device_limit if "device_limit" in sent else dev
+        device_seconds = round((body.trial_device_minutes or plans.FREE_DEVICE_SECONDS / 60) * 60)
         ref = None
         if (body.referral_code or "").strip() and role == "user":
             ref = referrals.find_active(s, body.referral_code)
             if ref is None:
                 raise HTTPException(status_code=400, detail=referrals.INVALID)
         user = User(email=name, password_hash=auth.hash_password(password), daily_minutes=body.daily_minutes, monthly_minutes=body.monthly_minutes,
-                    is_admin=role == "admin", is_trial=trial, device_limit=0 if trial else body.device_limit, plan=plan,
+                    is_admin=role == "admin", is_trial=trial, device_limit=0 if trial else body.device_limit, plan=plan, trial_device_seconds=device_seconds,
                     expires_at=add_months(utcnow(), body.months) if body.months and role == "user" else None)   # admins have no end date
         if ref is not None:
             referrals.attach(user, ref)
@@ -299,6 +307,7 @@ def create_user(body: NewUser, admin: User = Depends(require_admin)):
         s.flush()
         _audit(s, admin, "user.create", "user", user.id, user.email, {"daily_minutes": user.daily_minutes, "monthly_minutes": user.monthly_minutes,
                                                                       "is_admin": user.is_admin, "is_trial": user.is_trial, "device_limit": user.device_limit,
+                                                                      **({"trial_device_seconds": user.trial_device_seconds} if trial else {}),
                                                                       "plan": user.plan, "months": body.months if user.expires_at else 0, "expires_at": _iso(user.expires_at),
                                                                       **({"referral_code": ref.code, "referred_by": ref.admin_label} if ref else {})})
         s.commit()
@@ -312,14 +321,15 @@ class UserPatch(BaseModel):
     status: str | None = None                # active | paused | deactivated | banned
     status_reason: str | None = Field(None, max_length=300)
     device_limit: int | None = Field(None, ge=0, le=20)
-    is_trial: bool | None = None         # true = make it a trial account (any number of devices, no videos); false = a full account
+    is_trial: bool | None = None         # true = make it a trial (shared) account: any number of devices, minutes per device; false = a full account
+    trial_device_minutes: float | None = Field(None, ge=0.25, le=600)   # trial: minutes each device may use
     is_admin: bool | None = None         # older name of role
     role: str | None = None              # "user" | "admin"
     password: str | None = None
     extend_months: int | None = Field(None, ge=1, le=120)   # add months: from the end date, or from now when there is none / it has passed
     no_expiry: bool | None = None            # true = remove the end date (the login never ends)
     referral_code: str | None = Field(None, max_length=40)   # attach a code; "" = remove it. Admins may only add one to an account that has none; the owner may change / remove
-    plan: str | None = None                  # free | plus | pro: free also sets device limit 0 + the free account limits; leaving free sets the plan defaults unless sent
+    plan: str | None = None                  # free | plus | pro: a plan change sets that plan's default limits unless the admin sent others
 
 
 @router.patch("/users/{user_id}")
@@ -352,8 +362,18 @@ def patch_user(user_id: int, body: UserPatch, admin: User = Depends(require_admi
             if body.is_trial != bool(user.is_trial):
                 changes["is_trial"] = {"from": bool(user.is_trial), "to": body.is_trial}
                 user.is_trial = body.is_trial
-                if body.is_trial:
-                    body.device_limit = 0   # trial = any number of devices
+                if body.is_trial:   # trial = shared login: any number of devices, huge account limits (the limit is per device)
+                    body.daily_minutes, body.monthly_minutes, body.device_limit = plans.trial_limits()
+                else:               # back to a full account: its plan's limits unless the admin typed others
+                    d, m, dev = plans.limits_for(body.plan or user.plan or "pro")
+                    body.daily_minutes = body.daily_minutes if body.daily_minutes is not None else d
+                    body.monthly_minutes = body.monthly_minutes if body.monthly_minutes is not None else m
+                    body.device_limit = body.device_limit if body.device_limit is not None else dev
+        if body.trial_device_minutes is not None and user.is_trial:
+            secs = round(body.trial_device_minutes * 60)
+            if secs != (user.trial_device_seconds or 0):
+                changes["trial_device_seconds"] = {"from": user.trial_device_seconds, "to": secs}
+                user.trial_device_seconds = secs
         if body.plan is not None and body.plan != (user.plan or "pro"):
             if body.plan not in plans.PLANS:
                 raise HTTPException(status_code=400, detail="Plan must be free, plus or pro.")
@@ -361,9 +381,7 @@ def patch_user(user_id: int, body: UserPatch, admin: User = Depends(require_admi
                 raise HTTPException(status_code=400, detail="Admin accounts have no plan.")
             changes["plan"] = {"from": user.plan or "pro", "to": body.plan}
             daily, monthly, devices = plans.limits_for(body.plan)
-            if body.plan == "free":
-                body.daily_minutes, body.monthly_minutes, body.device_limit = daily, monthly, devices
-            elif (user.plan or "pro") == "free":   # leaving the free plan: the paid plan's limits unless the admin typed others
+            if not user.is_trial:   # the new plan's default limits unless the admin typed others (a trial keeps its shared limits)
                 body.daily_minutes = body.daily_minutes if body.daily_minutes is not None else daily
                 body.monthly_minutes = body.monthly_minutes if body.monthly_minutes is not None else monthly
                 body.device_limit = body.device_limit if body.device_limit is not None else devices
@@ -511,10 +529,12 @@ def reset_password(user_id: int, admin: User = Depends(require_admin)):
 @router.get("/users/{user_id}/devices")
 def user_devices(user_id: int):
     with Session() as s:
-        if s.get(User, user_id) is None:
+        owner = s.get(User, user_id)
+        if owner is None:
             raise HTTPException(status_code=404, detail="Unknown user")
         rows = s.execute(select(UserDevice).where(UserDevice.user_id == user_id).order_by(UserDevice.last_seen.desc())).scalars().all()
-    return {"items": [_device_row(d) for d in rows]}
+        total = plans.device_seconds(owner)
+    return {"items": [_device_row(d, total) for d in rows], "trial": bool(owner.is_trial)}
 
 
 @router.delete("/users/{user_id}/devices/{device_pk}")
@@ -533,7 +553,7 @@ def remove_device(user_id: int, device_pk: int, admin: User = Depends(require_ad
 
 @router.post("/users/{user_id}/devices/{device_pk}/reset-free")
 def reset_device_free(user_id: int, device_pk: int, admin: User = Depends(require_admin)):
-    """Free plan: give one device its free seconds back (e.g. a video failed because of us)."""
+    """Trial account: give one device its seconds back (e.g. a video failed because of us)."""
     with Session() as s:
         user, d = s.get(User, user_id), s.get(UserDevice, device_pk)
         if user is None or d is None or d.user_id != user_id:
@@ -542,7 +562,7 @@ def reset_device_free(user_id: int, device_pk: int, admin: User = Depends(requir
         _audit(s, admin, "user.device", "user", user.id, user.email, {"free_reset": d.name, "seconds": round(float(d.free_used_seconds or 0.0), 1)})
         d.free_used_seconds = 0.0
         s.commit()
-        return _device_row(d)
+        return _device_row(d, plans.device_seconds(user))
 
 
 @router.delete("/users/{user_id}/devices")
@@ -822,6 +842,10 @@ class SettingsPatch(BaseModel):
     payment_note: str | None = Field(None, max_length=500)           # shown next to the QR (account name, what to write on the slip...)
     plus_price_ks: int | None = Field(None, ge=0, le=100_000_000)   # Plus plan, Myanmar Kyat per month (shown to users and on the website)
     pro_price_ks: int | None = Field(None, ge=0, le=100_000_000)    # Pro plan
+    plus_price_2m_ks: int | None = Field(None, ge=0, le=100_000_000)   # price for 2 / 3 months at once (0 = not offered)
+    plus_price_3m_ks: int | None = Field(None, ge=0, le=100_000_000)
+    pro_price_2m_ks: int | None = Field(None, ge=0, le=100_000_000)
+    pro_price_3m_ks: int | None = Field(None, ge=0, le=100_000_000)
     keep_result_days: float | None = Field(None, ge=1, le=3650)   # how long finished videos are kept
     keep_source_days: float | None = Field(None, ge=1, le=3650)   # how long uploaded sources / voice clips are kept (editing needs them)
     video_crf: int | None = Field(None, ge=16, le=30)   # x264 quality of new renders (lower = sharper, bigger, slower)

@@ -512,7 +512,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   const allowedSeconds = (() => {
     const cap = account?.max_video_seconds || 600;
     if (!account) return cap;
-    const left = account.plan === 'free' && account.free ? account.free.left : account.remaining_seconds;
+    const left = account.free ? account.free.left : account.remaining_seconds;   // trial (shared login): time left on this device
     return Number.isFinite(left) ? Math.max(0, Math.min(cap, left)) : cap;
   })();
   const trimByMinutes = allowedSeconds < (account?.max_video_seconds || 600);
@@ -546,6 +546,14 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   const premiumLocked = standardOk && (userPlan === 'free' || (userPlan === 'plus' && !narrators.length));   // plus without GPU voices = only Pro voices left
   const premiumNeeds = userPlan === 'free' && narrators.length ? 'Plus' : 'Pro';
   const setALocked = userPlan === 'plus';
+  // Free plan (owner, 2026-12-03): Standard voices on our CPU only; Moe Moe / Ko Ko (Azure, ids Kore / Charon) are Plus and Pro
+  const azureLocked = userPlan === 'free';
+  const isAzureStd = (id) => !String(id).startsWith('nara:');
+  useEffect(() => {
+    if (!azureLocked || voiceQuality !== 'standard' || !isAzureStd(voiceType)) return;
+    const nara = standardVoices.filter((v) => !isAzureStd(v.id));
+    if (nara.length) setVoiceType((nara.find((v) => v.gender === voiceGender) || nara[0]).id);
+  }, [azureLocked, voiceQuality, voiceType, standardVoices]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (premiumLocked && voiceQuality === 'premium') { setVoiceQuality('standard'); setVoiceType((v) => (standardVoices.some((x) => x.id === v) ? v : standardFor(voiceGender))); } }, [premiumLocked, voiceQuality]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (setALocked && voiceSet === 'a') setVoiceSet('b'); }, [setALocked, voiceSet]);
   useEffect(() => {
@@ -1361,9 +1369,10 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
             <div className="rounded-2xl border border-violet-400/30 bg-violet-100/30 p-4">
               <p className="text-sm text-violet-600 mb-3">{tr('The Standard voice reads everything in one clear Burmese voice. In a full movie, all female characters share the female voice and all male characters the male voice.')}</p>
               <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
-                {standardVoices.map((sv) => (
-                  <div key={sv.id} className={`min-w-0 p-1.5 sm:p-2 rounded-xl sm:rounded-2xl border ${voiceType === sv.id ? 'border-violet-400 bg-violet-100/40' : 'border-violet-100 bg-violet-50/50 hover:bg-violet-50'}`}>
-                    <button type="button" aria-pressed={voiceType === sv.id} onClick={() => { setVoiceGender(sv.gender); setVoiceType(sv.id); }} className="w-full text-left">
+                {standardVoices.map((sv) => { const locked = azureLocked && isAzureStd(sv.id); return (
+                  <div key={sv.id} className={`relative min-w-0 p-1.5 sm:p-2 rounded-xl sm:rounded-2xl border ${locked ? 'border-violet-100 bg-white opacity-70' : voiceType === sv.id ? 'border-violet-400 bg-violet-100/40' : 'border-violet-100 bg-violet-50/50 hover:bg-violet-50'}`}>
+                    {locked && <span className="absolute right-1 top-1"><PlanLock need="Plus" /></span>}
+                    <button type="button" aria-pressed={voiceType === sv.id} disabled={locked} onClick={() => { if (locked) return; setVoiceGender(sv.gender); setVoiceType(sv.id); }} className="w-full text-left disabled:cursor-not-allowed">
                       <span className="font-semibold text-xs sm:text-sm block truncate">{lang === 'my' && sv.name_my ? sv.name_my : sv.name}</span>
                       <span className="text-[10px] sm:text-xs text-violet-600 capitalize"><span className="sm:hidden">{tr(sv.gender)}</span><span className="hidden sm:inline">{tr('{gender} Burmese voice', { gender: tr(sv.gender) })}</span></span>
                     </button>
@@ -1371,9 +1380,9 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
                       {playing === `std-${sv.id}` ? tr('■ Stop') : tr('▶ Play')}
                     </button>
                   </div>
-                ))}
+                ); })}
               </div>
-              {filmMode === 'full' && String(voiceType).startsWith('nara:') && !standardFullNara && (
+              {filmMode === 'full' && String(voiceType).startsWith('nara:') && !standardFullNara && !azureLocked && (
                 <p className="mt-2 text-xs text-ink-soft">{tr('Full movies use Moe Moe (female) and Ko Ko (male) for now.')}</p>
               )}
             </div>
