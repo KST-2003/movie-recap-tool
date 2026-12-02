@@ -814,6 +814,23 @@ Qwen3-ASR not built.
 - Tests: `test_voxcpm.py` (61 checks, fake RunPod API). Real runs: 3 set B films against the real endpoint on the Mac (215 s film 221-358 s total).
   NOT verified: a real film on the live server, phones, Burmese UI texts (AI-written).
 
+### Backup models for transcribe + translate (2026-12-02)
+Three videos failed on 2026-12-02 at "Transcribing and translating" with Google's `503 This model is currently experiencing high demand`:
+every text request used ONE model (`gemini-3.8-flash`) and gave up after 3 tries / ~15 s (the ElevenLabs / local fallbacks are off on the server).
+`backend/text_models.py` (`generate(call)`) now sends every Gemini TEXT request (transcription parts, whole-film speaker pass, speaker merge,
+fit rewrites, voice casting) through a model list: `GEMINI_TEXT_MODELS` (empty = `GEMINI_DUB_MODEL` first, then) **3.8 Flash -> 3.7 Flash ->
+3.6 Flash -> 3.5 Flash -> 3.1 Flash-Lite -> 3.1 Pro preview -> 3.5 Flash-Lite**. Per model 2 tries for busy / 429 / 5xx / empty, a timeout (504,
+up to 3 min) moves on at once, a busy model is skipped by the other parallel requests for 60 s, a daily-quota / 404 model for 1 h, a model that
+refuses `thinking_budget=0` (Pro; 3.5 Flash-Lite answers it with a bare 400) is asked again without it; all failed = wait 15 s / 30 s and go round
+again (3 rounds). Empty answers (= content refused) stop after 2 models so the old "split the audio in halves" step takes over. Our own bugs
+(KeyError...) fail at once. The log says `answered by <model>` when a backup was used; the job's cost shows that model.
+**Measured 2026-12-02 (30 s Thai sample):** 3.8 / 3.7 / 3.6 / 3.5 Flash were ALL busy (503) at the same moment for 20+ minutes, so a busy spell
+can hit the whole Flash family; the full chain gave the video in 73 s via 3.1 Flash-Lite. `gemini-2.5-flash` is closed to our key (404). Burmese
+vs the approved human text: 3.1 Pro closest (but 149 s for 30 s of audio, $2 / $12 per 1M), 3.1 Flash-Lite very close and fast (11 s, cheaper
+than 3.8), 3.5 Flash-Lite weaker (a Thai letter leaked into a line) = last. 3.7 / 3.6 / 3.5 Flash NOT compared (busy during the test).
+Prices added to `usage.DEFAULT_PRICES` (3.7 and 3.5 Flash are not on Google's page: assumed = 3.8 Flash, marked assumed). Test: `test_text_models.py`.
+Open: a whole film answered by different models in different parts may vary a little in wording; minutes are still kept when ALL models fail.
+
 ## 8. Changelog
 
 ### Reviews: admin can watch the reviewed video (2026-12-01)
@@ -827,6 +844,7 @@ in the desktop sidebar; on phones in the account sheet (the bottom bar stays at 
 VoxCPM, RunPod, Google...) and never quote prices (owner: confidential).** Phone app texts differ where the app does (no links, top up on the website).
 When a rule in this file changes (keeping days, free re-renders, limits), update the FAQ too.
 
+- 2026-12-02: backup Gemini text models for transcribe + translate and every other text request (`text_models.py`); a busy 3.8 Flash no longer fails the video.
 - 2026-12-01: GPU voice (VoxCPM2 on RunPod): recap narrators + Full movie set B (9 narrators + 28 cloned character voices, Beta), one GPU job per film, per-voice speed in the fit, wake after transcription, Demucs on the GPU, admin GPU card; Gemini/Azure = whole-video fallback.
 - 2026-12-01: admin app no longer hangs on "…" when its saved login is refused (401 on start = back to the sign-in page with "Please log in again."); seen after the old droplet DNS record for recap-admin was removed. DNS for recap-admin now Contabo only.
 - 2026-12-01: Voice Clone coming-soon card on Presets (recaps in your own voice; not built). Web deployed, OTA `ota-202612011432`.

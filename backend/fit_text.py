@@ -12,13 +12,15 @@ def available() -> bool:
 def _shorten_gemini(prompt: str, system: str) -> str:
     from google.genai import types
     from gemini_tts import get_text_client as _get_client
-    response = _get_client().models.generate_content(
-        model=os.getenv("GEMINI_DUB_MODEL", "gemini-3.8-flash"),
-        contents=prompt,
-        config=types.GenerateContentConfig(system_instruction=system, temperature=0.3,
-                                           thinking_config=types.ThinkingConfig(thinking_budget=0)),
-    )
-    return (response.text or "").strip()
+    import text_models
+
+    def call(model, thinking):
+        response = _get_client().models.generate_content(
+            model=model, contents=prompt,
+            config=types.GenerateContentConfig(system_instruction=system, temperature=0.3,
+                                               **text_models.thinking_off(types, thinking)))
+        return (response.text or "").strip()
+    return text_models.generate(call, label="fit rewrite", rounds=1)[0]
 
 
 def _ask(system: str, user: str, current_text: str) -> str:
@@ -111,12 +113,16 @@ def _rewrite_chunk(items: list[dict], language: str) -> dict[int, str]:
         from gemini_tts import get_text_client as _get_client
         schema = {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer"}, "text": {"type": "string"}},
                                              "required": ["id", "text"]}}
-        response = _get_client().models.generate_content(
-            model=os.getenv("GEMINI_DUB_MODEL", "gemini-3.8-flash"), contents=payload,
-            config=types.GenerateContentConfig(system_instruction=system, temperature=0.3,
-                                               response_mime_type="application/json", response_schema=schema,
-                                               thinking_config=types.ThinkingConfig(thinking_budget=0)))
-        raw = response.text or "[]"
+        import text_models
+
+        def call(model, thinking):
+            response = _get_client().models.generate_content(
+                model=model, contents=payload,
+                config=types.GenerateContentConfig(system_instruction=system, temperature=0.3,
+                                                   response_mime_type="application/json", response_schema=schema,
+                                                   **text_models.thinking_off(types, thinking)))
+            return response.text or "[]"
+        raw = text_models.generate(call, label="fit rewrite", rounds=1)[0]
     return {int(r["id"]): str(r["text"]).strip() for r in _parse_json_list(raw) if str(r.get("text", "")).strip()}
 
 

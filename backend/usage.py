@@ -26,6 +26,13 @@ CHARS_PER_TOKEN = 3.0
 # same model (not listed on that page): check Cloud's own pricing page. Claude is not listed: enter its price in the dashboard.
 DEFAULT_PRICES = {
     "gemini-3.8-flash": {"in": 0.75, "out": 3.75},
+    # Backup text models (text_models.py). Read on the pricing page 2026-12-02; 3.7 / 3.5 Flash are NOT on the page: assumed = 3.8 Flash.
+    "gemini-3.7-flash": {"in": 0.75, "out": 3.75},
+    "gemini-3.6-flash": {"in": 0.75, "out": 3.75},
+    "gemini-3.5-flash": {"in": 0.75, "out": 3.75},
+    "gemini-3.1-flash-lite": {"in": 0.25, "audio_in": 0.50, "out": 1.50},
+    "gemini-3.1-pro-preview": {"in": 2.00, "out": 12.00},
+    "gemini-3.5-flash-lite": {"in": 0.30, "audio_in": 0.30, "out": 2.50},
     "gemini-3.1-flash-tts-preview": {"in": 1.00, "audio_out": 20.00},
     "gemini-2.5-flash-preview-tts": {"in": 0.50, "audio_out": 10.00},
     "gemini-3.8-flash-tts": {"in": 0.50, "audio_out": 9.00},
@@ -43,7 +50,7 @@ DEFAULT_PRICES = {
     "voxcpm/voxcpm2": {"gpu_s": 210.0},
     "voxcpm/demucs": {"gpu_s": 210.0},
 }
-ASSUMED = {"cloud/gemini-2.5-flash-tts", "cloud/gemini-2.5-pro-tts", "azure/neural", "voxcpm/voxcpm2", "voxcpm/demucs"}
+ASSUMED = {"gemini-3.7-flash", "gemini-3.5-flash", "cloud/gemini-2.5-flash-tts", "cloud/gemini-2.5-pro-tts", "azure/neural", "voxcpm/voxcpm2", "voxcpm/demucs"}
 
 
 # ---------- recording ----------

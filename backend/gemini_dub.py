@@ -8,8 +8,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from gemini_tts import get_text_client as _get_client
+import text_models
 
-MODEL = os.getenv("GEMINI_DUB_MODEL", "gemini-3.8-flash")
+MODEL = text_models.primary()   # first choice; backups in text_models.models() (GEMINI_TEXT_MODELS)
 # 50 s (was 75): a real 215 s film was cut 0-102 s (music left no silence near 75 s) and Gemini stopped writing lines after
 # 67 s of that long part, in two runs: 36 lines. With 50 s parts the same film gave 60 lines and nothing was missing (2026-12-01).
 CHUNK_SECONDS = float(os.getenv("GEMINI_DUB_CHUNK_SECONDS", "50"))
@@ -248,37 +249,28 @@ def _dub_piece(audio_path: str, offset: float, target: str, attempts: int,
                 raise TimeoutError("Gemini file processing timed out.")
             time.sleep(1)
             uploaded = client.files.get(name=uploaded.name)
-        data = None
-        for attempt in range(attempts):
-            try:
-                response = client.models.generate_content(
-                    model=MODEL,
-                    contents=[uploaded, _prompt(target, cuts, mode, roster)],
-                    config=types.GenerateContentConfig(
-                        response_mime_type="application/json", response_schema=schema,
-                        temperature=0.2, safety_settings=_safety_settings(types),
-                        thinking_config=types.ThinkingConfig(thinking_budget=THINKING_BUDGET)),
-                )
-                raw = response.text
-                if not raw or not raw.strip():   # blocked / cut off / empty answer: say why, then ask again
-                    cand = (getattr(response, "candidates", None) or [None])[0]
-                    why = getattr(cand, "finish_reason", None) or getattr(getattr(response, "prompt_feedback", None), "block_reason", None)
-                    raise ValueError(f"empty answer from Gemini (reason: {why})")
-                data = json.loads(raw)
-                break
-            except Exception as exc:
-                err = str(exc).lower()
-                transient = isinstance(exc, ValueError) or any(
-                    k in err for k in ("429", "500", "503", "resource_exhausted", "unavailable", "timeout", "timed out", "too_many_requests", "disconnected", "connection"))
-                if "per day" in err or "perday" in err:
-                    transient = False
-                if not transient or attempt == attempts - 1:
-                    if isinstance(exc, ValueError) and "empty answer" in str(exc):
-                        raise _Blocked(str(exc)) from exc
-                    raise RuntimeError(f"Gemini transcription failed: {exc}") from exc
-                wait = min(5 * 2 ** attempt, 60) if not isinstance(exc, ValueError) else 2
-                print(f"  Gemini problem ({exc.__class__.__name__}: {str(exc)[:120]}); retry {attempt + 1}/{attempts - 1} in {wait}s", flush=True)
-                time.sleep(wait)
+        contents = [uploaded, _prompt(target, cuts, mode, roster)]
+
+        def ask(model, thinking):
+            response = client.models.generate_content(
+                model=model, contents=contents,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json", response_schema=schema,
+                    temperature=0.2, safety_settings=_safety_settings(types), **text_models.thinking_off(types, thinking)),
+            )
+            raw = response.text
+            if not raw or not raw.strip():   # blocked / cut off / empty answer: say why, then ask again
+                cand = (getattr(response, "candidates", None) or [None])[0]
+                why = getattr(cand, "finish_reason", None) or getattr(getattr(response, "prompt_feedback", None), "block_reason", None)
+                raise ValueError(f"empty answer from Gemini (reason: {why})")
+            return json.loads(raw)
+
+        try:
+            data, _ = text_models.generate(ask, label=f"transcription part {chunk_no}", tries=max(2, min(attempts, 3)))
+        except text_models.EmptyAnswer as exc:
+            raise _Blocked(str(exc)) from exc
+        except RuntimeError as exc:
+            raise RuntimeError(f"Gemini transcription failed: {exc}") from exc
     finally:
         try:
             client.files.delete(name=uploaded.name)
@@ -389,29 +381,25 @@ def diarize_full(audio_path: str, attempts: int = 3) -> tuple[dict, list[dict]]:
             "In `speakers`, list each id once with gender, age group and 3-6 words describing the voice. In `turns`, list "
             "every speech turn in chronological order with start and end in seconds from the start of the audio; start a new "
             "turn whenever the speaker changes. Ignore music and sound effects. Do not transcribe the words.")
-        last = None
-        for attempt in range(attempts):
-            try:
-                response = client.models.generate_content(
-                    model=MODEL, contents=[uploaded, prompt],
-                    config=types.GenerateContentConfig(
-                        response_mime_type="application/json", response_schema=SCHEMA_DIAR, temperature=0.0,
-                        safety_settings=_safety_settings(types),
-                        thinking_config=types.ThinkingConfig(thinking_budget=THINKING_BUDGET)))
-                data = json.loads(response.text or "")
-                speakers = {s["id"]: {"gender": s.get("gender", "unknown"), "age": s.get("age", "adult"),
-                                      "voice": s.get("voice", "")} for s in data.get("speakers", []) if s.get("id")}
-                turns = sorted(({"start": float(t["start"]), "end": float(t["end"]), "speaker": t["speaker"]}
-                                for t in data.get("turns", []) if t.get("speaker") and float(t["end"]) > float(t["start"])),
-                               key=lambda t: t["start"])
-                if turns:
-                    print(f"  whole-film speaker pass: {len(speakers)} speakers, {len(turns)} turns", flush=True)
-                    return speakers, turns
-                last = ValueError("no speaker turns in the answer")
-            except Exception as exc:
-                last = exc
-            time.sleep(2)
-        raise RuntimeError(str(last))
+        def ask(model, thinking):
+            response = client.models.generate_content(
+                model=model, contents=[uploaded, prompt],
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json", response_schema=SCHEMA_DIAR, temperature=0.0,
+                    safety_settings=_safety_settings(types), **text_models.thinking_off(types, thinking)))
+            data = json.loads(response.text or "")
+            speakers = {s["id"]: {"gender": s.get("gender", "unknown"), "age": s.get("age", "adult"),
+                                  "voice": s.get("voice", "")} for s in data.get("speakers", []) if s.get("id")}
+            turns = sorted(({"start": float(t["start"]), "end": float(t["end"]), "speaker": t["speaker"]}
+                            for t in data.get("turns", []) if t.get("speaker") and float(t["end"]) > float(t["start"])),
+                           key=lambda t: t["start"])
+            if not turns:
+                raise ValueError("no speaker turns in the answer")
+            return speakers, turns
+
+        (speakers, turns), _ = text_models.generate(ask, label="speaker pass", tries=max(1, min(attempts, 2)), rounds=2)
+        print(f"  whole-film speaker pass: {len(speakers)} speakers, {len(turns)} turns", flush=True)
+        return speakers, turns
     finally:
         try:
             client.files.delete(name=uploaded.name)
@@ -485,14 +473,16 @@ def unify_speakers(segments: list[dict]):
                    "lines) and give each distinct character a short id (A, B, C, ...). Keys from the SAME part with different "
                    "labels are always different characters. Main characters appear in several parts, so PREFER merging keys of the "
                    "same gender with a similar voice and age; a film rarely has more than about 8 speaking characters.\n" + desc)
-            resp = get_text_client().models.generate_content(
-                model=MODEL, contents=ask,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json", temperature=0.0,
-                    thinking_config=types.ThinkingConfig(thinking_budget=0),
-                    response_schema={"type": "array", "items": {"type": "object", "properties": {
-                        "key": {"type": "string"}, "character": {"type": "string"}}, "required": ["key", "character"]}}))
-            mapping = {m["key"]: str(m["character"]).strip() for m in json.loads(resp.text or "[]") if m.get("key") in keys}
+            def call(model, thinking):
+                resp = get_text_client().models.generate_content(
+                    model=model, contents=ask,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json", temperature=0.0, **text_models.thinking_off(types, thinking),
+                        response_schema={"type": "array", "items": {"type": "object", "properties": {
+                            "key": {"type": "string"}, "character": {"type": "string"}}, "required": ["key", "character"]}}))
+                return json.loads(resp.text or "[]")
+            answer, _ = text_models.generate(call, label="speaker merge", rounds=1)
+            mapping = {m["key"]: str(m["character"]).strip() for m in answer if m.get("key") in keys}
         except Exception as exc:
             print(f"  speaker merge failed ({exc}); grouping by gender and age instead", flush=True)
     if len(mapping) != len(keys):  # no answer, or incomplete: group by gender + age

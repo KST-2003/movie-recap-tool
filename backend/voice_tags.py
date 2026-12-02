@@ -89,8 +89,13 @@ def cast(characters: list[dict], tags: dict | None = None) -> dict:
         "and the described sound (gravelly, soft, shrill...). Characters with more lines get the most fitting voices.")
     schema = {"type": "array", "items": {"type": "object", "properties": {
         "id": {"type": "string"}, "voice": {"type": "string"}}, "required": ["id", "voice"]}}
-    resp = get_text_client().models.generate_content(
-        model=MODEL, contents=prompt,
-        config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=schema, temperature=0.0,
-                                           thinking_config=types.ThinkingConfig(thinking_budget=0)))
-    return {d["id"]: d["voice"] for d in json.loads(resp.text) if d.get("voice") in V.VOICE_NAMES or d.get("voice") in {f"look:{i}" for i in looks.AUTO_IDS}}
+    import text_models
+
+    def call(model, thinking):
+        resp = get_text_client().models.generate_content(
+            model=model, contents=prompt,
+            config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=schema, temperature=0.0,
+                                               **text_models.thinking_off(types, thinking)))
+        return json.loads(resp.text)
+    answer, _ = text_models.generate(call, label="voice casting", rounds=1)
+    return {d["id"]: d["voice"] for d in answer if d.get("voice") in V.VOICE_NAMES or d.get("voice") in {f"look:{i}" for i in looks.AUTO_IDS}}
