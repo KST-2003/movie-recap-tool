@@ -886,6 +886,9 @@ High quality unchanged.
   Nara videos together), `NARA_MAX_JOBS=3`. The native-speed step now voices its lines in parallel too (it was one by one: ~real time here).
   Estimate (NOT yet measured with a real video on the server): an 8.4-min recap = ~500 s of speech + ~250 s re-voiced at speed -> ~4 min of voice
   work at 3.1x when alone; three Nara videos at once share the 4 cores (slower each). Watch the first real Standard + Nara videos' times.
+  Deploy record: commits `bd978a3`, `a076c07`, `0825045`; backups `/opt/movie-recap/backend-backup-20261203-0236` (root-only, holds `.env`),
+  `/opt/movie-recap/web-backup-20261203-0236`, `/opt/movie-recap/env.bak-2026-12-03-nara`; new packages misaki / phonemizer-fork / espeakng-loader /
+  huggingface_hub (google-genai still 2.34.0); OTA bundle `ota-202612021946` (previous manifest `latest.json.before-nara-20261203`).
 - **Backups**: `data/models/` (0.73 GB) sits inside `data/`, which the nightly backup tars: exclude it there (re-downloadable) or set `NARA_MODEL_DIR`
   outside `data/` before deploying.
 - **Editor** (owner, 2026-12-03): on a Standard video the Characters panel offers all 6 voices (with samples); picking a voice of the other engine
