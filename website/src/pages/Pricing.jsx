@@ -26,7 +26,7 @@ export default function Pricing() {
               return (
                 <Reveal key={pl.id} delay={i * 90} className={`rounded-3xl p-6 hover:-translate-y-1.5 hover:shadow-lift ${hot ? 'bg-gradient-to-br from-violet-600 to-fuchsia-500 text-white shadow-pop' : 'bg-white shadow-card'}`}>
                   <div className="font-display text-xl font-semibold">{pl.name}</div>
-                  <div className={`mt-2 text-3xl font-semibold ${hot ? '' : 'text-violet-700'}`}>{ks ? <>{ks.toLocaleString('en-US')} <span className="text-sm font-medium">Ks {p.perMonth}</span></> : p.freePrice}</div>
+                  <div className={`mt-2 text-3xl font-semibold ${hot ? '' : 'text-violet-700'}`}>{ks ? <>{ks.toLocaleString('en-US')} <span className="text-sm font-medium">MMK {p.perMonth}</span></> : p.freePrice}</div>
                   <ul className={`mt-4 space-y-2 text-sm ${hot ? 'text-white/90' : 'text-ink-soft'}`}>
                     {pl.f.map((t) => <li key={t} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0" />{fill(t)}</li>)}
                   </ul>

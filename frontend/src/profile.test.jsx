@@ -25,7 +25,7 @@ describe('profile page', () => {
     const onUsage = vi.fn();
     const account = { email: 'kyaw', plan: 'plus', used_seconds: 600, daily_minutes: 100, month_used_seconds: 1500, monthly_minutes: 2000, credit_seconds: 0 };
     render(<ProfilePage apiBase="" account={account} onUsage={onUsage} onHelp={() => {}} onLogout={() => {}} />);
-    await waitFor(() => expect(screen.getByText('250,000 Ks')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('250,000 MMK')).toBeTruthy());
     expect(screen.getByText('Your plan')).toBeTruthy();
     expect(screen.getByText('9')).toBeTruthy();   // videos in total
     expect(screen.getByText('10 / 100 min')).toBeTruthy();   // today

@@ -112,13 +112,12 @@ function AccountBox({ account, onLogout, onDeleteAccount, onReferral, onInvite, 
       {account?.is_trial && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-center">
           <p className="text-sm font-semibold text-amber-700">{tr('Trial User')}</p>
-          <p className="mt-1 text-[11px] text-amber-700/80">{tr('Trial accounts cannot make videos. Ask the admin to upgrade your account.')}</p>
-          {onInvite && <div className="mt-2 space-y-2 text-left"><ReferralBox account={account} onReferral={onReferral} /><InviteBox account={account} onInvite={onInvite} /></div>}
+          <p className="mt-1 text-[11px] text-amber-700/80">{tr('Trial account: you can make videos within the minutes your admin set.')}</p>
         </div>
       )}
-      {account && !account.is_trial && (
+      {account && (
         <div className="space-y-3 rounded-2xl bg-page border border-violet-100 p-3">
-          {account.plan && !account.is_admin && <div className="flex justify-between text-[11px] text-ink-soft"><span>{tr('Plan')}</span><span className="font-semibold text-violet-700">{tr(PLAN_LABEL[account.plan] || 'Pro')}</span></div>}
+          {account.plan && !account.is_admin && !account.is_trial && <div className="flex justify-between text-[11px] text-ink-soft"><span>{tr('Plan')}</span><span className="font-semibold text-violet-700">{tr(PLAN_LABEL[account.plan] || 'Pro')}</span></div>}
           {account.plan === 'free'
             ? <p className="text-xs font-medium text-ink">{tr('Free: {t} left on this device', { t: freeClock(account.free?.left) })}</p>
             : <>
@@ -166,7 +165,7 @@ export default function Shell({ view, setView, account, onLogout, onDeleteAccoun
   }, [open]);
   const trial = !!account?.is_trial;
   const freePlan = account?.plan === 'free';
-  const left = account && !trial && !freePlan ? Math.floor(account.remaining_seconds / 60) : null;
+  const left = account && !freePlan ? Math.floor(account.remaining_seconds / 60) : null;
   const navOn = (key) => view === key || (key === 'profile' && view === 'usage');   // the usage details belong to the profile
   const initial = (account?.email || '?').slice(0, 1).toUpperCase();
 
@@ -192,11 +191,11 @@ export default function Shell({ view, setView, account, onLogout, onDeleteAccoun
       {/* Phones: top bar */}
       <header className="lg:hidden sticky top-0 z-30 flex items-center gap-3 px-4 pb-2.5 pt-[max(0.625rem,var(--safe-top))] bg-page/75 backdrop-blur border-b border-violet-100/60">
         <Brand size="text-lg" icon="h-9 w-9" />
-        {left != null && <span className="ml-auto min-w-0 truncate rounded-full bg-violet-50 px-3 py-1 text-xs font-medium text-violet-600">{tr('{n} min left', { n: left })}</span>}
-        {trial && <span className="ml-auto min-w-0 truncate rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">{tr('Trial User')}</span>}
+        {left != null && !trial && <span className="ml-auto min-w-0 truncate rounded-full bg-violet-50 px-3 py-1 text-xs font-medium text-violet-600">{tr('{n} min left', { n: left })}</span>}
+        {trial && <span className="ml-auto min-w-0 truncate rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">{tr('Trial · {n} min left', { n: left ?? 0 })}</span>}
         {freePlan && !trial && <span className="ml-auto min-w-0 truncate rounded-full bg-violet-50 px-3 py-1 text-xs font-medium text-violet-600">{tr('Free: {t} left', { t: freeClock(account.free?.left) })}</span>}
         <button type="button" aria-label={tr('Menu')} aria-expanded={open} onClick={() => setOpen(true)}
-          className={`${left == null && !trial && !freePlan ? 'ml-auto' : ''} h-9 w-9 shrink-0 rounded-full bg-gradient-to-br from-violet-400 to-pink-300 text-sm font-bold text-white shadow-pop`}>{initial}</button>
+          className={`${left == null && !freePlan ? 'ml-auto' : ''} h-9 w-9 shrink-0 rounded-full bg-gradient-to-br from-violet-400 to-pink-300 text-sm font-bold text-white shadow-pop`}>{initial}</button>
       </header>
       {open && (
         <div className="lg:hidden fixed inset-0 z-50">

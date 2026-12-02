@@ -84,7 +84,7 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
   const minutes = (s) => (s || 0) / 60;
   const expires = account?.expires_at ? new Date(account.expires_at) : null;
   const daysLeft = expires ? Math.ceil((expires - Date.now()) / 86400000) : null;
-  const ks = (n) => `${Number(n).toLocaleString('en-US')} ${L('Ks', 'ကျပ်')}`;
+  const ks = (n) => `${Number(n).toLocaleString('en-US')} ${'MMK'}`;
 
   return (
     <div className="stagger mx-auto max-w-3xl space-y-4">
@@ -122,7 +122,7 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
       </Card>
 
       {/* limits */}
-      {account && !trial && plan !== 'free' && (
+      {account && plan !== 'free' && (
         <Card title={L('Limits', 'ကန့်သတ်ချက်များ')}>
           <div className="space-y-3">
             <Bar label={tr('Today')} used={minutes(account.used_seconds)} limit={account.daily_minutes} unit={tr('min')} />

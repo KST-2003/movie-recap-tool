@@ -1,4 +1,4 @@
-"""Offline test: trial accounts (any number of devices, no videos / edits / previews / link fetches / top-ups, is_trial in me+login).
+"""Offline test: trial accounts (any number of devices, videos within the admin's minutes, no top-ups, is_trial in me+login).
 Run: python test_trial.py"""
 import os
 import tempfile
@@ -21,8 +21,9 @@ with Session() as s:
     s.add(User(email="boss", password_hash="x", is_admin=True, is_superadmin=True)); s.commit()
     B = {"Authorization": f"Bearer {auth.make_token(s.query(User).filter_by(email='boss').one())}"}
 c = TestClient(main.app)
-r = c.post("/api/admin/users", headers=B, json={"username": "tri", "password": "password123", "trial": True, "device_limit": 1, "months": 1})
+r = c.post("/api/admin/users", headers=B, json={"username": "tri", "password": "password123", "trial": True, "device_limit": 1, "months": 1, "daily_minutes": 5, "monthly_minutes": 20})
 ok(r.status_code == 200 and r.json()["is_trial"] and r.json()["device_limit"] == 0, "trial account created with unlimited devices")
+ok(r.json()["daily_minutes"] == 5 and r.json()["monthly_minutes"] == 20, "the admin's minutes are kept for a trial account (2026-12-03)")
 for i in range(4):
     lr = c.post("/api/auth/login", json={"email": "tri", "password": "password123", "device_id": f"device-000{i}"})
     ok(lr.status_code == 200 and lr.json()["is_trial"], f"login on device {i}")
@@ -32,10 +33,9 @@ H = {"Authorization": f"Bearer {lr.json()['token']}"}
 ok(c.get("/api/auth/me", headers=H).json()["is_trial"] is True, "me says trial")
 ok(c.get("/api/auth/me", headers=B).json()["is_trial"] is False, "admin is not trial")
 r = c.post("/api/jobs", headers=H, files={"video_file": ("a.mp4", b"x", "video/mp4")})
-ok(r.status_code == 402 and "trial" in r.json()["detail"].lower(), "creating a video is refused (402)")
-ok(c.post("/api/link/fetch", headers=H, json={"url": "https://xhslink.com/x"}).status_code == 402, "link fetch refused")
-ok(c.post("/api/jobs/abc/rerender", headers=H, json={"segments": [{"id": 0, "start": 0, "text": "x"}]}).status_code == 402, "re-render refused")
-ok(c.post("/api/jobs/abc/preview-line", headers=H, json={"voice": "Kore", "text": "hi"}).status_code in (402,), "line preview refused")
+ok("trial" not in str(r.json().get("detail", "")).lower(), "a trial account may make videos now (no trial refusal)")
+r = c.post("/api/jobs/abc/rerender", headers=H, json={"segments": [{"id": 0, "start": 0, "text": "x"}]})
+ok(r.status_code != 402, "re-render is not refused for being a trial")
 ok(c.post("/api/topup/requests", headers=H, data={"minutes": 30}, files={"slip": ("s.png", b"x", "image/png")}).status_code == 402, "top-up refused")
 # upgrade to a full account: limit back to normal rules
 uid = c.get("/api/admin/users?q=tri", headers=B).json()["items"][0]["id"]

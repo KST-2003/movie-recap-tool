@@ -290,7 +290,7 @@ def create_user(body: NewUser, admin: User = Depends(require_admin)):
             ref = referrals.find_active(s, body.referral_code)
             if ref is None:
                 raise HTTPException(status_code=400, detail=referrals.INVALID)
-        user = User(email=name, password_hash=auth.hash_password(password), daily_minutes=0 if trial else body.daily_minutes, monthly_minutes=0 if trial else body.monthly_minutes,
+        user = User(email=name, password_hash=auth.hash_password(password), daily_minutes=body.daily_minutes, monthly_minutes=body.monthly_minutes,
                     is_admin=role == "admin", is_trial=trial, device_limit=0 if trial else body.device_limit, plan=plan,
                     expires_at=add_months(utcnow(), body.months) if body.months and role == "user" else None)   # admins have no end date
         if ref is not None:

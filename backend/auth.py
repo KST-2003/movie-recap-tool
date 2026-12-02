@@ -93,7 +93,7 @@ def clean_device_id(value: str | None) -> str:
 
 
 def refuse_trial(user: User) -> None:
-    """Trial accounts can look around but cannot make videos, edits, previews or link fetches, or buy minutes (402: the user has to upgrade)."""
+    """Trial accounts make videos within the minutes the admin gave them (owner, 2026-12-03) but cannot buy minutes (top-up only calls this)."""
     if user.is_trial and not user.is_admin:
         raise HTTPException(status_code=402, detail=TRIAL_MESSAGE)
 

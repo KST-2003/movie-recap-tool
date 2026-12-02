@@ -18,6 +18,25 @@ const deviceId = () => {
   } catch (e) { return 'unknown'; }
 };
 
+
+// Password field with an eye button to show / hide what was typed (owner, 2026-12-03).
+function PasswordField({ className, value, onChange, placeholder }) {
+  const [show, setShow] = React.useState(false);
+  const { tr } = useI18n();
+  return (
+    <div className="relative">
+      <input className={`${className} pr-11`} type={show ? 'text' : 'password'} autoComplete="current-password" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+        placeholder={placeholder} value={value} onChange={onChange} required />
+      <button type="button" onClick={() => setShow((v) => !v)} aria-label={tr(show ? 'Hide password' : 'Show password')} aria-pressed={show}
+        className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-ink-faint hover:text-violet-600">
+        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" />{show && <path d="M3 3l18 18" />}
+        </svg>
+      </button>
+    </div>
+  );
+}
+
 function Login({ onLogin }) {
   const { tr, trs } = useI18n();
   const [email, setEmail] = useState('');
@@ -50,7 +69,7 @@ function Login({ onLogin }) {
           <p className="mt-1 text-sm text-ink-soft">{tr('Admin sign in')}</p>
         </div>
         <input className={input} type="text" autoCapitalize="none" autoComplete="username" placeholder={tr('Username')} value={email} onChange={(e) => setEmail(e.target.value)} required />
-        <input className={input} type="password" autoComplete="current-password" placeholder={tr('Password')} value={password} onChange={(e) => setPassword(e.target.value)} required />
+        <PasswordField className={input} placeholder={tr('Password')} value={password} onChange={(e) => setPassword(e.target.value)} />
         {error && <p className="rounded-2xl bg-rose-50 px-3 py-2 text-sm text-rose-600 animate-pop">{error}</p>}
         <button disabled={busy} className="btn-candy animate-shimmer w-full rounded-2xl py-3 font-semibold text-white shadow-pop hover:-translate-y-0.5 disabled:opacity-50">{busy ? tr('Signing in…') : tr('Log in')}</button>
       </form>

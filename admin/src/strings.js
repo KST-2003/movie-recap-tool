@@ -4,6 +4,9 @@
 export const ADMIN_MY = {
   // Plans (2026-12-03, AI-written)
   "Plan": "Plan",
+  "Show password": "စကားဝှက် ပြရန်",
+  "Hide password": "စကားဝှက် ဖျောက်ရန်",
+  "Trial: any number of devices; videos within the daily and monthly minutes you set below. No top-ups.": "စမ်းသပ်: စက်အရေအတွက် အကန့်အသတ်မရှိ၊ အောက်တွင် သတ်မှတ်သော နေ့စဉ်/လစဉ် မိနစ်အတွင်း ဗီဒီယို ပြုလုပ်နိုင်သည်။ မိနစ်ဝယ်၍ မရပါ။",
   "Free": "အခမဲ့",
   "Plus": "Plus",
   "Pro": "Pro",
@@ -12,8 +15,8 @@ export const ADMIN_MY = {
   "Pro: every voice (also High quality with emotion), editor, the minutes below.": "Pro: အသံအားလုံး (ခံစားချက်ပါ High quality အပါအဝင်)၊ Editor၊ အောက်ပါ မိနစ်များ။",
   "Free time used: {u} of {t} s": "အခမဲ့ အချိန် သုံးပြီး: {t} စက္ကန့်မှ {u}",
   "Reset": "ပြန်စရန်",
-  "Plus plan, Kyat per month": "Plus plan (တစ်လ ကျပ်)",
-  "Pro plan, Kyat per month": "Pro plan (တစ်လ ကျပ်)",
+  "Plus plan, MMK per month": "Plus plan (တစ်လ MMK)",
+  "Pro plan, MMK per month": "Pro plan (တစ်လ MMK)",
   "Shown to users on their Profile page (website only, not in the phone app). Payment stays manual: set the plan and months in Users -> Manage. The marketing website has its own copy of these prices (site.config.js).": "အသုံးပြုသူ၏ Profile စာမျက်နှာတွင် ပြသည် (ဝက်ဘ်ဆိုက်တွင်သာ၊ ဖုန်းအက်ပ်တွင် မပြ)။ ငွေပေးချေမှုကို လက်ဖြင့် စစ်ဆေးသည်: Users -> Manage တွင် plan နှင့် လ သတ်မှတ်ပါ။ ဈေးကွက်ဝက်ဘ်ဆိုက်တွင် ဤဈေးနှုန်းများ၏ မိတ္တူ သီးခြားရှိသည် (site.config.js)။",
   "Voice check (heard back)": "အသံ ပြန်နားထောင် စစ်ဆေးချက်",
   "{n} lines below {t}%": "{t}% အောက် စာကြောင်း {n} ကြောင်း",

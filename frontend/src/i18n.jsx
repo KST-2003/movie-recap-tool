@@ -221,6 +221,10 @@ const MY = {
   'Your account already has a referral code.': 'သင့်အကောင့်တွင် ရည်ညွှန်းကုဒ် ရှိပြီးသားဖြစ်သည်။',
   // Plans (2026-12-03, AI-written Burmese: needs a native read)
   'Profile': 'ပရိုဖိုင်',
+  'Show password': 'စကားဝှက် ပြရန်',
+  'Hide password': 'စကားဝှက် ဖျောက်ရန်',
+  'Trial account: you can make videos within the minutes your admin set.': 'စမ်းသပ်အကောင့်: admin သတ်မှတ်ထားသော မိနစ်အတွင်း ဗီဒီယို ပြုလုပ်နိုင်ပါသည်။',
+  'Trial · {n} min left': 'စမ်းသပ် · {n} မိနစ် ကျန်',
   'Plan': 'Plan',
   'Free': 'အခမဲ့',
   'Plus': 'Plus',

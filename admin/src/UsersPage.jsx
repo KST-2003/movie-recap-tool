@@ -91,7 +91,7 @@ function TypePicker({ value, onChange, disabled }) {
             className={`rounded-2xl border px-2 py-2 text-sm disabled:opacity-50 ${value === v ? 'border-violet-400 bg-violet-500/30 text-ink' : 'border-violet-200 text-ink-soft hover:bg-violet-50'}`}>{tr(label)}</button>
         ))}
       </div>
-      {value && <p className="mt-1.5 text-xs text-ink-faint">{tr('Trial: any number of devices, but no videos can be made. The user app shows "Trial User" instead of minutes.')}</p>}
+      {value && <p className="mt-1.5 text-xs text-ink-faint">{tr('Trial: any number of devices; videos within the daily and monthly minutes you set below. No top-ups.')}</p>}
     </div>
   );
 }
@@ -184,8 +184,8 @@ function CreateForm({ defaultMinutes, defaultMonthly, superadmin, onClose, onCre
             <span className="mt-1 block text-[11px] text-ink-faint">{tr('The code the user was given by an admin. It records which admin brought this user in.')}</span>
           </label>
         )}
-        {!trial && !freePlan && <>
-        <DevicePolicy value={devices} onChange={setDevices} />
+        {!freePlan && <>
+        {!trial && <DevicePolicy value={devices} onChange={setDevices} />}
         <label className="block text-xs text-ink-soft">{tr('Daily minutes')}<input className={`${field} mt-1`} type="number" min="0" value={minutes} onChange={(e) => setMinutes(e.target.value)} required /></label>
         <label className="block text-xs text-ink-soft">{tr('Monthly minutes')}<input className={`${field} mt-1`} type="number" min="0" value={monthly} onChange={(e) => setMonthly(e.target.value)} required /></label>
         </>}

@@ -30,6 +30,25 @@ const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8000';
 const loadDeviceRender = () => import('./deviceRenderPlan.js');
 
 // A download link that also works inside the phone app (where <a download> does nothing): there it saves the file and opens the share sheet.
+
+// Password field with an eye button to show / hide what was typed (owner, 2026-12-03).
+function PasswordField({ className, value, onChange, placeholder }) {
+  const [show, setShow] = React.useState(false);
+  const { tr } = useI18n();
+  return (
+    <div className="relative">
+      <input className={`${className} pr-11`} type={show ? 'text' : 'password'} autoComplete="current-password" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+        placeholder={placeholder} value={value} onChange={onChange} required />
+      <button type="button" onClick={() => setShow((v) => !v)} aria-label={tr(show ? 'Hide password' : 'Show password')} aria-pressed={show}
+        className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-ink-faint hover:text-violet-600">
+        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" />{show && <path d="M3 3l18 18" />}
+        </svg>
+      </button>
+    </div>
+  );
+}
+
 function DownloadLink({ href, filename, className, children, video = false }) {
   const { tr } = useI18n();
   const [busy, setBusy] = React.useState(false);
@@ -136,7 +155,7 @@ function AuthScreen({ onAuth, notice }) {
         </div>
         {notice && !error && <p className="rounded-2xl bg-amber-50 px-3 py-2 text-sm text-amber-700">{trs(notice)}</p>}
         <input className={input} type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder={tr('Username')} value={username} onChange={(e) => setUsername(e.target.value)} required />
-        <input className={input} type="password" autoComplete="current-password" placeholder={tr('Password')} value={password} onChange={(e) => setPassword(e.target.value)} required />
+        <PasswordField className={input} placeholder={tr('Password')} value={password} onChange={(e) => setPassword(e.target.value)} />
         <input className={`${input} font-mono uppercase placeholder:font-sans placeholder:normal-case`} type="text" autoCapitalize="characters" spellCheck={false} maxLength={40}
           placeholder={tr('Referral code (optional)')} value={referral} onChange={(e) => setReferral(e.target.value)} />
         {error && <p className="rounded-2xl bg-rose-50 px-3 py-2 text-sm text-rose-600 animate-pop">{error}</p>}
@@ -989,12 +1008,6 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
         </div>
       )}
       <div ref={createPageRef} className={view === 'create' && !maintenance ? '' : 'hidden'}>
-      {account?.is_trial && (
-        <div className="max-w-3xl mx-auto mb-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-center">
-          <p className="text-sm font-semibold text-amber-700">{tr('Trial User')}</p>
-          <p className="text-xs text-amber-700/90">{tr('Trial accounts cannot make videos. Ask the admin to upgrade your account.')}</p>
-        </div>
-      )}
       {/* top banner: our own "What are we recapping today?" card first, then the pictures the admin posted (Posts), swiped sideways.
           Every slide is 16:9, the shape the admin uploads. */}
       <PostBanner apiBase={API_BASE} className={`max-w-3xl mx-auto mb-5 ${step > 1 ? 'hidden' : ''}`}>
@@ -1620,7 +1633,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       {(view === 'profile' || visitedPages.profile) && <div hidden={view !== 'profile'}>
         <ProfilePage apiBase={API_BASE} account={account} active={view === 'profile'} refreshKey={usageKey} onUsage={() => setView('usage')} onHelp={() => setView('help')}
           onLogout={() => logout()} onDeleteAccount={() => setShowDelete(true)}>
-          {account && !account.is_admin && !account.is_trial && <><ReferralBox account={account} /><InviteBox account={account} onInvite={makeInvite} /></>}
+          {account && !account.is_admin && <><ReferralBox account={account} /><InviteBox account={account} onInvite={makeInvite} /></>}
         </ProfilePage></div>}
       {(view === 'usage' || visitedPages.usage) && <div hidden={view !== 'usage'}>
         <button type="button" onClick={() => setView('profile')} className="mb-3 text-sm font-medium text-violet-600 hover:underline">← {tr('Profile')}</button>

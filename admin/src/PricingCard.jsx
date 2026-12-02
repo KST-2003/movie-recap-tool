@@ -43,8 +43,8 @@ export default function PricingCard({ settings, onSaved }) {
         <label className="block text-xs text-ink-soft">{tr('Minute packs (comma separated)')}<input className={`${field} mt-1`} value={packs} onChange={(e) => setPacks(e.target.value)} placeholder="30, 60, 100, 200" /></label>
       </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <label className="block text-xs text-ink-soft">{tr('Plus plan, Kyat per month')}<input className={`${field} mt-1`} type="number" min="0" step="1000" value={plusKs} onChange={(e) => setPlusKs(e.target.value)} /></label>
-        <label className="block text-xs text-ink-soft">{tr('Pro plan, Kyat per month')}<input className={`${field} mt-1`} type="number" min="0" step="1000" value={proKs} onChange={(e) => setProKs(e.target.value)} /></label>
+        <label className="block text-xs text-ink-soft">{tr('Plus plan, MMK per month')}<input className={`${field} mt-1`} type="number" min="0" step="1000" value={plusKs} onChange={(e) => setPlusKs(e.target.value)} /></label>
+        <label className="block text-xs text-ink-soft">{tr('Pro plan, MMK per month')}<input className={`${field} mt-1`} type="number" min="0" step="1000" value={proKs} onChange={(e) => setProKs(e.target.value)} /></label>
       </div>
       <p className="mt-1 text-[11px] text-ink-faint">{tr('Shown to users on their Profile page (website only, not in the phone app). Payment stays manual: set the plan and months in Users -> Manage. The marketing website has its own copy of these prices (site.config.js).')}</p>
       <label className="mt-3 block text-xs text-ink-soft">{tr('Note shown next to the QR (account name, what to write on the transfer...)')}
