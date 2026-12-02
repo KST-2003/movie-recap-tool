@@ -110,6 +110,16 @@ ok(tts["thb_per_video_min"] is not None and tts["thb_per_video_min"] > 0, f"/cos
 live = {x["model"]: x for x in r["models"]}
 ok(all(m in live for m in ("gemini-3.8-live", "gemini-3.8-live-extended-thinking", "gemini-3.1-flash-live-preview", "gemini-2.5-flash-native-audio-latest")), "/costs: Live models are in the price table")
 ok(r["prices"]["gemini-3.8-live"] == {"in": 0.75, "audio_in": 3.0, "out": 4.5, "audio_out": 12.0}, "Live prices = Google's table (text in 0.75, voice in 3, text out 4.5, voice out 12)")
+# period picker: this month / all time / a month with no videos
+from datetime import datetime as _dt, timezone as _tz
+_m = _dt.now(_tz.utc).strftime("%Y-%m")
+rm = c.get(f"/api/admin/costs?period={_m}", headers=H).json()
+ra = c.get("/api/admin/costs?period=all", headers=H).json()
+r0 = c.get("/api/admin/costs?period=2001-01", headers=H).json()
+ok(rm["period"] == _m and _m in rm["months"] and rm["total_thb"] == r["total_thb"] and ra["total_thb"] >= r["total_thb"], f"/costs: this month / all time totals ({rm['total_thb']} / {ra['total_thb']})")
+ok(r0["total_thb"] == 0 and r0["videos"] == 0 and r0["recent"] == [], "/costs: a month without videos costs 0")
+ok(c.get("/api/admin/costs?period=nonsense", headers=H).json()["period"] == "30d", "/costs: unknown period = last 30 days")
+ok(r["prices"]["azure/neural"] == {"chars": 15.0} and "azure/neural" not in r["assumed"], "Azure price confirmed by the bill: $15 per 1M characters, not assumed")
 jobs = c.get("/api/admin/jobs", headers=H).json()["items"]
 ok(any(j["id"] == "d1" and abs(j["cost_thb"] - 2.0) < 0.01 for j in jobs), "jobs list shows the real cost of a video")
 before = r["total_thb_30d"]

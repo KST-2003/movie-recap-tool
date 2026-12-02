@@ -649,18 +649,46 @@ def _settings_view() -> dict:
             "prices": usage_log.prices(), "storage": storage.disk_usage() if storage.BACKEND == "local" else None}
 
 
+def _cost_period(period: str):
+    """'30d' (default) | 'all' | 'YYYY-MM' (calendar month, UTC) -> (start, end or None, normalised period)."""
+    m = re.fullmatch(r"(\d{4})-(\d{2})", period or "")
+    if m and 1 <= int(m.group(2)) <= 12:
+        start = datetime(int(m.group(1)), int(m.group(2)), 1, tzinfo=timezone.utc)
+        return start, add_months(start, 1), period
+    if period == "all":
+        return datetime(2000, 1, 1, tzinfo=timezone.utc), None, "all"
+    return utcnow() - timedelta(days=30), None, "30d"
+
+
+def _cost_months(s) -> list[str]:
+    """Months (newest first) from the first video until now, for the period picker."""
+    first = s.execute(select(func.min(Job.created_at))).scalar()
+    if not first:
+        return []
+    now, out = utcnow(), []
+    y, mo = first.year, first.month
+    while (y, mo) <= (now.year, now.month):
+        out.append(f"{y:04d}-{mo:02d}")
+        y, mo = (y + 1, 1) if mo == 12 else (y, mo + 1)
+    return out[::-1]
+
+
 @router.get("/costs", dependencies=SUPER)
-def costs():
-    """Real cost from token counts: per model (last 30 days), per recent video, the measured THB per video minute, and the price table."""
-    since = utcnow() - timedelta(days=30)
+def costs(period: str = "30d"):
+    """Real cost from token counts for a period ('30d', 'all' or a UTC month 'YYYY-MM'): per model, per recent video, the measured
+    THB per video minute, and the price table."""
+    since, until, period = _cost_period(period)
     table, rate = usage_log.prices(), runtime_settings.usd_thb()
     per_model: dict[str, dict] = {}
     by_minute: dict[str, dict] = {}   # model -> tokens + video minutes of NEW videos only (re-renders have no minutes), for "THB per video minute"
     recent = []
     with Session() as s:
-        rows = s.execute(select(Job.id, Job.status, Job.charged_seconds, Job.credit_seconds, Job.created_at, Job.params, Job.data)
-                         .where(Job.created_at >= since).order_by(Job.created_at.desc())).all()
+        q = select(Job.id, Job.status, Job.charged_seconds, Job.credit_seconds, Job.created_at, Job.params, Job.data).where(Job.created_at >= since)
+        if until is not None:
+            q = q.where(Job.created_at < until)
+        rows = s.execute(q.order_by(Job.created_at.desc())).all()
         measured = capacity.measured_cost_per_minute(s)
+        months = _cost_months(s)
     for jid, status, charged, credit, created, params, data in rows:
         u = (data or {}).get("usage")
         if not u:
@@ -691,7 +719,9 @@ def costs():
             models.append({"model": model, "calls": 0, "in": 0, "audio_in": 0, "out": 0, "audio_out": 0, "chars": 0, "est": 0, "thb": 0.0, "priced": True, "thb_per_video_min": None})
     return {"usd_thb": rate, "prices": table, "assumed": sorted(usage_log.ASSUMED), "models": models, "recent": recent,
             "measured_cost_per_minute": round(measured, 3) if measured else None,
-            "configured_cost_per_minute": runtime_settings.cost_per_minute_thb(), "total_thb_30d": round(sum(m["thb"] for m in models), 2)}
+            "configured_cost_per_minute": runtime_settings.cost_per_minute_thb(), "period": period, "months": months,
+            "videos": sum(1 for r in rows if (r[6] or {}).get("usage")),
+            "total_thb": round(sum(m["thb"] for m in models), 2), "total_thb_30d": round(sum(m["thb"] for m in models), 2)}
 
 
 @router.get("/settings", dependencies=SUPER)

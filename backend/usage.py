@@ -45,12 +45,12 @@ DEFAULT_PRICES = {
     "gemini-2.5-flash-native-audio-latest": {"in": 0.50, "audio_in": 3.00, "out": 2.00, "audio_out": 12.00},   # page row: ...-native-audio-preview-12-2025
     "cloud/gemini-2.5-flash-tts": {"in": 0.50, "audio_out": 10.00},
     "cloud/gemini-2.5-pro-tts": {"in": 1.00, "audio_out": 20.00},
-    "azure/neural": {"chars": 16.00},   # USD per 1M CHARACTERS: assumed (the pricing page did not show it): check Azure Cost Management
+    "azure/neural": {"chars": 15.00},   # USD per 1M CHARACTERS: confirmed by the November 2026 Azure bill ($5.59 for ~368k characters)
     # RunPod Serverless GPU: USD per 1M GPU-SECONDS. L4 (24 GB) flex price $0.00021/s seen in the console on 2026-11-30; check RunPod billing.
     "voxcpm/voxcpm2": {"gpu_s": 210.0},
     "voxcpm/demucs": {"gpu_s": 210.0},
 }
-ASSUMED = {"gemini-3.7-flash", "gemini-3.5-flash", "cloud/gemini-2.5-flash-tts", "cloud/gemini-2.5-pro-tts", "azure/neural", "voxcpm/voxcpm2", "voxcpm/demucs"}
+ASSUMED = {"gemini-3.7-flash", "gemini-3.5-flash", "cloud/gemini-2.5-flash-tts", "cloud/gemini-2.5-pro-tts", "voxcpm/voxcpm2", "voxcpm/demucs"}
 
 
 # ---------- recording ----------

@@ -2,6 +2,13 @@
 // Merged into MY by i18n.jsx (a key that already exists there keeps its old text).
 // NOTE: written by an AI assistant: have a native Burmese speaker review the wording before launch.
 export const ADMIN_MY = {
+  "Counted cost": "ရေတွက်ထားသော ကုန်ကျစရိတ်",
+  "{n} videos": "ဗီဒီယို {n} ခု",
+  "Period": "ကာလ",
+  "Last 30 days": "နောက်ဆုံး ၃၀ ရက်",
+  "All time": "အားလုံး",
+  "Months are UTC calendar months: compare a month with that month's bill.": "လများကို UTC ပြက္ခဒိန်လဖြင့် တွက်သည်- လတစ်လကို ထိုလ၏ ငွေတောင်းခံလွှာနှင့် နှိုင်းယှဉ်ပါ။",
+  "Latest videos in this period": "ဤကာလအတွင်း နောက်ဆုံးဗီဒီယိုများ",
   "Watch the video": "ဗီဒီယို ကြည့်ရန်",
   "The video is no longer on the server (kept 14 days).": "ဗီဒီယိုသည် server တွင် မရှိတော့ပါ (၁၄ ရက်သာ သိမ်းသည်)။",
   "Code for": "ကုဒ် ပိုင်ရှင်",

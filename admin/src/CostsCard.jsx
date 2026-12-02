@@ -23,7 +23,8 @@ const n = (v) => Number(v || 0).toLocaleString('en-US', { maximumFractionDigits:
 
 export default function CostsCard({ onSaved }) {
   const { tr } = useI18n();
-  const { data, error, reload } = useApi('/api/admin/costs');
+  const [period, setPeriod] = useState('30d');   // '30d' | 'all' | 'YYYY-MM' (UTC calendar month: compare with the provider's monthly bill)
+  const { data, error, reload } = useApi(`/api/admin/costs?period=${encodeURIComponent(period)}`);
   const [rate, setRate] = useState('');
   const [prices, setPrices] = useState({});
   const [busy, setBusy] = useState(false);
@@ -46,7 +47,16 @@ export default function CostsCard({ onSaved }) {
         <div className="rounded-2xl bg-violet-50/60 p-3"><div className="text-xs text-ink-soft">{tr('Measured cost per video minute')}</div>
           <div className="mt-0.5 text-lg font-semibold">{data.measured_cost_per_minute != null ? `${data.measured_cost_per_minute} THB` : '–'}</div>
           <div className="text-[11px] text-ink-faint">{data.measured_cost_per_minute != null ? tr('last 30 finished videos') : tr('needs 3 finished videos; using {c} THB', { c: data.configured_cost_per_minute })}</div></div>
-        <div className="rounded-2xl bg-violet-50/60 p-3"><div className="text-xs text-ink-soft">{tr('Counted cost, last 30 days')}</div><div className="mt-0.5 text-lg font-semibold">{n(data.total_thb_30d)} THB</div></div>
+        <div className="rounded-2xl bg-violet-50/60 p-3"><div className="text-xs text-ink-soft">{tr('Counted cost')}</div>
+          <div className="mt-0.5 text-lg font-semibold">{n(data.total_thb ?? data.total_thb_30d)} THB</div>
+          <div className="text-[11px] text-ink-faint">{tr('{n} videos', { n: data.videos ?? 0 })}</div></div>
+        <label className="rounded-2xl bg-violet-50/60 p-3 text-xs text-ink-soft">{tr('Period')}
+          <select className={`${field} mt-1`} value={period} onChange={(e) => setPeriod(e.target.value)}>
+            <option value="30d">{tr('Last 30 days')}</option>
+            <option value="all">{tr('All time')}</option>
+            {(data.months || []).map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
+          <div className="mt-1 text-[11px] text-ink-faint">{tr('Months are UTC calendar months: compare a month with that month\'s bill.')}</div></label>
         <label className="rounded-2xl bg-violet-50/60 p-3 text-xs text-ink-soft">{tr('THB per 1 USD')}<input className={`${field} mt-1`} type="number" min="1" step="0.1" value={rate} onChange={(e) => setRate(e.target.value)} /></label>
       </div>
       {unpriced.length > 0 && <p className="mb-3 rounded-2xl bg-amber-500/10 p-3 text-sm text-amber-700">{tr('No price for: {m}. Videos using them are priced only in part, so the budget falls back to the estimate. Add the price below.', { m: unpriced.join(', ') })}</p>}
@@ -77,7 +87,7 @@ export default function CostsCard({ onSaved }) {
       </div>
       {data.recent.length > 0 && (
         <div className="mt-4">
-          <div className="mb-1 text-xs text-ink-soft">{tr('Latest videos')}</div>
+          <div className="mb-1 text-xs text-ink-soft">{tr('Latest videos in this period')}</div>
           <ul className="divide-y divide-violet-100 text-xs">
             {data.recent.map((j) => (
               <li key={j.id} className="flex flex-wrap items-center gap-x-3 py-1.5">
