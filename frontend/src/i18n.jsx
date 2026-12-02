@@ -221,6 +221,7 @@ const MY = {
   'Your account already has a referral code.': 'သင့်အကောင့်တွင် ရည်ညွှန်းကုဒ် ရှိပြီးသားဖြစ်သည်။',
   // Plans (2026-12-03, AI-written Burmese: needs a native read)
   'Profile': 'ပရိုဖိုင်',
+  'Ended': 'သက်တမ်းကုန်ပြီ',
   'Trial: {t} of video left on this device.': 'စမ်းသပ်: ဤစက်တွင် ဗီဒီယို {t} ကျန်ပါသည်။',
   'Trial · {t} left': 'စမ်းသပ် · {t} ကျန်',
   'Moe Moe and Ko Ko are part of the Plus and Pro plans. On the Free plan please choose Hla Hla, Nwe Nwe, Zayar or Kaung.': 'မိုးမိုး နှင့် ကိုကို သည် Plus နှင့် Pro plan တွင်သာ ပါဝင်ပါသည်။ Free plan တွင် လှလှ၊ နွယ်နွယ်၊ ဇေယျာ သို့မဟုတ် ကောင်း ကို ရွေးပါ။',

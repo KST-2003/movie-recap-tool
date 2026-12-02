@@ -133,7 +133,7 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
             <p className="truncate text-lg font-semibold">{account?.email}</p>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-white/90">
               {trial ? <span className="rounded-full bg-amber-100 px-2.5 py-0.5 font-semibold text-amber-700">{tr('Trial User')}</span> : <PlanBadge plan={plan} className="!bg-white/95 !text-violet-700" />}
-              {expires && <span>{L('Valid until', 'သက်တမ်းကုန်ရက်')} {expires.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}{daysLeft != null && daysLeft <= 7 ? ` · ${tr('{n} days left', { n: Math.max(0, daysLeft) })}` : ''}</span>}
+              {expires && <span>{L('Valid until', 'သက်တမ်းကုန်ရက်')} {expires.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })} · <b className={daysLeft <= 7 ? 'text-rose-600' : 'text-violet-700'} data-testid="days-left">{daysLeft > 0 ? tr('{n} days left', { n: daysLeft }) : tr('Ended')}</b></span>}
             </div>
           </div>
         </div>

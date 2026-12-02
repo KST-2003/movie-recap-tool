@@ -131,7 +131,7 @@ function AccountBox({ account, onLogout, onDeleteAccount, onReferral, onInvite, 
             const days = Math.ceil((new Date(account.expires_at) - Date.now()) / 86400000);
             return (
               <div className="flex justify-between gap-2 text-[11px] text-ink-soft"><span>{tr('Valid until')}</span>
-                <span className={`text-right font-medium ${days <= 7 ? 'text-rose-600' : 'text-ink'}`}>{new Date(account.expires_at).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}{days <= 7 ? ` · ${tr('{n} days left', { n: Math.max(0, days) })}` : ''}</span></div>
+                <span className={`text-right font-medium ${days <= 7 ? 'text-rose-600' : 'text-ink'}`}>{new Date(account.expires_at).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}{` · ${days > 0 ? tr('{n} days left', { n: days }) : tr('Ended')}`}</span></div>
             );
           })()}
         </div>
