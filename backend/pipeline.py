@@ -18,6 +18,7 @@ import bulk_tts
 import duration_model
 import tts_pool
 import voxcpm_tts
+import nara_tts
 import casting
 import looks
 import pitch
@@ -181,6 +182,8 @@ def clip_voice(voice: str, path: str | None = None, model: str | None = None) ->
     key, so Gemini and Azure clips are never mixed in one video through the cache."""
     import azure_tts
     model = model or (tts_pool.model_of(path) if path else None)
+    if nara_tts.is_nara_voice(voice):
+        return voice   # "nara:<voice>" is already unique to the Nara engine
     if voxcpm_tts.is_vox(model):
         return f"{voice}|voxcpm"   # a GPU narrator clip (never reused by a Gemini / Azure video)
     # Azure has two voices: every Gemini voice name maps to Nilar (female) or Thiha (male), so the key uses the AZURE voice
@@ -232,6 +235,8 @@ def check_cancelled(job_id: str):
 
 
 def synthesize(text: str, voice: str, path: str, chooser=None, style: str | None = None, ladder: bool = True):
+    if nara_tts.is_engine(chooser) or nara_tts.is_nara_voice(voice):   # our own CPU voice (Standard): no styles, no ladder
+        return nara_tts.synthesize(text, path, voice)
     if tts_provider() == "fake":  # no API: tones about as long as speech would be (tests / load tests)
         parts = [t for t in text.split("\n\n") if t.strip()] or [text]
         cmd = ["ffmpeg", "-y", "-loglevel", "error"]
@@ -365,6 +370,8 @@ def voice_many(texts: list[str], paths: list[str], voice, model: dict, job_id: s
         for i in range(n):
             storage.put_clip(paths[i], clip_name(texts[i], clip_voice(voices[i], paths[i])))
         return durs
+    if n and (nara_tts.is_engine(chooser) or all(nara_tts.is_nara_voice(v) for v in voices)):
+        return _voice_nara(texts, paths, voices, job_id, progress, blocked)
     if styles is None:
         styles = [None] * n
     for i in range(n):
@@ -445,6 +452,113 @@ def voice_many(texts: list[str], paths: list[str], voice, model: dict, job_id: s
     with ThreadPoolExecutor(max_workers=TTS_WORKERS) as pool:
         list(pool.map(group, plan_batches(texts, voices, styles)))
     return durs
+
+
+NARA_SILENT_SECONDS = 0.4
+
+
+def _voice_nara(texts, paths, voices, job_id, progress=None, blocked=None) -> list[float]:
+    """Nara (our CPU): one line at a time per free engine slot (nara_tts limits the whole process). A line that still fails after
+    nara_tts' retries FAILS THE VIDEO (no silent Azure fallback: the voice would change). Only a line with nothing to pronounce
+    (punctuation, English without the English module) becomes a short silent clip, reported like a refused line."""
+    durs = [0.0] * len(texts)
+
+    def one(i: int):
+        if job_id:
+            check_cancelled(job_id)
+        try:
+            durs[i] = nara_tts.synthesize(texts[i], paths[i], voices[i])
+            if job_id in _checkers:   # optional heard-back check (VOICE_CHECK=1): scored in the background, score only
+                _checkers[job_id].add(paths[i], texts[i])
+        except nara_tts.NoSpeech:
+            print(f"  nara: nothing to pronounce in {texts[i][:40]!r}; left silent", flush=True)
+            durs[i] = NARA_SILENT_SECONDS
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"anullsrc=r=24000:cl=mono:d={durs[i]:.2f}",
+                            paths[i]], check=True)
+            if blocked is not None:
+                blocked.append(i)
+        else:
+            storage.put_clip(paths[i], clip_name(texts[i], clip_voice(voices[i], paths[i])))
+        if progress:
+            progress(1)
+
+    with ThreadPoolExecutor(max_workers=max(int(os.getenv("NARA_MAX_PARALLEL", "1")), 1)) as pool:
+        list(pool.map(one, range(len(texts))))
+    return durs
+
+
+_checkers: dict = {}   # job id -> voice_check.Checker while a Nara video with VOICE_CHECK=1 is voiced
+
+
+def _voice_check_results(job_id: str, segments: list[dict]) -> dict | None:
+    """Collect the heard-back scores of this video's final clips (per line + summary), or None when the check is off."""
+    ck = _checkers.pop(job_id, None)
+    if ck is None:
+        return None
+    import voice_check
+    by_path = ck.results()
+    per_line = {}
+    for i, sg in enumerate(segments):
+        r = by_path.get(sg.get("audio_path") or "")
+        if r is not None:
+            per_line[i] = r
+            sg["voice_check"] = r.get("score")
+    out = voice_check.summary(per_line)
+    print(f"  voice check: {out['scored']} lines scored, mean {out['mean']}, {len(out['low'])} below {out['threshold']}", flush=True)
+    return out
+
+
+NARA_NATIVE_SPEED = os.getenv("NARA_NATIVE_SPEED", "1") != "0"
+
+
+def native_speed(segments: list[dict], scenes: list, job_id: str, temp_paths: list[str]):
+    """Nara videos: a line the timeline speeds up (or the editor slows down) is voiced again AT that speed (fewer frames per phoneme:
+    the pitch stays natural, unlike ffmpeg's atempo). The new clip is used for the render only (`render_audio_path`); the project
+    keeps the normal clip and length (editor, cache). What the engine cannot reach (about 1.35-1.5x) is left to atempo (sc.tempo =
+    the rest). Lines are voiced one by one through the engine slot, so this adds time: ~0.12-0.17 s per second of speech."""
+    n = 0
+    t = time.time()
+    for sc in scenes:
+        i = sc.audio_index
+        if i is None or abs(sc.tempo - 1.0) < 0.02:
+            continue
+        sg = segments[i]
+        if sg.get("silent") or not sg.get("audio_path") or not nara_tts.is_nara_voice(sg.get("voice")):
+            continue
+        check_cancelled(job_id)
+        path = os.path.join(OUTPUT_DIR, f"voice_{job_id}_{i + 1}_x{audio_ext()}")
+        try:
+            dur = nara_tts.synthesize(sg["translated_text"], path, sg["voice"], speed=sc.tempo)
+        except Exception as exc:   # the normal clip + atempo still work: never fail the video here
+            print(f"  nara: native speed failed for line {i + 1} ({exc}); using the normal speed-up", flush=True)
+            continue
+        temp_paths.append(path)
+        want = sc.audio_len   # what the timeline planned for this line
+        sg["render_audio_path"] = path
+        sc.native_tempo = sc.tempo
+        sc.tempo = min(max(dur / want, 0.5), 2.0) if want > 0 else 1.0   # the rest (1.0 when the engine reached the speed)
+        if abs(sc.tempo - 1.0) < 0.01:
+            sc.tempo = 1.0
+        n += 1
+    if n:
+        print(f"  nara: {n} line(s) voiced again at their timeline speed in {time.time() - t:.0f}s", flush=True)
+
+
+def _cast_nara(segments: list[dict], speakers: dict, chosen: str):
+    """Full movie on Standard + Nara (option NARA_FULL_MOVIE=1): every character gets a Nara voice of its gender; the main character keeps
+    the user's Nara voice when the gender fits (like the Azure mapping: all women share one voice, all men one)."""
+    from voices import MALE
+    main = next(iter(speakers), None)
+    for sid, sp in speakers.items():
+        g = sp.get("gender") if sp.get("gender") in ("male", "female") else ("male" if sp.get("voice") in MALE else "female")
+        if sid == main and nara_tts.is_nara_voice(chosen) and nara_tts.gender_of(chosen) == g:
+            sp["voice"] = chosen
+        else:
+            sp["voice"] = chosen if nara_tts.is_nara_voice(chosen) and nara_tts.gender_of(chosen) == g else nara_tts.default_voice(g)
+    for sg in segments:
+        sp = speakers.get(sg.get("speaker"))
+        if sp:
+            sg["voice"] = sp["voice"]
 
 
 def _slot_bounds(segments, i, video_duration):
@@ -806,6 +920,8 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
                 else casting.llm_choice(segments)   # one text request; editor re-renders keep the voices they have. Set B uses only
                                                     # its look picks (creatures, animals, baby: casting._assign_narrators)
             speakers = casting.assign_voices(segments, p["voice_type"], known, suggested)
+            if p.get("voice_quality") == "standard" and not edit and nara_tts.job_uses_nara(p):
+                _cast_nara(segments, speakers, p["voice_type"])   # NARA_FULL_MOVIE=1 (later option): characters by gender on Nara
             print("  casting: " + ", ".join(f"{sid}={v['voice']} ({v['lines']} lines)" for sid, v in speakers.items()), flush=True)
             if p.get("emotion", True) and tts_provider() in ("gemini", "fake") and not edit:
                 cand = [i for i, sg in enumerate(segments) if gemini_dub.EMOTIONS.get(sg.get("emotion") or "neutral")
@@ -821,7 +937,7 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
 
         # 3c. Shorten lines that will not fit their scene BEFORE paying for any voice.
         voice_model = dict(edit["voice_model"]) if edit and edit.get("voice_model") else (
-            dict(voxcpm_tts.GPU_MODEL) if voxcpm_tts.is_vox(p.get("reserved_model")) else duration_model.default_for(p.get("voice_quality")))
+            dict(voxcpm_tts.GPU_MODEL) if voxcpm_tts.is_vox(p.get("reserved_model")) else duration_model.default_for(p.get("voice_quality"), p.get("voice_type")))
         stretch = fit_stretch(p)
         if p["fit_translation"] and fit_available() and not edit and dub:
             set_job(job_id, stage="Shortening long lines to fit their scenes", progress=31)
@@ -837,8 +953,8 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
 
         if dub:
             # 4. Voice-over.
-            with pipeline_stage(f"Voiceover ({tts_provider()})"):
-                if tts_provider() == "gemini":
+            with pipeline_stage("Voiceover (nara)" if nara_tts.job_uses_nara(p) else f"Voiceover ({tts_provider()})"):
+                if tts_provider() == "gemini" and not nara_tts.job_uses_nara(p):
                     gemini_tts._get_client()  # create the shared client before worker threads start
                 done = [0]
 
@@ -871,6 +987,13 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
 
                 blocked_idx: list[int] = []
                 chooser = None
+                nara_job = nara_tts.job_uses_nara(p)
+                if nara_job and not nara_tts.enabled():
+                    raise RuntimeError("The Standard voice engine (Nara) is not available on this server right now.")
+                if nara_job and not edit:
+                    import voice_check
+                    if voice_check.enabled():
+                        _checkers[job_id] = voice_check.Checker()
                 if gpu:
                     todo, paths = _lookup(voxcpm_tts.MODEL)
                     t_texts = [segments[i]["translated_text"] for i in todo]
@@ -896,8 +1019,11 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
                     t_styles = [segments[i].get("style") for i in todo]
                     groups = len(plan_batches(t_texts, t_voices, t_styles))
                     reserved = p.get("reserved_model") if not voxcpm_tts.is_vox(p.get("reserved_model")) else None
-                    chooser = (tts_pool.Chooser(groups + max(4, groups // 3), (edit or {}).get("tts_model") or reserved or None, job_id, p.get("voice_quality"))
-                               if tts_provider() == "gemini" and todo else None)   # + room for the fit rewrites
+                    if nara_job:   # our CPU voice: one engine, no request quota, never another engine mid-video
+                        chooser = nara_tts.Engine()
+                    else:
+                        chooser = (tts_pool.Chooser(groups + max(4, groups // 3), (edit or {}).get("tts_model") or reserved or None, job_id, p.get("voice_quality"))
+                                   if tts_provider() == "gemini" and todo else None)   # + room for the fit rewrites
                     durs = voice_many(t_texts, [paths[i] for i in todo], t_voices, voice_model, job_id, _progress, chooser, t_styles,
                                       blocked_idx)
                 for i, d, st in zip(todo, durs, t_styles):
@@ -938,6 +1064,7 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
                 sg["audio_path"] = ""
                 sg["audio_dur"] = round(max(min((sg.get("end") or nxt) - sg["start"], nxt - sg["start"]), 0.2), 2)
 
+        voice_check_summary = _voice_check_results(job_id, segments) if dub else None
         # 6. Sync timeline + render.
         set_job(job_id, stage="Building sync timeline", progress=68)
         scenes = plan_source_timing(segments, video_duration) if not dub else plan_timeline(
@@ -949,6 +1076,10 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
                 min_video_speed=min(max(p["min_video_speed"], 0.5), 1.0),
             ),
         )
+        if dub and nara_tts.is_engine(chooser) and NARA_NATIVE_SPEED:
+            set_job(job_id, stage="Adjusting voice speed", progress=69)
+            with pipeline_stage("Nara native speed"):
+                native_speed(segments, scenes, job_id, temp_paths)
         for scene in scenes:
             if scene.audio_index is not None:
                 print(f"  src {scene.src_start:.2f}-{scene.src_end:.2f}s -> out {scene.out_start:.2f}s "
@@ -1043,6 +1174,7 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
             "mode": mode,
             "output": "dub" if dub else "subtitles",
             "speakers": speakers,
+            **({"voice_check": voice_check_summary} if voice_check_summary else {}),
             "fx": {"subtitle_rect": list(fx_kwargs["subtitle_rect"]) if fx_kwargs.get("subtitle_rect") else None,
                    "caption_px": fx_kwargs.get("caption_px"),
                    "watermark_rects": [list(r) for r in fx_kwargs.get("watermark_rects", [])],
@@ -1055,8 +1187,9 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
                  "speaker": sg.get("speaker") if mode == "full" else None, "emotion": sg.get("emotion"),
                  "style": sg.get("style"),
                  "audio_dur": round(sg["audio_dur"], 2),
+                 **({"voice_check": sg["voice_check"]} if sg.get("voice_check") is not None else {}),
                  **({"slot": round(sc.src_end - sc.src_start, 2), "out_start": round(sc.out_start, 2),
-                     "out_len": round(sc.out_len, 2), "action": sc.action, "applied_tempo": round(sc.tempo, 2)}
+                     "out_len": round(sc.out_len, 2), "action": sc.action, "applied_tempo": round(sc.tempo * sc.native_tempo, 2)}
                     if (sc := by_index.get(i)) else {})}
                 for i, sg in enumerate(segments)
             ],
@@ -1119,11 +1252,38 @@ def run_job_by_id(job_id: str):
         job = sess.get(Job, job_id)
         if job is None:
             return
-        params, input_key, logo_key = dict(job.params or {}), job.input_key, job.logo_key
+        params, input_key, logo_key, status = dict(job.params or {}), job.input_key, job.logo_key, job.status
+    nara_slot = nara_tts.job_uses_nara(params)
+    if nara_slot:
+        if status != "queued":   # cancelled (or already started by another try) while waiting for a Nara slot
+            return
+        if not nara_tts.try_job_slot(job_id):   # all Nara slots busy: stay queued, try again soon WITHOUT holding this worker
+            threading.Timer(NARA_RETRY_SECONDS, _requeue, (job_id,)).start()
+            return
     try:
-        set_job(job_id, status="running", stage="Starting", progress=1, started_at=time.time())
-    except JobCancelled:  # cancelled while waiting in the queue
-        return
+        try:
+            set_job(job_id, status="running", stage="Starting", progress=1, started_at=time.time())
+        except JobCancelled:  # cancelled while waiting in the queue
+            return
+        _run_job_by_id(job_id, params, input_key, logo_key)
+    finally:
+        _checkers.pop(job_id, None)   # a failed video's voice check is dropped
+        if nara_slot:
+            nara_tts.release_job_slot(job_id)
+
+
+NARA_RETRY_SECONDS = float(os.getenv("NARA_RETRY_SECONDS", "5"))
+
+
+def _requeue(job_id: str):
+    import jobs_queue
+    try:
+        jobs_queue.enqueue(job_id)
+    except Exception as exc:
+        print(f"[job {job_id}] could not be put back in line: {exc}", flush=True)
+
+
+def _run_job_by_id(job_id: str, params: dict, input_key, logo_key):
     video_path = logo_path = None
     usage.install()
     joblog.install()   # keep what is printed for this video, shown in the admin's video details
@@ -1157,7 +1317,9 @@ def preview_line(text: str, voice: str, style: str | None, model: dict, preferre
     path = os.path.join(tempfile.mkdtemp(), "preview" + audio_ext())
     if storage.fetch_clip(clip_name(text, clip_voice(voice, model=preferred_model), style), path):
         return path
-    if voxcpm_tts.is_vox(preferred_model) and voxcpm_tts.is_gpu_voice(voice):
+    if nara_tts.is_nara_voice(voice):
+        chooser = nara_tts.Engine()   # our CPU voice (Standard): the same engine as the video
+    elif voxcpm_tts.is_vox(preferred_model) and voxcpm_tts.is_gpu_voice(voice):
         chooser = voxcpm_tts.Engine()   # a GPU-voiced video: preview in the same voice (fails while the GPU is down)
     else:
         chooser = tts_pool.Chooser(1, preferred_model if not voxcpm_tts.is_vox(preferred_model) else None, quality=quality) \

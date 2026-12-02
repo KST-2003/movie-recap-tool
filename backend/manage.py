@@ -6,7 +6,10 @@
   python manage.py set-budget THB             # what is left in the Google billing account (turns the money gate on); 'off' turns it off
   python manage.py deactivate EMAIL | activate EMAIL
   python manage.py users                      # list users and today's usage
-  python manage.py cleanup                    # delete expired local files now"""
+  python manage.py cleanup                    # delete expired local files now
+  python manage.py download-nara [--from DIR] # Nara Mini voices (Standard, our CPU) into NARA_MODEL_DIR: only onnx/<4 voices>/* +
+                                              # LICENSE + NOTICE (~0.75 GB, never the 2.8 GB repo); --from copies a local copy instead
+                                              # (e.g. ../research/models/nara-mini-v1) with hard links where possible"""
 import sys
 
 from sqlalchemy import select
@@ -17,11 +20,42 @@ from config import DEFAULT_DAILY_MINUTES, DEFAULT_MONTHLY_MINUTES
 from db import Session, User, used_seconds_month, used_seconds_today
 
 
+def download_nara(args) -> int:
+    import os
+    import shutil
+
+    import nara_tts
+    dest = nara_tts.model_dir()
+    files = [f"onnx/{v}/{f}" for v in nara_tts.VOICE_IDS for f in nara_tts.FILES] + ["LICENSE", "NOTICE"]
+    src = args[args.index("--from") + 1] if "--from" in args else None
+    for rel in files:
+        target = os.path.join(dest, rel)
+        if os.path.isfile(target) and (not src or os.path.getsize(target) == os.path.getsize(os.path.join(src, rel))):
+            print(f"  have {rel}")
+            continue
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        if src:
+            try:
+                os.link(os.path.join(src, rel), target + ".part")
+            except OSError:
+                shutil.copyfile(os.path.join(src, rel), target + ".part")
+        else:
+            from huggingface_hub import hf_hub_download
+            got = hf_hub_download(nara_tts.HF_REPO, rel, revision=nara_tts.HF_REVISION)
+            shutil.copyfile(got, target + ".part")
+        os.replace(target + ".part", target)
+        print(f"  got  {rel} ({os.path.getsize(target) / 1e6:.0f} MB)")
+    print(f"Nara voices ready in {dest}: {', '.join(nara_tts.available()) or 'none (check onnxruntime / numpy)'}")
+    return 0
+
+
 def main(argv):
     if not argv:
         print(__doc__)
         return 1
     cmd, args = argv[0], argv[1:]
+    if cmd == "download-nara":
+        return download_nara(args)
     with Session() as s:
         if cmd == "create-user":
             email, password = args[0].lower(), args[1]

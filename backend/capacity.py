@@ -102,7 +102,7 @@ def budget(s) -> dict:
             "videos_priced_from_tokens": real, "videos_estimated": est_n}
 
 
-def decide(s, seconds: float, output: str | None, quality: str | None = None, gpu_voice: bool = False) -> dict:
+def decide(s, seconds: float, output: str | None, quality: str | None = None, gpu_voice: bool = False, nara_voice: bool = False) -> dict:
     """-> {"ok": True, "model": str, "requests": int} or {"ok": False, "reason": str}. Call under `lock`, add the job before releasing it."""
     minutes = seconds / 60
     b = budget(s)
@@ -116,6 +116,9 @@ def decide(s, seconds: float, output: str | None, quality: str | None = None, gp
     if gpu_voice:   # VoxCPM2 on the GPU endpoint: no daily request quota to reserve (if it fails, the fallback takes what is free then)
         import voxcpm_tts
         return {"ok": True, "model": voxcpm_tts.MODEL, "requests": 0}
+    if nara_voice:   # Nara on our own CPU: no request quota. Too many at once wait in line (nara_tts.try_job_slot), never refused here
+        import nara_tts
+        return {"ok": True, "model": nara_tts.MODEL, "requests": 0}
     need = est_requests(seconds, output)
     model = tts_pool.admit(need, quality)
     if model is None:
@@ -130,9 +133,9 @@ PREMIUM_BUSY_MESSAGE = ("The high-quality voice is fully booked right now. You c
 def refuse(reason: str, quality: str | None = None):
     """Tell the owner and raise the 503 the user sees. When only the high-quality voice is full, the user is pointed to the Standard voice."""
     from fastapi import HTTPException
-    import azure_tts
+    import standard_voices
     alerts.raise_alert("capacity", f"A video was refused because the server is out of capacity. {reason}")
-    if quality != "standard" and reason.startswith("Voice capacity") and azure_tts.enabled():
+    if quality != "standard" and reason.startswith("Voice capacity") and standard_voices.available():
         raise HTTPException(status_code=503, detail=PREMIUM_BUSY_MESSAGE)
     raise HTTPException(status_code=503, detail=BUSY_MESSAGE)
 

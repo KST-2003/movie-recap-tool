@@ -27,6 +27,7 @@ export default function PresetEditor({ apiBase = '', initial, admin = false, sav
   const [set, setSet] = useState({ ...PRESET_DEFAULTS, ...(initial?.settings || {}), captionStyle: { ...DEFAULT_CAPTION_STYLE, ...(initial?.settings?.captionStyle || {}) } });
   const [voices, setVoices] = useState([]);
   const [standardOk, setStandardOk] = useState(true);
+  const [standardVoices, setStandardVoices] = useState([{ id: 'Kore', name: 'Nilar', gender: 'female' }, { id: 'Charon', name: 'Thiha', gender: 'male' }]);
   const [separationOk, setSeparationOk] = useState(true);
   const [ownFile, setOwnFile] = useState(null);
   const [ownUrl, setOwnUrl] = useState('');
@@ -34,7 +35,7 @@ export default function PresetEditor({ apiBase = '', initial, admin = false, sav
 
   useEffect(() => {
     axios.get(`${apiBase}/api/voices`).then((r) => setVoices(r.data)).catch(() => setVoices([]));
-    axios.get(`${apiBase}/api/voice-quality`).then((r) => { setStandardOk(!!r.data.standard); setSeparationOk(r.data.separation !== false); }).catch(() => {});
+    axios.get(`${apiBase}/api/voice-quality`).then((r) => { setStandardOk(!!r.data.standard); if (Array.isArray(r.data.standard_voices) && r.data.standard_voices.length) setStandardVoices(r.data.standard_voices); setSeparationOk(r.data.separation !== false); }).catch(() => {});
   }, [apiBase]);
   useEffect(() => {
     if (!ownFile) { setOwnUrl(''); return undefined; }
@@ -142,14 +143,14 @@ export default function PresetEditor({ apiBase = '', initial, admin = false, sav
         {standardOk && (
           <div className="flex flex-wrap gap-2">
             {[['standard', tr('Standard voice')], ['premium', tr('High quality voice')]].map(([q, label]) => (
-              <button key={q} type="button" aria-pressed={set.voiceQuality === q} onClick={() => up({ voiceQuality: q, ...(q === 'standard' ? { voiceType: set.voiceType === 'Charon' ? 'Charon' : 'Kore', emotionOn: false } : {}) })} className={chip(set.voiceQuality === q)}>{label}</button>
+              <button key={q} type="button" aria-pressed={set.voiceQuality === q} onClick={() => up({ voiceQuality: q, ...(q === 'standard' ? { voiceType: standardVoices.some((v) => v.id === set.voiceType) ? set.voiceType : (set.voiceType === 'Charon' ? 'Charon' : 'Kore'), emotionOn: false } : (String(set.voiceType).startsWith('nara:') ? { voiceType: (standardVoices.find((v) => v.id === set.voiceType)?.gender === 'male' ? 'Charon' : 'Kore') } : {})) })} className={chip(set.voiceQuality === q)}>{label}</button>
             ))}
           </div>
         )}
         {set.outputKind !== 'subtitles' && (standard ? (
-          <div className="flex gap-2">
-            {[['Kore', 'Nilar', tr('female')], ['Charon', 'Thiha', tr('male')]].map(([v, label, g]) => (
-              <button key={v} type="button" onClick={() => up({ voiceType: v })} aria-pressed={set.voiceType === v} className={chip(set.voiceType === v)}>{label} · {g}</button>
+          <div className="flex flex-wrap gap-2">
+            {standardVoices.map((v) => (
+              <button key={v.id} type="button" onClick={() => up({ voiceType: v.id })} aria-pressed={set.voiceType === v.id} className={chip(set.voiceType === v.id)}>{v.name} · {tr(v.gender)}</button>
             ))}
           </div>
         ) : (

@@ -90,6 +90,9 @@ export default function JobDetail({ id, onClose }) {
               [tr('Took'), d.run_seconds == null ? '–' : `${Math.round(d.run_seconds)} s`],
               [tr('Minutes charged'), `${d.charged_minutes} ${tr('allowance')} + ${d.bought_minutes} ${tr('bought')}`],
               [tr('Cost'), d.cost_thb == null ? '–' : `${d.cost_thb} THB${d.cost_complete ? '' : ' *'}`],
+              ...Object.entries(d.usage || {}).filter(([m]) => m.startsWith('nara/')).map(([m, u]) => [
+                tr('Voice on our CPU (Nara)'), `${m.slice(5)} · ${Number(u.chars || 0).toLocaleString('en-US')} ${tr('chars')} · ${Math.round(u.cpu_s || 0)} ${tr('CPU s')} · 0 THB`]),
+              ...(d.voice_check ? [[tr('Voice check (heard back)'), `${d.voice_check.mean == null ? '–' : Math.round(d.voice_check.mean * 100) + '%'} · ${tr('{n} lines below {t}%', { n: (d.voice_check.low || []).length, t: Math.round((d.voice_check.threshold || 0) * 100) })}${(d.voice_check.low || []).length ? ` (${d.voice_check.low.slice(0, 12).map((i) => i + 1).join(', ')})` : ''}`]] : []),
               [tr('Source video still kept'), show(d.source_kept)], [tr('Logo uploaded'), show(d.has_logo)],
             ]} />
           </Section>

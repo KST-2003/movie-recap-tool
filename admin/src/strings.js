@@ -2,6 +2,17 @@
 // Merged into MY by i18n.jsx (a key that already exists there keeps its old text).
 // NOTE: written by an AI assistant: have a native Burmese speaker review the wording before launch.
 export const ADMIN_MY = {
+  "Voice check (heard back)": "အသံ ပြန်နားထောင် စစ်ဆေးချက်",
+  "{n} lines below {t}%": "{t}% အောက် စာကြောင်း {n} ကြောင်း",
+  "Voice on our CPU (Nara)": "ကိုယ်ပိုင် CPU ပေါ်ရှိ အသံ (Nara)",
+  "CPU s": "CPU စက္ကန့်",
+  "Standard voices in this period": "ဤကာလအတွင်း Standard အသံများ",
+  "Engine": "အသံစက်",
+  "Videos": "ဗီဒီယိုများ",
+  "Video minutes": "ဗီဒီယို မိနစ်",
+  "Nara (our CPU)": "Nara (ကိုယ်ပိုင် CPU)",
+  "Azure (paid)": "Azure (ငွေပေးရ)",
+  "Nara {nara} min, Azure {azure} min. Nara saved about {thb} THB (its characters at the Azure price).": "Nara {nara} မိနစ်၊ Azure {azure} မိနစ်။ Nara က {thb} ဘတ်ခန့် သက်သာစေသည် (၎င်း၏ စာလုံးရေကို Azure ဈေးဖြင့် တွက်ထားသည်)။",
   "Counted cost": "ရေတွက်ထားသော ကုန်ကျစရိတ်",
   "{n} videos": "ဗီဒီယို {n} ခု",
   "Period": "ကာလ",

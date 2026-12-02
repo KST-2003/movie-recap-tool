@@ -213,6 +213,11 @@ function ProcessingPanel({ upload, progress, elapsed, subsOnly, deviceJob }) {
   );
 }
 
+const AZURE_STANDARD = [   // Standard voices when the server does not list them (older server): the two Azure voices
+  { id: 'Kore', name: 'Nilar', engine: 'azure', gender: 'female', sample_url: '/api/azure-samples/female.wav' },
+  { id: 'Charon', name: 'Thiha', engine: 'azure', gender: 'male', sample_url: '/api/azure-samples/male.wav' },
+];
+
 function AppSession({ notice, setNotice, onSessionEnd }) {
   const { tr, trs, lang } = useI18n();
   const [token, setToken] = useState(() => localStorage.getItem('token') || '');
@@ -323,6 +328,10 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   const [voiceGender, setVoiceGender] = useState('female');
   const [voiceQuality, setVoiceQuality] = useState('standard'); // default Standard when the server offers it (owner's rule 2026-11-13; without Azure `standard` below is false = High quality). 'premium' = Gemini (30 voices, emotion) | 'standard' = Azure (2 voices, cheaper, more usage)
   const [standardOk, setStandardOk] = useState(false);
+  // Standard voices from the server: 2 Azure (ids Kore = Nilar, Charon = Thiha) + up to 4 Nara voices on our CPU (ids "nara:<voice>").
+  const [standardVoices, setStandardVoices] = useState(AZURE_STANDARD);
+  const [standardFullNara, setStandardFullNara] = useState(false);   // server option: Nara voices also for full movies
+  const standardFor = (gender, list = standardVoices) => (list.find((v) => v.gender === gender) || list[0] || AZURE_STANDARD[gender === 'male' ? 1 : 0]).id;
   const [narrators, setNarrators] = useState([]);
   const [gpuLooks, setGpuLooks] = useState([]);   // extra Voice set B character voices (Gemini looks cloned on the GPU)   // High-quality recap narrators voiced on our GPU (VoxCPM2); empty = the 30 Gemini voices
   const [separationOk, setSeparationOk] = useState(true);   // can the server remove the original speech (Demucs)? the small server cannot
@@ -342,7 +351,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   useEffect(() => {
     axios.get(`${API_BASE}/api/voices`).then((r) => setVoices(r.data)).catch(() => setVoices([]));
     axios.get(`${API_BASE}/api/looks`).then((r) => setLooks(r.data)).catch(() => setLooks([]));
-    axios.get(`${API_BASE}/api/voice-quality`).then((r) => { setStandardOk(!!r.data.standard); setNarrators(Array.isArray(r.data.narrators) ? r.data.narrators : []); setGpuLooks(Array.isArray(r.data.gpu_looks) ? r.data.gpu_looks : []); setSeparationOk(r.data.separation !== false); if (r.data.separation === false) setBgMode((m) => (m === 'separate' ? 'original' : m)); }).catch(() => setStandardOk(false));
+    axios.get(`${API_BASE}/api/voice-quality`).then((r) => { setStandardOk(!!r.data.standard); if (Array.isArray(r.data.standard_voices) && r.data.standard_voices.length) setStandardVoices(r.data.standard_voices); setStandardFullNara(!!r.data.standard_full_nara); setNarrators(Array.isArray(r.data.narrators) ? r.data.narrators : []); setGpuLooks(Array.isArray(r.data.gpu_looks) ? r.data.gpu_looks : []); setSeparationOk(r.data.separation !== false); if (r.data.separation === false) setBgMode((m) => (m === 'separate' ? 'original' : m)); }).catch(() => setStandardOk(false));
     return () => stopAudio();
   }, []);
 
@@ -493,7 +502,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   useEffect(() => {
     if (premiumBusy && voiceQuality === 'premium' && !loading) {
       setVoiceQuality('standard');
-      setVoiceType(voiceGender === 'male' ? 'Charon' : 'Kore');
+      setVoiceType(standardFor(voiceGender));
     }
   }, [premiumBusy, voiceQuality, loading, voiceGender]);
   const [resultVideoUrl, setResultVideoUrl] = useState('');
@@ -617,8 +626,9 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     setVoiceQuality(quality);
     if (st.voiceType) {
       setVoiceType(st.voiceType);
-      const v = voices.find((x) => x.name === st.voiceType);
+      const v = voices.find((x) => x.name === st.voiceType) || standardVoices.find((x) => x.id === st.voiceType);
       setVoiceGender(v ? v.gender : (st.voiceType === 'Charon' ? 'male' : 'female'));
+      if (String(st.voiceType).startsWith('nara:') && !standardVoices.some((x) => x.id === st.voiceType)) setVoiceType(standardFor(v ? v.gender : 'female'));   // Nara not on this server
     }
     if (st.filmMode) setFilmMode(st.filmMode);
     if (st.bgMode) setBgMode(st.bgMode === 'separate' && !separationOk ? 'original' : st.bgMode);
@@ -869,7 +879,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     );
   };
 
-  const applyEdits = async (lines, speakerVoices, blurWindows, captionStyle) => {
+  const applyEdits = async (lines, speakerVoices, blurWindows, captionStyle, voiceType) => {
     cancelled.current = false;
     activeJob.current = '';
     setLoading(true);
@@ -877,7 +887,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     setNotes('');
     setCopyNote('');
     try {
-      const { data } = await axios.post(`${API_BASE}/api/jobs/${jobId}/rerender`, { segments: lines, speaker_voices: speakerVoices || undefined, blur_windows: blurWindows || undefined, caption_style: captionStyle || undefined, ...finish, device_render: lastDevice.current && !!videoFile });
+      const { data } = await axios.post(`${API_BASE}/api/jobs/${jobId}/rerender`, { segments: lines, speaker_voices: speakerVoices || undefined, blur_windows: blurWindows || undefined, caption_style: captionStyle || undefined, voice_type: voiceType || undefined, ...finish, device_render: lastDevice.current && !!videoFile });
       setProgress({ pct: 0, stage: tr('Queued') });
       await followJob(data.job_id);
     } catch (error) {
@@ -1221,9 +1231,9 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
             <div className="rounded-2xl border border-violet-100 bg-violet-50/30 p-4 space-y-2">
               <label className="block text-sm font-medium text-ink-soft">{tr('Voice quality')}</label>
               <div className="grid gap-2 sm:grid-cols-2">
-                {[['standard', 'Standard', 'Two clear Burmese voices (female / male), no emotion. Cheaper and almost always available.'],
+                {[['standard', 'Standard', standardVoices.length > 2 ? '{n} clear Burmese voices, no emotion. Cheaper and almost always available.' : 'Two clear Burmese voices (female / male), no emotion. Cheaper and almost always available.'],
                   ['premium', 'High quality', narrators.length ? 'Natural narrator voices. Full movies: choose voice set A (30 voices, emotion) or B (natural voices).' : '30 voices to choose from, with emotion. Uses more of your allowance.']].map(([q, title, text]) => (
-                  <button key={q} type="button" onClick={() => { setVoiceQuality(q); if (q === 'standard') { setVoiceType(voiceGender === 'male' ? 'Charon' : 'Kore'); } }}
+                  <button key={q} type="button" onClick={() => { setVoiceQuality(q); if (q === 'standard' && !standardVoices.some((v) => v.id === voiceType)) { setVoiceType(standardFor(voiceGender)); } if (q === 'premium' && String(voiceType).startsWith('nara:')) { setVoiceType(voiceGender === 'male' ? 'Charon' : 'Kore'); } }}
                     aria-pressed={voiceQuality === q}
                     disabled={q === 'premium' && premiumBusy}
                     className={`relative text-left rounded-2xl border-2 p-3 pr-11 transition-all duration-300 ${q === 'premium' && premiumBusy
@@ -1239,7 +1249,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
                       {q === 'premium' && premiumBusy && <span className="rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">{tr('Busy')}</span>}
                     </span>
                     <span className={`block text-xs mt-0.5 ${q === 'premium' && premiumBusy ? 'text-red-600' : voiceQuality === q ? 'text-white/90' : 'text-ink-soft'}`}>
-                      {tr(q === 'premium' && premiumBusy ? 'Fully booked right now. Please use Standard, or try High quality again later.' : text)}</span>
+                      {tr(q === 'premium' && premiumBusy ? 'Fully booked right now. Please use Standard, or try High quality again later.' : text, { n: standardVoices.length })}</span>
                   </button>
                 ))}
               </div>
@@ -1249,19 +1259,22 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
           {standard ? (
             <div className="rounded-2xl border border-violet-400/30 bg-violet-100/30 p-4">
               <p className="text-sm text-violet-600 mb-3">{tr('The Standard voice reads everything in one clear Burmese voice. In a full movie, all female characters share the female voice and all male characters the male voice.')}</p>
-              <div className="grid grid-cols-2 gap-2">
-                {[['female', 'Nilar'], ['male', 'Thiha']].map(([g, name]) => (
-                  <div key={g} className={`p-2 rounded-2xl border ${voiceGender === g ? 'border-violet-400 bg-violet-100/40' : 'border-violet-100 bg-violet-50/50 hover:bg-violet-50'}`}>
-                    <button type="button" onClick={() => { setVoiceGender(g); setVoiceType(g === 'male' ? 'Charon' : 'Kore'); }} className="w-full text-left">
-                      <span className="font-semibold text-sm block">{name}</span>
-                      <span className="text-xs text-violet-600 capitalize">{tr('{gender} Burmese voice', { gender: tr(g) })}</span>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {standardVoices.map((sv) => (
+                  <div key={sv.id} className={`p-2 rounded-2xl border ${voiceType === sv.id ? 'border-violet-400 bg-violet-100/40' : 'border-violet-100 bg-violet-50/50 hover:bg-violet-50'}`}>
+                    <button type="button" aria-pressed={voiceType === sv.id} onClick={() => { setVoiceGender(sv.gender); setVoiceType(sv.id); }} className="w-full text-left">
+                      <span className="font-semibold text-sm block">{sv.name}</span>
+                      <span className="text-xs text-violet-600 capitalize">{tr('{gender} Burmese voice', { gender: tr(sv.gender) })}</span>
                     </button>
-                    <button type="button" onClick={() => playSample({ name: `azure-${g}`, sample_url: `/api/azure-samples/${g}.wav` })} className="mt-2 text-xs text-violet-600 hover:text-ink">
-                      {playing === `azure-${g}` ? tr('■ Stop') : tr('▶ Play')}
+                    <button type="button" onClick={() => playSample({ name: `std-${sv.id}`, sample_url: sv.sample_url })} className="mt-2 text-xs text-violet-600 hover:text-ink">
+                      {playing === `std-${sv.id}` ? tr('■ Stop') : tr('▶ Play')}
                     </button>
                   </div>
                 ))}
               </div>
+              {filmMode === 'full' && String(voiceType).startsWith('nara:') && !standardFullNara && (
+                <p className="mt-2 text-xs text-ink-soft">{tr('Full movies use Nilar (female) and Thiha (male) for now.')}</p>
+              )}
             </div>
           ) : (<>
           {filmMode === 'full' && narrators.length > 0 && (
@@ -1566,7 +1579,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
               {copyNote && <p className="text-xs text-violet-600">{copyNote}</p>}
               {reviewJob && reviewJob === jobId && !loading && <ReviewBox key={`review-${reviewJob}`} apiBase={API_BASE} jobId={reviewJob} onClose={() => setReviewJob('')} />}
               {project && (
-                <Editor key={jobId} project={project} videoRef={videoRef} busy={loading} voices={voices} looks={looks} narrators={narrators} gpuLooks={gpuLooks} playingVoice={playing} onPlaySample={playSample} onPreviewLine={previewLine} previewing={previewing} onApply={applyEdits} finish={finish} onFinish={(patch) => setFinish((f) => ({ ...f, ...patch }))} hasBackground={bgKept} editPrice={editPrice} />
+                <Editor key={jobId} project={project} videoRef={videoRef} busy={loading} voices={voices} looks={looks} narrators={narrators} gpuLooks={gpuLooks} standardVoices={standardVoices} playingVoice={playing} onPlaySample={playSample} onPreviewLine={previewLine} previewing={previewing} onApply={applyEdits} finish={finish} onFinish={(patch) => setFinish((f) => ({ ...f, ...patch }))} hasBackground={bgKept} editPrice={editPrice} />
               )}
               {!project && timeline.length > 0 && (
                 <ul className="w-full text-xs text-ink-soft space-y-1">

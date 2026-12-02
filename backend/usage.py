@@ -4,7 +4,8 @@ Every Gemini text/audio answer carries token counts (`usage_metadata`, `interact
 per video (a context variable holds the current job id; `install()` makes worker threads inherit it), save the totals in
 `Job.data["usage"]` and price them with the per-model USD prices the owner can edit in the admin dashboard (+ the USD->THB rate).
 Cost is computed when it is READ, so fixing a price re-prices the whole history. Stored shape, per model name:
-    {"calls": n, "in": text/other input tokens, "audio_in": ..., "out": output tokens incl. thinking, "audio_out": ..., "chars": Azure characters, "est": estimated calls}
+    {"calls": n, "in": text/other input tokens, "audio_in": ..., "out": output tokens incl. thinking, "audio_out": ..., "chars": Azure / Nara characters, "est": estimated calls}
+    (+ "gpu_s" for the RunPod GPU voice, "cpu_s" = seconds our own CPU voice Nara was busy)
 Cloud Text-to-Speech answers carry no token counts: audio_out is estimated from the clip length (25 tokens/s, measured on
 2026-11-09: 89 tokens for 3.69 s) and flagged `est`.
 Limits: voice previews in the editor run outside a job and are not counted; prices change on 2027-01-01 (Google announced a doubling for
@@ -49,6 +50,11 @@ DEFAULT_PRICES = {
     # RunPod Serverless GPU: USD per 1M GPU-SECONDS. L4 (24 GB) flex price $0.00021/s seen in the console on 2026-11-30; check RunPod billing.
     "voxcpm/voxcpm2": {"gpu_s": 210.0},
     "voxcpm/demucs": {"gpu_s": 210.0},
+    # Nara Mini voices run on OUR server CPU (nara_tts.py): no bill per use. Rows exist so the admin table shows them as priced (0 THB).
+    "nara/shoon": {"chars": 0.0},
+    "nara/thazin": {"chars": 0.0},
+    "nara/ko-banyar": {"chars": 0.0},
+    "nara/htet-myat": {"chars": 0.0},
 }
 ASSUMED = {"gemini-3.7-flash", "gemini-3.5-flash", "cloud/gemini-2.5-flash-tts", "cloud/gemini-2.5-pro-tts", "voxcpm/voxcpm2", "voxcpm/demucs"}
 
@@ -67,7 +73,7 @@ def current() -> str | None:
     return _job.get()
 
 
-def add(model: str, *, inp=0, audio_in=0, out=0, audio_out=0, chars=0, gpu_s=0.0, est=False, job_id: str | None = None,
+def add(model: str, *, inp=0, audio_in=0, out=0, audio_out=0, chars=0, gpu_s=0.0, cpu_s=0.0, est=False, job_id: str | None = None,
         wait_s: float | None = None, cold: bool = False):
     job_id = job_id or _job.get()
     if not job_id or not model:
@@ -82,6 +88,8 @@ def add(model: str, *, inp=0, audio_in=0, out=0, audio_out=0, chars=0, gpu_s=0.0
         m["chars"] = m.get("chars", 0) + int(chars or 0)
         if gpu_s:
             m["gpu_s"] = round(m.get("gpu_s", 0.0) + float(gpu_s), 3)   # GPU seconds on our RunPod endpoint (voxcpm_tts)
+        if cpu_s:
+            m["cpu_s"] = round(m.get("cpu_s", 0.0) + float(cpu_s), 3)   # seconds our own CPU voice (nara_tts) was busy: costs no money
         if wait_s is not None:   # RunPod job: seconds it waited for a worker; cold = a worker had to start (start-up is billed)
             m["wait_s"] = round(m.get("wait_s", 0.0) + float(wait_s), 2)
             m["wait_max"] = round(max(m.get("wait_max", 0.0), float(wait_s)), 2)

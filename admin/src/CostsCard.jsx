@@ -71,7 +71,7 @@ export default function CostsCard({ onSaved }) {
               <tr key={m.model} className={m.priced ? '' : 'bg-amber-500/5'}>
                 <td className="py-1.5 pr-2 break-all">{m.model}{data.assumed.includes(m.model) && <span className="ml-1 text-amber-700" title={tr('Assumed equal to the AI Studio price: check Cloud pricing')}>*</span>}{m.est > 0 && <span className="ml-1 text-ink-faint" title={tr('voice tokens estimated from clip length')}>~</span>}</td>
                 <td className="px-2">{n(m.calls)}</td>
-                <td className="px-2 text-ink-soft">{n(m.in + m.audio_in)} / {n(m.out)} / {n(m.audio_out)}{m.chars > 0 && ` · ${n(m.chars)} ${tr('chars')}`}{m.gpu_s > 0 && ` · ${n(m.gpu_s)} ${tr('GPU s')}`}</td>
+                <td className="px-2 text-ink-soft">{n(m.in + m.audio_in)} / {n(m.out)} / {n(m.audio_out)}{m.chars > 0 && ` · ${n(m.chars)} ${tr('chars')}`}{m.gpu_s > 0 && ` · ${n(m.gpu_s)} ${tr('GPU s')}`}{m.cpu_s > 0 && ` · ${n(m.cpu_s)} ${tr('CPU s')}`}</td>
                 <td className="px-2">{n(m.thb)}</td>
                 <td className="px-2">{money(voiceMinuteThb(prices[m.model], Number(rate) || data.usd_thb))}</td>
                 <td className="px-2">{money(m.thb_per_video_min)}</td>
@@ -85,6 +85,24 @@ export default function CostsCard({ onSaved }) {
         <span className="text-sm text-ink-soft">{msg}</span>
         <button className={btnPrimary} disabled={busy || !rate} onClick={save}>{tr('Save prices')}</button>
       </div>
+      {data.standard_voices?.rows?.length > 0 && (
+        <div className="mt-4">
+          <div className="mb-1 text-xs text-ink-soft">{tr('Standard voices in this period')}</div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[520px] text-xs">
+              <thead className="text-left text-ink-soft"><tr><th className="py-1.5 pr-2">{tr('Voice')}</th><th className="px-2">{tr('Engine')}</th><th className="px-2">{tr('Videos')}</th><th className="px-2">{tr('Video minutes')}</th><th className="px-2">{tr('Characters')}</th><th className="px-2">THB</th></tr></thead>
+              <tbody className="divide-y divide-violet-100">
+                {data.standard_voices.rows.map((r) => (
+                  <tr key={r.voice}><td className="py-1.5 pr-2">{r.voice}</td>
+                    <td className="px-2 text-ink-soft">{r.engine === 'nara' ? `${tr('Nara (our CPU)')}${r.cpu_s > 0 ? ` · ${n(r.cpu_s)} ${tr('CPU s')}` : ''}` : tr('Azure (paid)')}</td>
+                    <td className="px-2">{n(r.videos)}</td><td className="px-2">{n(r.minutes)}</td><td className="px-2">{n(r.chars)}</td><td className="px-2">{money(r.thb)}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-1 text-[11px] text-ink-faint">{tr('Nara {nara} min, Azure {azure} min. Nara saved about {thb} THB (its characters at the Azure price).', { nara: n(data.standard_voices.nara_minutes), azure: n(data.standard_voices.azure_minutes), thb: money(data.standard_voices.azure_thb_saved) })}</p>
+        </div>
+      )}
       {data.recent.length > 0 && (
         <div className="mt-4">
           <div className="mb-1 text-xs text-ink-soft">{tr('Latest videos in this period')}</div>

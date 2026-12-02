@@ -831,7 +831,105 @@ than 3.8), 3.5 Flash-Lite weaker (a Thai letter leaked into a line) = last. 3.7 
 Prices added to `usage.DEFAULT_PRICES` (3.7 and 3.5 Flash are not on Google's page: assumed = 3.8 Flash, marked assumed). Test: `test_text_models.py`.
 Open: a whole film answered by different models in different parts may vary a little in wording; minutes are still kept when ALL models fail.
 
+### Standard voices: Azure + Nara Mini on our CPU (2026-12-03, branch `feature/nara-standard-voices`, NOT committed, NOT deployed)
+Owner's spec: Standard quality offers **6 voices**: Azure Nilar (f) / Thiha (m) + Nara Mini v1 **Shoon, Thazin (f), Ko Banyar, Htet Myat (m)**
+(YeeNyunn/nara-mini-v1, Apache-2.0, Kokoro-style ONNX, runs on the server CPU, ~0 cost). Same Standard minutes and price whichever voice. Text stays Gemini;
+High quality unchanged.
+- **One registry** `backend/standard_voices.py`: Azure ids stay `Kore` (= Nilar) / `Charon` (= Thiha) so old bundles, presets and projects keep working;
+  Nara ids are `nara:<voice>`. `/api/voice-quality` returns `standard_voices` (+ `standard_full_nara`); a Nara voice appears only when its model
+  files are present (`nara_tts.enabled()`). Play samples: `GET /api/standard-samples/<voice>.wav` (made once into `voice_samples/nara-<voice>.wav`,
+  same demo sentence as all samples; `generate_nara_samples.py` makes them ahead of time).
+- **Engine** `backend/nara_tts.py`: model dir `NARA_MODEL_DIR` (default `data/models/nara-mini-v1`), `python manage.py download-nara` fetches ONLY
+  `onnx/<4 voices>/*` + LICENSE + NOTICE (725 MB; `--from DIR` hard-links a local copy, e.g. `../research/models/nara-mini-v1`; `NARA_REVISION` pins a
+  commit). Sessions built lazily once per voice per process (thread-safe), `NARA_THREADS` (2), lines at once `NARA_MAX_PARALLEL` (1). Output 24 kHz mono
+  16-bit WAV. Pieces <= 200 chars (re-split above 508 tokens), 0.2 s gap. **Nara's Burmese text frontend is VENDORED** in `backend/nara_frontend/`
+  (their own rules + lexicon, Apache-2.0, LICENSE/NOTICE kept) so the server never runs downloaded Python (the spec said "download frontend/*").
+  **English words inside a line are SPOKEN (owner, 2026-12-03)**: `misaki` + `phonemizer-fork` + `espeakng-loader` (bundled eSpeak-ng, GPL-3:
+  fine on our server, never shipped in the phone app) are in both requirements files; Nara voices are NOT offered at all when that module does not
+  load (`nara_tts.english_ok`), and an English failure fails the line like any other error (never dropped). `NARA_ENGLISH=0` = testing only (words left
+  out). Checked: "ဒီ video ကို YouTube မှာ upload ..." 2.3 s without English -> 4.7 s with it; clips `research/voice_ab/nara_english_*.wav` NOT
+  listened to yet. NOTE on this Mac: `backend/venv/bin/pip` points at an old copy in ~/Downloads: install with `venv/bin/python -m pip`.
+- **Never mixed, never switched**: a Nara video uses `nara_tts.Engine` from start to end; a line failing `NARA_RETRIES` (3) times FAILS the video (no
+  silent Azure); a line with nothing pronounceable (`NoSpeech`) becomes a 0.4 s silent clip, reported like a refused line. Editor re-render of a
+  Standard video may switch Azure <-> Nara but always for the WHOLE video (`main._edit_engine`; the edit's `tts_model` follows, so clip-cache keys stay right).
+  Full movie on Standard keeps Nilar / Thiha (a Nara pick is mapped by gender) unless `NARA_FULL_MOVIE=1` (characters cast by gender, `pipeline._cast_nara`).
+  A Nara id sent with High quality becomes the Gemini voice of its gender.
+- **Native speed** (`NARA_NATIVE_SPEED`, on): after the timeline, lines it speeds up are voiced AGAIN at that speed by scaling Nara's per-phoneme durations
+  (`scale_durations`: total scaled, error spread, never under 1 frame) into `render_audio_path`; `Scene.native_tempo` holds that part, atempo only the
+  rest. Most phonemes are 1-2 frames, so native speed-up saturates around 1.35-1.5x (measured: 1.3x -> 0.77 of the length, 1.5x = 1.6x = 0.72).
+  The project / editor keep the normal-speed clip. Costs CPU time (31 s for 62 lines in the run below).
+- **Duration model** (`duration_model.NARA` 0.178 s/syllable + 0.54 s; per voice `NARA_VOICES`): fitted on 60 Flash-Lite recap lines per voice, mean
+  error 0.32 s (Azure numbers on Nara: 0.83 s).
+- **Genders by measured pitch** (`pitch.f0_median`): Shoon 242 Hz, Thazin 254 Hz = female; Ko Banyar 95 Hz, Htet Myat 106 Hz = male (owner's ear: "perfect"
+  on 2026-12-02 for the voices; gender labels not separately confirmed by ear).
+- **Queue / capacity**: no Gemini / Azure reservation (`capacity.decide(nara_voice=True)`, model `nara/mini-v1`, 0 requests). `NARA_MAX_JOBS` (2) Nara
+  videos run at once per process; more stay `queued` and are re-tried every `NARA_RETRY_SECONDS` (5 s, `threading.Timer`, oldest first) without holding a
+  worker; queue position + wait from Nara run history (`nara_tts.queue_info`). The slot covers the WHOLE video (also detection / translation). Slots
+  are per process (fine for our single API process; RQ workers would each count alone).
+- **Cost / admin**: usage `nara/<voice>` = characters + CPU seconds, price 0 (complete, not "unpriced"). Admin Video details shows "Voice on our CPU (Nara)";
+  Real cost card: CPU s column + "Standard voices in this period" (videos, minutes, characters, THB per voice) and the Azure money saved (Nara
+  characters x the Azure price).
+- **Optional heard-back score** (`VOICE_CHECK=1`, off): `voice_check.py` sends each Nara clip to freococo/myanmar_asr (Apache-2.0, 23.8M Conformer, 95 MB,
+  safetensors) in a helper process (`voice_check_worker.py`, `VOICE_CHECK_PYTHON` = a Python with torch + torchaudio, `VOICE_CHECK_MODEL_DIR`), compares
+  syllables, score = 1 - syllable error rate per line and per video (`project.voice_check`, admin Video details; lines below `VOICE_CHECK_LOW` 0.6 listed).
+  Score only, nothing re-voiced. Measured on the A/B clips: Nara 0.83-1.0, Azure 0.97-1.0, a wrong clip 0.03; ~0.15 s per clip. Not installed anywhere.
+- **End-to-end** (`backend/nara_standard_test.py`, same as `budget_plan_test.py` but Nara; `samples/recap.mp4` 502 s, Ko Banyar, M2 Air; result in
+  `research/nara_standard/20261203-015457/`): done in **469 s**, **0.894 THB = 0.107 THB per video minute** (all Gemini Flash-Lite text; Nara 0 THB, 11,212
+  characters, 100.7 CPU s) vs the Azure run `research/budget_plan/20261202-201023`: 349 s, 0.711 THB/min (Azure 4.68 THB of 5.95). Stage times Nara vs
+  Azure: detection 39 / 23 s, transcribe + translate **246 / 134 s (Gemini Flash-Lite AND 3.8 Flash were busy / timing out during this run, not Nara)**,
+  pre-fit 32 / 99 s, voice 71 / 7 s (113 lines on 2 threads), native speed 31 / -, fit rounds skipped by the time budget / 41 s, render 47 / 44 s.
+  Of 113 lines 62 were sped up by the timeline. NOT listened to by anyone yet.
+- **Backups**: `data/models/` (0.73 GB) sits inside `data/`, which the nightly backup tars: exclude it there (re-downloadable) or set `NARA_MODEL_DIR`
+  outside `data/` before deploying.
+- **Editor** (owner, 2026-12-03): on a Standard video the Characters panel offers all 6 voices (with samples); picking a voice of the other engine
+  moves EVERY character to that engine (same gender), with a note; a Standard recap has a "Voice" row (narrator) sending `voice_type`. Backend
+  `/rerender` refuses a mix of Nara and Azure characters (400) and an unknown / unavailable `nara:` voice (400); other voices that do not fit the video
+  are still ignored as before. Editor Nara for a full movie is allowed even with `NARA_FULL_MOVIE=0` (that flag is only the upload default).
+  The line preview ("Hear") follows the voice's engine (`_edit_engine`).
+- **NOT done / not verified**: the user app picker / presets / admin cards not clicked in a browser (both apps build, 65 frontend tests pass); real server speed (8 shared vCPU,
+  several videos at once); Nara under the 10-min / `JOB_HARD_LIMIT_SECONDS` budget on the server; full-movie Nara by ear; Burmese UI texts AI-written.
+Tests: `test_nara_tts.py` (fake ONNX + real frontend: sessions reused, speed 0.8 / 1.0 / 1.3, long text split, hidden without files, usage 0 THB, never
+switching, English spoken, Nara hidden without the English module, editor engine rules, upload / admission / presets / queue / edit engine / admin view; `NARA_REAL_DIR=../research/models/nara-mini-v1` adds a real-model check).
+`test_azure_fallback.py` updated to the billed $15 per 1M (it still expected $16).
+
+### Cost research 2026-12-02: competitor, budget plan, open-source Burmese voices (research only, nothing deployed)
+**Competitor Studio99** (studio99-ks2yxcsq.manus.space, Play `com.recapboxx.studio99`): Lifetime VIP 50,000 Ks, Android/Windows/Mac, reseller
+10,000 Ks/sale, VIP buyers advertise in 11 Burmese FB groups. Its Play listing says AI features use the USER'S OWN Gemini key (+ optional FAL key),
+rendering on the phone. How it voices (Gemini / Azure / anything else) is NOT known: do not assume. Free Gemini keys are tiny (Flash 20 req/day,
+Flash-Lite 500/day, TTS ~10-15/day; per project, reset at midnight Pacific).
+**Text model test** (`backend/compare_text_models.py`, `samples/recap.mp4` 8.4 min Chinese, same recap prompt, each model alone): 3.1 Flash-Lite
+101 lines, 0 foreign-letter lines, 0.09 THB/video-min (stays after 2027-01-01); 3.5 Flash-Lite 83 lines, 6 lines with Chinese/Thai letters, an
+invented name: keep it last or drop it. 3.8 Flash could not be measured (503 for 20+ min). Both Flash-Lites mis-heard 贫道 as 频道. Results:
+`research/text_models/20261202-195251/`.
+**Budget plan, end to end** (`backend/budget_plan_test.py`, real pipeline in a throw-away DB: text 3.1 Flash-Lite incl. fit rewrites, voice
+Standard/Azure): 8.4-min video done in 349 s on the M2 Air, **5.95 THB = 0.71 THB/video-min** (Azure 4.68 = 0.56/min for 8,364 chars at the assumed
+$16/1M; Flash-Lite 1.27 = 0.15/min, 22 calls). 77 of 102 lines were sped up (Burmese ~21 chars/s vs Azure ~10-14): a more compact translation
+would cut Azure cost AND speed-up. Result + summary: `research/budget_plan/20261202-201023/`. Usage-tracker rate is 35 THB/USD (a bit high).
+**Accounts** (no secrets here): Gemini = Google Cloud project `recaptool-514214`, PREPAID billing. Azure = Microsoft account
+(kst2022icloud.onmicrosoft.com), Speech resource **MovieRecap**, rg `azure-signup-rg`, Southeast Asia, pricing tier **Standard (S0, paid; no free
+characters)**, pay-as-you-go billed monthly to the card on file; November 2026 Azure bill $5.59 (all Speech). F0 (free 0.5M chars/month) would be a
+separate resource.
+**Open-source Burmese voices** (same 3 lines, `research/voice_ab/`; owner listened):
+| Model | License (weights) | Owner's ear | Controls | Run cost |
+|---|---|---|---|---|
+| **Nara Mini v1** (YeeNyunn/nara-mini-v1, Kokoro-based) | Apache-2.0 | voices "perfect" | 4 fixed voices (shoon, thazin, ko-banyar, htet-myat), each its own ~165 MB ONNX model; style auto-picked by text length; no emotion/pitch/age; speed 0.6-1.6x possible by scaling predicted durations (done in amkyawdev/mm-tts-app) | CPU / phone |
+| VoxCPM2 (openbmb) | Apache-2.0, Burmese listed | good (owner's earlier test) | voice design by description (gender, age, emotion), cloning | GPU |
+| OmniVoice (k2-fsa) | **CC-BY-NC** (code Apache) | natural, ~15-25% faster than Azure, said ဘဝ as ဘုံ once | design (gender/age/pitch), cloning, speed, target duration | GPU |
+| MyanmarTTS (freococo) | CC0 (training data not named) | **bad**: female default, slow (~35-40% longer than Azure), echo | cloning only | CPU: 0.53-0.75x real time on the M2 Air at 32 steps |
+| F5-Myanmar-TTS (freococo) | **CC BY-NC 4.0**, trained on broadcasters' voices | not tested (HF ZeroGPU limit) | cloning, speed | GPU |
+| Meta MMS mya | CC-BY-NC | - | - | - |
+Only VoxCPM2 gives emotion/age from an instruction. New Nara characters are possible the way Nara made its own: VoxCPM2 synthetic speech ->
+fine-tune a new voice (GPU work). Nara: Burmese uses its OWN rules + exceptions lexicon (no eSpeak/Misaki); only English words go through Misaki/eSpeak (eSpeak usually GPL): fine on our server, check before shipping English support inside the app.
+edge-tts stays rejected (Microsoft terms). Rented RTX 4090 ~$0.30-0.70/h: 24/7 ~ $290/month vs Azure $5.59 (Nov) -> GPU only pays at roughly
+18,000 Standard minutes/month; RunPod serverless (already in `usage.py`) is the way until then.
+**Nara CPU test (`research/nara_test.py`, M2 Air, ONNX sessions kept loaded):** all 101 lines of the 8.4-min recap = 410 s of speech in **51 s with 4 threads (8x real time), 71 s with 2 threads**, 0 failed lines. ko-banyar reads l1 in 10.1 s (Azure 11.5 s): a bit faster than Azure, so fewer lines need speed-up. Nara's synthesize() predicts per-phoneme durations -> speed control = scale them. Results: `research/nara_cpu_test.json`, clips `research/voice_ab/nara_local_*`.
+**Decision 2026-12-02 (owner): try Nara Mini on the SERVER CPU as the free-plan voice.** Next: local CPU speed test, `nara_tts.py` provider,
+then a full-pipeline test like the budget plan.
+
 ## 8. Changelog
+
+- 2026-12-03: Standard quality gets 6 voices: Azure Nilar / Thiha + 4 Nara Mini voices on our CPU (0 THB, native speed, no engine switch mid-video, Nara queue slots, admin per-voice counts, optional heard-back score). Not committed, not deployed.
+- 2026-12-02: cost research (competitor Studio99, Flash-Lite vs 3.5 Flash-Lite, budget plan 0.71 THB/min, open-source Burmese voices); owner picked Nara Mini for a free-plan voice on the server CPU. See "Cost research 2026-12-02".
 
 ### Reviews: admin can watch the reviewed video (2026-12-01)
 `reviews._video` adds `video_url` = a signed, expiring link (`main._file_url`) while the result file is still on the server (14 days; a device render only after

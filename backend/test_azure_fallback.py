@@ -72,7 +72,7 @@ ok(tts_pool.model_of(f"{tmp}/a.wav") == "azure/neural", "the clip is marked as m
 snap = usage.snapshot("jz")["azure/neural"]
 ok(snap["chars"] == len("မလုပ်ပါနဲ့!") and snap["calls"] == 1, f"characters counted: {snap['chars']}")
 c = usage.cost_thb({"azure/neural": {"chars": 1000}}, usd_thb=35.0)
-ok(abs(c["thb"] - 1000 * 16 / 1e6 * 35) < 1e-9 and c["complete"], f"1000 characters = {c['thb']:.3f} THB at the assumed $16 per 1M")
+ok(abs(c["thb"] - 1000 * 15 / 1e6 * 35) < 1e-9 and c["complete"], f"1000 characters = {c['thb']:.3f} THB at the billed $15 per 1M")
 requests.post = lambda *a, **k: R(429)
 try:
     azure_tts.synthesize("x", f"{tmp}/b.wav", "Kore")

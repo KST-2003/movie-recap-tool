@@ -147,6 +147,7 @@ class Scene:
     audio_index: int | None = None  # index into the segment list
     tempo: float = 1.0
     audio_len: float = 0.0  # voice length after tempo
+    native_tempo: float = 1.0  # speed already voiced INTO the clip (Nara, pipeline.native_speed); `tempo` is then only the rest
     text: str = ""
     out_start: float = 0.0
     action: str = "natural"
@@ -586,7 +587,8 @@ def build_voice_track(segments: list[dict], scenes: list[Scene], work_dir: str, 
     rate = 44100
 
     def decode(i: int) -> bytes:
-        res = subprocess.run(["ffmpeg", "-v", "error", "-threads", "1", "-i", segments[i]["audio_path"], "-f", "s16le", "-ar", str(rate), "-ac", "1", "-"],
+        clip = segments[i].get("render_audio_path") or segments[i]["audio_path"]   # Nara: the clip voiced at its timeline speed
+        res = subprocess.run(["ffmpeg", "-v", "error", "-threads", "1", "-i", clip, "-f", "s16le", "-ar", str(rate), "-ac", "1", "-"],
                              capture_output=True, timeout=120)
         if res.returncode != 0:
             raise RuntimeError(ffmpeg_error(res.stderr))

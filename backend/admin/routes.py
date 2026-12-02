@@ -580,6 +580,7 @@ def job_detail(job_id: str):
             "cost_thb": round(cost["thb"], 2) if cost else None, "cost_complete": cost["complete"] if cost else None, "usage": data.get("usage"),
             "result": result or None, "result_lines": len(project["lines"]) if isinstance(project, dict) and isinstance(project.get("lines"), list) else None,
             "source_kept": storage.source_exists(job.input_key), "has_logo": bool(job.logo_key),
+            "voice_check": project.get("voice_check") if isinstance(project, dict) else None,   # Nara heard-back scores (VOICE_CHECK=1)
         }
 
 
@@ -680,6 +681,7 @@ def costs(period: str = "30d"):
     since, until, period = _cost_period(period)
     table, rate = usage_log.prices(), runtime_settings.usd_thb()
     per_model: dict[str, dict] = {}
+    standard: dict[str, dict] = {}   # Standard voice -> videos, minutes, characters (Azure vs Nara: what Nara saves)
     by_minute: dict[str, dict] = {}   # model -> tokens + video minutes of NEW videos only (re-renders have no minutes), for "THB per video minute"
     recent = []
     with Session() as s:
@@ -698,11 +700,16 @@ def costs(period: str = "30d"):
             m = per_model.setdefault(model, {"model": model, "calls": 0, "in": 0, "audio_in": 0, "out": 0, "audio_out": 0, "chars": 0, "est": 0})
             for k in ("calls", "in", "audio_in", "out", "audio_out", "chars", "est"):
                 m[k] += v.get(k, 0)
+            for k in ("gpu_s", "cpu_s"):   # GPU seconds (RunPod), seconds our own CPU voice (Nara) was busy
+                if v.get(k):
+                    m[k] = round(m.get(k, 0.0) + v[k], 1)
             if minutes > 0:
                 b = by_minute.setdefault(model, {"min": 0.0, "usage": {k: 0 for k in ("in", "audio_in", "out", "audio_out", "chars")}})
                 b["min"] += minutes
                 for k in b["usage"]:
                     b["usage"][k] += v.get(k, 0)
+        if (params or {}).get("voice_quality") == "standard" and (params or {}).get("output", "dub") != "subtitles":
+            _count_standard(standard, params, u, minutes)
         if len(recent) < 20:
             c = usage_log.cost_thb(u, table, rate)
             recent.append({"id": jid, "created_at": _iso(created), "status": status, "minutes": round(minutes, 1),
@@ -721,7 +728,42 @@ def costs(period: str = "30d"):
             "measured_cost_per_minute": round(measured, 3) if measured else None,
             "configured_cost_per_minute": runtime_settings.cost_per_minute_thb(), "period": period, "months": months,
             "videos": sum(1 for r in rows if (r[6] or {}).get("usage")),
+            "standard_voices": _standard_view(standard, table, rate),
             "total_thb": round(sum(m["thb"] for m in models), 2), "total_thb_30d": round(sum(m["thb"] for m in models), 2)}
+
+
+def _count_standard(acc: dict, params: dict, u: dict, minutes: float):
+    """One Standard video in the per-voice table: which voice (engine), its video minutes (new videos only: edits have none) and the
+    characters its engine voiced."""
+    import standard_voices
+    nara = {k: v for k, v in u.items() if k.startswith("nara/")}
+    azure = u.get("azure/neural") or {}
+    if nara:
+        key, engine = standard_voices.name_of("nara:" + max(nara, key=lambda k: nara[k].get("chars", 0))[5:]), "nara"
+        chars = sum(v.get("chars", 0) for v in nara.values())
+        cpu = sum(v.get("cpu_s", 0.0) for v in nara.values())
+    elif azure:
+        key = "Nilar + Thiha (full movie)" if params.get("mode") == "full" else standard_voices.name_of(params.get("voice_type"))
+        engine, chars, cpu = "azure", azure.get("chars", 0), 0.0
+    else:
+        return
+    a = acc.setdefault(key, {"voice": key, "engine": engine, "videos": 0, "minutes": 0.0, "chars": 0, "cpu_s": 0.0})
+    a["videos"] += 1 if minutes > 0 else 0
+    a["minutes"] = round(a["minutes"] + minutes, 1)
+    a["chars"] += chars
+    a["cpu_s"] = round(a["cpu_s"] + cpu, 1)
+
+
+def _standard_view(acc: dict, table: dict, rate: float) -> dict:
+    """Per-voice rows + what the Nara characters would have cost on Azure (the saving)."""
+    azure_price = (table.get("azure/neural") or {}).get("chars", 0.0)
+    rows = sorted(acc.values(), key=lambda r: (r["engine"] != "azure", -r["minutes"]))
+    for r in rows:
+        r["thb"] = round(r["chars"] * azure_price / 1e6 * rate, 2) if r["engine"] == "azure" else 0.0
+    nara_chars = sum(r["chars"] for r in rows if r["engine"] == "nara")
+    return {"rows": rows, "nara_minutes": round(sum(r["minutes"] for r in rows if r["engine"] == "nara"), 1),
+            "azure_minutes": round(sum(r["minutes"] for r in rows if r["engine"] == "azure"), 1),
+            "azure_thb_saved": round(nara_chars * azure_price / 1e6 * rate, 2)}
 
 
 @router.get("/settings", dependencies=SUPER)
@@ -749,7 +791,7 @@ class SettingsPatch(BaseModel):
 
 def _check_prices(prices: dict):
     for model, p in prices.items():
-        if not model or len(model) > 100 or set(p) - {"in", "audio_in", "out", "audio_out", "chars", "gpu_s"} or any(v < 0 or v > 1000 for v in p.values()):
+        if not model or len(model) > 100 or set(p) - {"in", "audio_in", "out", "audio_out", "chars", "gpu_s", "cpu_s"} or any(v < 0 or v > 1000 for v in p.values()):
             raise HTTPException(status_code=400, detail="Prices must be USD per 1M tokens between 0 and 1000.")
 
 

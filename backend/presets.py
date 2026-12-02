@@ -66,7 +66,8 @@ def clean_settings(raw) -> dict:
             out[k] = raw[k]
     if raw.get("voiceType"):
         import looks
-        if not isinstance(raw["voiceType"], str) or not looks.valid(raw["voiceType"]):
+        import nara_tts
+        if not isinstance(raw["voiceType"], str) or not (looks.valid(raw["voiceType"]) or nara_tts.is_nara_voice(raw["voiceType"])):
             raise HTTPException(status_code=400, detail="Unknown voice.")
         out["voiceType"] = raw["voiceType"]
     cap = clean_caption(raw.get("captionStyle"))

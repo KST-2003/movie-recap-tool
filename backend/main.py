@@ -316,10 +316,12 @@ LOOK_SAMPLES_DIR = "look_samples"
 
 @app.get("/api/voice-quality")
 def voice_quality_options():
-    """Which voice qualities can be chosen: premium (Gemini) always, standard (Azure) only when it is set up."""
+    """Which voice qualities can be chosen: premium (Gemini) always, standard when Azure or Nara (our CPU) is set up.
+    standard_voices = the Standard picker (2 Azure + up to 4 Nara voices, only engines that work here)."""
     import audio_tools
-    import azure_tts
-    return {"premium": True, "standard": azure_tts.enabled(), "separation": audio_tools.separation_available(),
+    import standard_voices
+    return {"premium": True, "standard": standard_voices.available(), "standard_voices": standard_voices.voices(),
+            "standard_full_nara": standard_voices.full_movie_nara(), "separation": audio_tools.separation_available(),
             "narrators": voxcpm_tts.narrators() if voxcpm_tts.enabled() else [],
             "gpu_looks": voxcpm_tts.gpu_looks() if voxcpm_tts.enabled() else []}   # extra set-B character voices   # High-quality recap voices on the GPU (empty = old 30-voice picker)
 
@@ -353,6 +355,24 @@ def azure_sample(gender: str):
         os.makedirs(SAMPLES_DIR, exist_ok=True)
         try:
             azure_tts.synthesize(SAMPLE_TEXT, path, "Charon" if gender == "male" else "Kore")
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Sample failed: {str(exc)[:120]}")
+    return FileResponse(path, media_type="audio/wav", headers={"Cache-Control": "public, max-age=604800"})
+
+
+@app.get("/api/standard-samples/{voice}.wav")
+def standard_sample(voice: str):
+    """Sample of a Nara voice (Standard, our CPU): the same demo sentence as every other sample, made once and kept
+    (generate_nara_samples.py makes them all ahead of time)."""
+    import nara_tts
+    if voice not in nara_tts.available():
+        raise HTTPException(status_code=404, detail="No sample.")
+    path = os.path.join(SAMPLES_DIR, f"nara-{voice}.wav")
+    if not os.path.isfile(path):
+        from voices import SAMPLE_TEXT
+        os.makedirs(SAMPLES_DIR, exist_ok=True)
+        try:
+            nara_tts.synthesize(SAMPLE_TEXT, path, nara_tts.PREFIX + voice)
         except Exception as exc:
             raise HTTPException(status_code=502, detail=f"Sample failed: {str(exc)[:120]}")
     return FileResponse(path, media_type="audio/wav", headers={"Cache-Control": "public, max-age=604800"})
@@ -575,23 +595,30 @@ def create_job(
         raise HTTPException(status_code=400, detail="Unknown mode, output or background option.")
     if voice_quality not in ("premium", "standard"):
         raise HTTPException(status_code=400, detail="Unknown voice quality.")
+    import nara_tts
+    import standard_voices
     if voice_quality == "standard":
-        import azure_tts
-        if output == "dub" and not azure_tts.enabled():
+        if nara_tts.is_nara_voice(voice_type) and mode == "full" and not standard_voices.full_movie_nara():
+            # full movie on Standard = Nilar / Thiha by character gender (Nara for full movies is a later option, NARA_FULL_MOVIE)
+            voice_type = "Charon" if nara_tts.gender_of(voice_type) == "male" else "Kore"
+        if output == "dub" and not standard_voices.usable(voice_type):
             raise HTTPException(status_code=400, detail="The Standard voice is not available right now.")
-        emotion = False   # Azure has no emotion directions
+        emotion = False   # Azure / Nara have no emotion directions
+    elif nara_tts.is_nara_voice(voice_type):   # a Nara voice is Standard only: High quality takes the Gemini voice of its gender
+        voice_type = "Charon" if nara_tts.gender_of(voice_type) == "male" else "Kore"
     if aspect not in ("original", "9:16", "1:1", "4:5", "16:9") or fit_mode not in ("blur", "crop"):
         raise HTTPException(status_code=400, detail="Unknown video format.")
     if resolution not in (720, 1080):
         raise HTTPException(status_code=400, detail="Unknown video size.")
-    if output == "dub":
+    if output == "dub" and not (voice_quality == "standard" and nara_tts.is_nara_voice(voice_type)):   # Nara needs no Gemini quota
         _refuse_if_voice_limit()
     if mode == "full":   # dialogue must sound natural: longer lines are rewritten shorter instead of read very fast
         max_voice_speedup = min(max_voice_speedup, FULL_MODE_MAX_SPEEDUP)
     use_gpu_voice = voxcpm_tts.usable_for(mode, output, voice_quality, voice_type)
     if voxcpm_tts.is_narrator(voice_type) and not use_gpu_voice:
         voice_type = voxcpm_tts.fallback_voice(voice_type)   # full movie / Standard / GPU off: the Gemini voice of the same gender
-    if tts_provider() == "gemini" and voice_type != "su" and voice_type not in VOICE_NAMES and not use_gpu_voice:
+    if tts_provider() == "gemini" and voice_type != "su" and voice_type not in VOICE_NAMES and not use_gpu_voice \
+            and not nara_tts.is_nara_voice(voice_type):
         raise HTTPException(status_code=400, detail=f"Unknown voice: {voice_type}")
     if tts_provider() == "elevenlabs" and voice_type != "su":
         raise HTTPException(status_code=400, detail=f"Unsupported voice selection: {voice_type}")
@@ -653,7 +680,8 @@ def create_job(
             cap = runtime_settings.global_daily_minutes()
             if cap and used_seconds_today(s, None, True) + seconds > cap * 60:
                 raise HTTPException(status_code=503, detail="We've reached today's capacity. Please try again tomorrow.")
-            verdict = capacity.decide(s, seconds, params.get("output"), params.get("voice_quality"), gpu_voice=use_gpu_voice)
+            verdict = capacity.decide(s, seconds, params.get("output"), params.get("voice_quality"), gpu_voice=use_gpu_voice,
+                                      nara_voice=nara_tts.job_uses_nara(params))
             if not verdict["ok"]:
                 capacity.refuse(verdict["reason"], params.get("voice_quality"))
             params = {**params, "reserved_model": verdict["model"], "reserved_requests": verdict["requests"]}
@@ -708,7 +736,16 @@ DEFAULT_JOB_SECONDS = 300.0
 
 
 def _queue_info(job: Job) -> dict:
-    """Place in line and a rough wait for a queued job: average run time of recent jobs / parallel workers."""
+    """Place in line and a rough wait for a queued job: average run time of recent jobs / parallel workers.
+    A Nara (Standard, our CPU) video waits for a Nara slot instead: its place among the waiting Nara videos."""
+    import nara_tts
+    if nara_tts.job_uses_nara(job.params):
+        q = nara_tts.queue_info(job.id, job.created_at)
+        with Session() as s:
+            recent = s.execute(select(Job.data, Job.params).where(Job.status == "done").order_by(Job.finished_at.desc()).limit(60)).all()
+        runs = [d["run_seconds"] for d, p in recent if d and d.get("run_seconds") and nara_tts.job_uses_nara(p)][:20]
+        avg = sum(runs) / len(runs) if runs else DEFAULT_JOB_SECONDS
+        return {"queue_position": q["queue_position"], "eta_seconds": int(q["waiting_for"] * avg / nara_tts.max_jobs())}
     with Session() as s:
         ahead = s.execute(select(func.count()).select_from(Job).where(
             Job.status == "queued", Job.created_at < job.created_at)).scalar_one()
@@ -1060,7 +1097,12 @@ def rerender(job_id: str, body: RerenderBody, user: User = Depends(auth.current_
     gpu_project = voxcpm_tts.is_vox(project.get("tts_model"))   # a GPU-voiced video keeps narrator voices (Voice set B / recap narrator)
     if voxcpm_tts.is_narrator(voice) and not gpu_project:
         voice = voxcpm_tts.fallback_voice(voice)
-    if tts_provider() == "gemini" and voice != "su" and voice not in VOICE_NAMES and not voxcpm_tts.is_narrator(voice):
+    import nara_tts
+    import standard_voices
+    if nara_tts.is_nara_voice(voice) and ((job.params or {}).get("voice_quality") != "standard" or not nara_tts.enabled()):
+        raise HTTPException(status_code=400, detail="This voice is not available for this video.")
+    if tts_provider() == "gemini" and voice != "su" and voice not in VOICE_NAMES and not voxcpm_tts.is_narrator(voice) \
+            and not nara_tts.is_nara_voice(voice):
         raise HTTPException(status_code=400, detail=f"Unknown voice: {voice}")
     limit = float(project["source_duration"])
     lines = sorted((l for l in body.segments if l.text.strip()), key=lambda l: l.start)
@@ -1089,9 +1131,28 @@ def rerender(job_id: str, body: RerenderBody, user: User = Depends(auth.current_
     params["bg_source_job"] = params.get("bg_source_job") or job_id   # re-renders reuse this video's separated background
     old = {sg["id"]: sg for sg in project["segments"]}
     speakers = {k: dict(v) for k, v in (project.get("speakers") or {}).items()}
+    std_project = params.get("voice_quality") == "standard" and not gpu_project
     for sid, v in (body.speaker_voices or {}).items():
-        if sid in speakers and (voxcpm_tts.is_gpu_voice(v) if gpu_project else looks.valid(v)):
-            speakers[sid]["voice"] = v
+        if sid not in speakers:
+            continue
+        if gpu_project:
+            ok_voice = voxcpm_tts.is_gpu_voice(v)
+        elif str(v).startswith(nara_tts.PREFIX):   # Nara voices only on a Standard video, and only while the server has them
+            ok_voice = std_project and nara_tts.is_nara_voice(v) and standard_voices.usable(v)
+        else:
+            ok_voice = looks.valid(v)
+        if not ok_voice:
+            if str(v).startswith(nara_tts.PREFIX):   # a Nara voice that cannot be used here: say so (never voice it with something else)
+                raise HTTPException(status_code=400, detail="This voice is not available for this video.")
+            continue   # as before: a voice that does not fit this video is ignored (e.g. a Gemini name on a GPU video)
+        speakers[sid]["voice"] = v
+    engine = _edit_engine(project.get("tts_model"), voice, params)
+    if std_project and speakers:   # a full movie: every character's voice must be of ONE engine (never Nara and Azure in one video)
+        kinds = {standard_voices.engine_of(sp.get("voice")) for sp in speakers.values()}
+        if len(kinds) > 1:
+            raise HTTPException(status_code=400, detail="One video uses one kind of voice: choose all voices from Shoon, Thazin, Ko Banyar, "
+                                                        "Htet Myat, or all from Nilar, Thiha.")
+        engine = _edit_engine(project.get("tts_model"), next(iter(speakers.values())).get("voice") or voice, params)
     edit_lines = []
     for l in lines:
         d = l.model_dump()
@@ -1114,7 +1175,7 @@ def rerender(job_id: str, body: RerenderBody, user: User = Depends(auth.current_
     params["edit"] = {"segments": edit_lines, "speakers": speakers or None, "fx": fx,
                       "source_language": project.get("source_language"),
                       "cuts": project.get("cuts", []), "voice_model": project.get("voice_model"),
-                      "tts_model": project.get("tts_model")}
+                      "tts_model": engine}
     new_id = uuid.uuid4().hex[:12]
     if body.fallback:
         params["fallback"] = True
@@ -1147,6 +1208,18 @@ def rerender(job_id: str, body: RerenderBody, user: User = Depends(auth.current_
     return {"job_id": new_id}
 
 
+def _edit_engine(tts_model: str | None, voice: str, params: dict) -> str | None:
+    """The engine an edit is voiced with. A Standard video may switch between Azure and Nara in the editor (the WHOLE video changes
+    voice then, never part of it): the cache key follows the new engine so no clip of the other engine is reused."""
+    import azure_tts
+    import nara_tts
+    if params.get("voice_quality") != "standard" or voxcpm_tts.is_vox(tts_model):
+        return tts_model
+    if nara_tts.is_nara_voice(voice):
+        return nara_tts.MODEL
+    return azure_tts.MODEL if nara_tts.is_nara(tts_model) else tts_model
+
+
 class PreviewBody(BaseModel):
     id: int | None = None                  # project line (its emotion direction is used, so Apply reuses the clip)
     text: str = Field(max_length=800)
@@ -1158,7 +1231,8 @@ def preview_line(job_id: str, body: PreviewBody, user: User = Depends(auth.curre
     """Hear ONE line in a chosen voice before pressing Apply: one TTS request, cached for the render. The per-minute limit is kept in the
     database (PreviewRequest), so it is shared by all API processes."""
     auth.refuse_trial(user)
-    if not looks.valid(body.voice):
+    import nara_tts
+    if not looks.valid(body.voice) and not (nara_tts.is_nara_voice(body.voice) and nara_tts.enabled()):
         raise HTTPException(status_code=400, detail=f"Unknown voice: {body.voice}")
     if not body.text.strip():
         raise HTTPException(status_code=400, detail="This line has no text.")
@@ -1177,8 +1251,8 @@ def preview_line(job_id: str, body: PreviewBody, user: User = Depends(auth.curre
     src = next((sg for sg in project["segments"] if sg["id"] == body.id), None) if body.id is not None else None
     import pipeline
     try:
-        path = pipeline.preview_line(body.text.strip(), body.voice, (src or {}).get("style"),
-                                     project.get("voice_model") or {}, project.get("tts_model"), (job.params or {}).get("voice_quality"))
+        path = pipeline.preview_line(body.text.strip(), body.voice, (src or {}).get("style"), project.get("voice_model") or {},
+                                     _edit_engine(project.get("tts_model"), body.voice, job.params or {}), (job.params or {}).get("voice_quality"))
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Voice preview failed: {str(exc)[:160]}")
     return FileResponse(path, media_type="audio/wav")

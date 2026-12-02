@@ -46,7 +46,7 @@ describe('editor', () => {
     await user.click(screen.getByRole('button', { name: /Hear Thiri/ }));
     expect(preview).toHaveBeenCalledWith(expect.objectContaining({ text: 'Changed line', tempo: 1.2 }), 'Kore');
     await user.click(screen.getByRole('button', { name: 'Apply changes & re-render' }));
-    expect(apply).toHaveBeenCalledWith([expect.objectContaining({ id: 1, text: 'Changed line', tempo: 1.2 })], undefined, undefined, undefined);
+    expect(apply).toHaveBeenCalledWith([expect.objectContaining({ id: 1, text: 'Changed line', tempo: 1.2 })], undefined, undefined, undefined, undefined);
   });
   it('changes a character voice and can reset edits', async () => {
     const user = userEvent.setup(); const apply = vi.fn();

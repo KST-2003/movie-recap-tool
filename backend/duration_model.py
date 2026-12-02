@@ -10,11 +10,18 @@ import numpy as np
 
 DEFAULT = {"a": 0.16, "b": 0.7}  # seconds per syllable, clip overhead (from the 8-sentence Gemini test)
 AZURE = {"a": 0.195, "b": 0.98}  # Azure Neural (Standard voice) reads slower than Gemini: measured on a real 169 s job (2026-11-18)
+# Nara Mini (Standard, our CPU): fitted on 60 real recap lines per voice (2026-12-03, Flash-Lite translation of samples/recap.mp4); the
+# 6 A/B clips in research/voice_ab/nara_local_* alone gave 0.175 + 0.42. Mean error 0.32 s with the shared numbers (Azure's: 0.83 s).
+NARA = {"a": 0.178, "b": 0.54}
+NARA_VOICES = {"shoon": {"a": 0.1825, "b": 0.495}, "thazin": {"a": 0.191, "b": 0.587},
+               "ko-banyar": {"a": 0.162, "b": 0.463}, "htet-myat": {"a": 0.178, "b": 0.62}}
 STOPS = "။၊"
 
 
-def default_for(voice_quality: str | None) -> dict:
-    """First guess before any clip exists: Standard = Azure, everything else = the Gemini numbers."""
+def default_for(voice_quality: str | None, voice: str | None = None) -> dict:
+    """First guess before any clip exists: Standard = Azure or the chosen Nara voice, everything else = the Gemini numbers."""
+    if voice_quality == "standard" and voice and voice.startswith("nara:"):
+        return dict(NARA_VOICES.get(voice[5:], NARA))
     return dict(AZURE if voice_quality == "standard" else DEFAULT)
 
 
