@@ -1286,14 +1286,14 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
           {standard ? (
             <div className="rounded-2xl border border-violet-400/30 bg-violet-100/30 p-4">
               <p className="text-sm text-violet-600 mb-3">{tr('The Standard voice reads everything in one clear Burmese voice. In a full movie, all female characters share the female voice and all male characters the male voice.')}</p>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                 {standardVoices.map((sv) => (
-                  <div key={sv.id} className={`p-2 rounded-2xl border ${voiceType === sv.id ? 'border-violet-400 bg-violet-100/40' : 'border-violet-100 bg-violet-50/50 hover:bg-violet-50'}`}>
+                  <div key={sv.id} className={`min-w-0 p-1.5 sm:p-2 rounded-xl sm:rounded-2xl border ${voiceType === sv.id ? 'border-violet-400 bg-violet-100/40' : 'border-violet-100 bg-violet-50/50 hover:bg-violet-50'}`}>
                     <button type="button" aria-pressed={voiceType === sv.id} onClick={() => { setVoiceGender(sv.gender); setVoiceType(sv.id); }} className="w-full text-left">
-                      <span className="font-semibold text-sm block">{sv.name}</span>
-                      <span className="text-xs text-violet-600 capitalize">{tr('{gender} Burmese voice', { gender: tr(sv.gender) })}</span>
+                      <span className="font-semibold text-xs sm:text-sm block truncate">{sv.name}</span>
+                      <span className="text-[10px] sm:text-xs text-violet-600 capitalize"><span className="sm:hidden">{tr(sv.gender)}</span><span className="hidden sm:inline">{tr(\'{gender} Burmese voice\', { gender: tr(sv.gender) })}</span></span>
                     </button>
-                    <button type="button" onClick={() => playSample({ name: `std-${sv.id}`, sample_url: sv.sample_url })} className="mt-2 text-xs text-violet-600 hover:text-ink">
+                    <button type="button" onClick={() => playSample({ name: `std-${sv.id}`, sample_url: sv.sample_url })} className="mt-1 sm:mt-2 text-[11px] sm:text-xs text-violet-600 hover:text-ink">
                       {playing === `std-${sv.id}` ? tr('■ Stop') : tr('▶ Play')}
                     </button>
                   </div>
@@ -1334,15 +1334,15 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
           {gpuVoice ? (
             <div className="rounded-2xl border border-violet-400/30 bg-violet-100/30 p-4">
               <p className="text-sm text-violet-600 mb-3">{tr(filmMode === 'full' ? 'Choose the voice of the main character. The other characters get the other voices of their gender.' : 'Choose the narrator who tells your recap. The same voice reads every line.')}</p>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                 {narrators.map((n) => (
-                  <div key={n.id} className={`p-2 rounded-2xl border transition-all ${voiceType === n.id
+                  <div key={n.id} className={`min-w-0 p-1.5 sm:p-2 rounded-xl sm:rounded-2xl border transition-all ${voiceType === n.id
                     ? 'border-violet-500 bg-violet-100 ring-2 ring-violet-400 shadow-pop' : 'border-violet-100 bg-white hover:bg-violet-50'}`}>
                     <button type="button" onClick={() => { setVoiceType(n.id); setVoiceGender(n.gender); }} className="w-full text-left">
-                      <span className="font-semibold text-sm block">{tr(n.label)}</span>
-                      <span className="text-xs text-violet-600 capitalize">{tr('{gender} Burmese voice', { gender: tr(n.gender) })}</span>
+                      <span className="font-semibold text-xs sm:text-sm block truncate">{tr(n.label)}</span>
+                      <span className="text-[10px] sm:text-xs text-violet-600 capitalize"><span className="sm:hidden">{tr(n.gender)}</span><span className="hidden sm:inline">{tr(\'{gender} Burmese voice\', { gender: tr(n.gender) })}</span></span>
                     </button>
-                    <button type="button" onClick={() => playSample({ name: n.id, sample_url: n.sample_url })} className="mt-2 text-xs text-violet-600 hover:text-ink">
+                    <button type="button" onClick={() => playSample({ name: n.id, sample_url: n.sample_url })} className="mt-1 sm:mt-2 text-[11px] sm:text-xs text-violet-600 hover:text-ink">
                       {playing === n.id ? tr('■ Stop') : tr('▶ Play')}
                     </button>
                   </div>
@@ -1387,21 +1387,21 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
             {voices.length === 0 && (
               <p className="text-xs text-ink-soft">{tr('No voice samples available: the default voice will be used.')}</p>
             )}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+            <div className="grid grid-cols-3 gap-1.5 sm:gap-2 md:grid-cols-4">
               {[...voices.filter((v) => v.gender === voiceGender).slice(0, 4), ...voices.filter((v) => v.gender === voiceGender).slice(4).filter((v) => v.name === voiceType)].map((v) => (
                 <div
                   key={v.name}
-                  className={`p-2 rounded-2xl border transition-all ${
+                  className={`min-w-0 p-1.5 sm:p-2 rounded-xl sm:rounded-2xl border transition-all ${
                     voiceType === v.name
                       ? 'border-violet-500 bg-violet-100 ring-2 ring-violet-400 shadow-pop'
                       : 'border-violet-100 bg-white hover:bg-violet-50'
                   }`}
                 >
                   <button type="button" onClick={() => setVoiceType(v.name)} className="w-full text-left">
-                    <span className="font-semibold text-sm block">{voiceLabel(v.name, lang)}</span>
-                    <span className="text-xs text-violet-600 capitalize">{tr('{gender} Burmese voice', { gender: tr(v.gender) })}</span>
+                    <span className="font-semibold text-xs sm:text-sm block truncate">{voiceLabel(v.name, lang)}</span>
+                    <span className="text-[10px] sm:text-xs text-violet-600 capitalize"><span className="sm:hidden">{tr(v.gender)}</span><span className="hidden sm:inline">{tr(\'{gender} Burmese voice\', { gender: tr(v.gender) })}</span></span>
                   </button>
-                  <div className="flex items-center gap-3 mt-2 text-xs whitespace-nowrap">
+                  <div className="flex items-center gap-3 mt-1 sm:mt-2 text-[11px] sm:text-xs whitespace-nowrap">
                     <button type="button" onClick={() => playSample(v)} className="text-violet-600 hover:text-ink whitespace-nowrap">
                       {playing === v.name ? tr('■ Stop') : tr('▶ Play')}
                     </button>
