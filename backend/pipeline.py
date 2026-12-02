@@ -515,9 +515,9 @@ def native_speed(segments: list[dict], scenes: list, job_id: str, temp_paths: li
     """Nara videos: a line the timeline speeds up (or the editor slows down) is voiced again AT that speed (fewer frames per phoneme:
     the pitch stays natural, unlike ffmpeg's atempo). The new clip is used for the render only (`render_audio_path`); the project
     keeps the normal clip and length (editor, cache). What the engine cannot reach (about 1.35-1.5x) is left to atempo (sc.tempo =
-    the rest). Lines are voiced one by one through the engine slot, so this adds time: ~0.12-0.17 s per second of speech."""
-    n = 0
+    the rest). Lines are voiced NARA_MAX_PARALLEL at a time (the engine's own slot limits the whole process)."""
     t = time.time()
+    todo = []
     for sc in scenes:
         i = sc.audio_index
         if i is None or abs(sc.tempo - 1.0) < 0.02:
@@ -525,12 +525,24 @@ def native_speed(segments: list[dict], scenes: list, job_id: str, temp_paths: li
         sg = segments[i]
         if sg.get("silent") or not sg.get("audio_path") or not nara_tts.is_nara_voice(sg.get("voice")):
             continue
+        todo.append((sc, sg, os.path.join(OUTPUT_DIR, f"voice_{job_id}_{i + 1}_x{audio_ext()}")))
+
+    def one(item):
+        sc, sg, path = item
         check_cancelled(job_id)
-        path = os.path.join(OUTPUT_DIR, f"voice_{job_id}_{i + 1}_x{audio_ext()}")
         try:
-            dur = nara_tts.synthesize(sg["translated_text"], path, sg["voice"], speed=sc.tempo)
+            return nara_tts.synthesize(sg["translated_text"], path, sg["voice"], speed=sc.tempo)
+        except JobCancelled:
+            raise
         except Exception as exc:   # the normal clip + atempo still work: never fail the video here
-            print(f"  nara: native speed failed for line {i + 1} ({exc}); using the normal speed-up", flush=True)
+            print(f"  nara: native speed failed for line {sc.audio_index + 1} ({exc}); using the normal speed-up", flush=True)
+            return None
+
+    with ThreadPoolExecutor(max_workers=max(int(os.getenv("NARA_MAX_PARALLEL", "1")), 1)) as pool:
+        durs = list(pool.map(one, todo))
+    n = 0
+    for (sc, sg, path), dur in zip(todo, durs):
+        if dur is None:
             continue
         temp_paths.append(path)
         want = sc.audio_len   # what the timeline planned for this line

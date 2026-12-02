@@ -831,7 +831,7 @@ than 3.8), 3.5 Flash-Lite weaker (a Thai letter leaked into a line) = last. 3.7 
 Prices added to `usage.DEFAULT_PRICES` (3.7 and 3.5 Flash are not on Google's page: assumed = 3.8 Flash, marked assumed). Test: `test_text_models.py`.
 Open: a whole film answered by different models in different parts may vary a little in wording; minutes are still kept when ALL models fail.
 
-### Standard voices: Azure + Nara Mini on our CPU (2026-12-03, branch `feature/nara-standard-voices`, NOT committed, NOT deployed)
+### Standard voices: Azure + Nara Mini on our CPU (2026-12-03, deployed the same day)
 Owner's spec: Standard quality offers **6 voices**: Azure Nilar (f) / Thiha (m) + Nara Mini v1 **Shoon, Thazin (f), Ko Banyar, Htet Myat (m)**
 (YeeNyunn/nara-mini-v1, Apache-2.0, Kokoro-style ONNX, runs on the server CPU, ~0 cost). Same Standard minutes and price whichever voice. Text stays Gemini;
 High quality unchanged.
@@ -879,6 +879,13 @@ High quality unchanged.
   Azure: detection 39 / 23 s, transcribe + translate **246 / 134 s (Gemini Flash-Lite AND 3.8 Flash were busy / timing out during this run, not Nara)**,
   pre-fit 32 / 99 s, voice 71 / 7 s (113 lines on 2 threads), native speed 31 / -, fit rounds skipped by the time budget / 41 s, render 47 / 44 s.
   Of 113 lines 62 were sped up by the timeline. NOT listened to by anyone yet.
+- **LIVE on Contabo (deployed 2026-12-03)**: models in `/opt/movie-recap/models/nara-mini-v1` (OUTSIDE `data/`, so not in the nightly backup;
+  `NARA_MODEL_DIR` in `.env`), fetched on the server with `download-nara` in 48 s. **Measured on the server (8 shared vCPU, ~5x slower per line than the
+  M2):** one line on 1 thread = 1.0x real time, 2 threads 1.54x, 4 threads 1.78x; several lines side by side scale much better: 4 lines x 1 thread
+  = 3.1x, 6 x 1 = 4.6x, 2 x 2 = 2.3x. So the server runs `NARA_THREADS=1`, `NARA_MAX_PARALLEL=4` (Nara never takes more than 4 of the 8 cores, for ALL
+  Nara videos together), `NARA_MAX_JOBS=3`. The native-speed step now voices its lines in parallel too (it was one by one: ~real time here).
+  Estimate (NOT yet measured with a real video on the server): an 8.4-min recap = ~500 s of speech + ~250 s re-voiced at speed -> ~4 min of voice
+  work at 3.1x when alone; three Nara videos at once share the 4 cores (slower each). Watch the first real Standard + Nara videos' times.
 - **Backups**: `data/models/` (0.73 GB) sits inside `data/`, which the nightly backup tars: exclude it there (re-downloadable) or set `NARA_MODEL_DIR`
   outside `data/` before deploying.
 - **Editor** (owner, 2026-12-03): on a Standard video the Characters panel offers all 6 voices (with samples); picking a voice of the other engine
@@ -928,7 +935,7 @@ then a full-pipeline test like the budget plan.
 
 ## 8. Changelog
 
-- 2026-12-03: Standard quality gets 6 voices: Azure Nilar / Thiha + 4 Nara Mini voices on our CPU (0 THB, native speed, no engine switch mid-video, Nara queue slots, admin per-voice counts, optional heard-back score). Not committed, not deployed.
+- 2026-12-03: Standard quality gets 6 voices: Azure Nilar / Thiha + 4 Nara Mini voices on our CPU (0 THB, native speed, English words spoken, all 6 in the editor, no engine switch mid-video, Nara queue slots, admin per-voice counts, optional heard-back score). Deployed to Contabo (NARA_THREADS=1, NARA_MAX_PARALLEL=4, NARA_MAX_JOBS=3).
 - 2026-12-02: cost research (competitor Studio99, Flash-Lite vs 3.5 Flash-Lite, budget plan 0.71 THB/min, open-source Burmese voices); owner picked Nara Mini for a free-plan voice on the server CPU. See "Cost research 2026-12-02".
 
 ### Reviews: admin can watch the reviewed video (2026-12-01)
