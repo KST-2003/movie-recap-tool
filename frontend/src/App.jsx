@@ -12,7 +12,7 @@ import { voiceLabel } from './voiceNames.js';
 import PreviewStudio, { ASPECTS } from './PreviewStudio.jsx';
 import CaptionStyleControls from './CaptionStyleControls.jsx';
 import { DEFAULT_CAPTION_STYLE } from './captionFonts.js';
-import Shell, { InviteBox, ReferralBox } from './Shell.jsx';
+import Shell, { ReferralBox } from './Shell.jsx';
 import ProfilePage from './ProfilePage.jsx';
 import UsageDashboard from './UsageDashboard.jsx';
 import HistoryPage from './HistoryPage.jsx';
@@ -1632,8 +1632,8 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       {view === 'help' && <FaqPage />}
       {(view === 'profile' || visitedPages.profile) && <div hidden={view !== 'profile'}>
         <ProfilePage apiBase={API_BASE} account={account} active={view === 'profile'} refreshKey={usageKey} onUsage={() => setView('usage')} onHelp={() => setView('help')}
-          onLogout={() => logout()} onDeleteAccount={() => setShowDelete(true)}>
-          {account && !account.is_admin && <><ReferralBox account={account} /><InviteBox account={account} onInvite={makeInvite} /></>}
+          onLogout={() => logout()} onDeleteAccount={() => setShowDelete(true)} onInvite={makeInvite}>
+          {account && !account.is_admin && <ReferralBox account={account} />}
         </ProfilePage></div>}
       {(view === 'usage' || visitedPages.usage) && <div hidden={view !== 'usage'}>
         <button type="button" onClick={() => setView('profile')} className="mb-3 text-sm font-medium text-violet-600 hover:underline">← {tr('Profile')}</button>

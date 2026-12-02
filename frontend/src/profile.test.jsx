@@ -43,3 +43,17 @@ describe('profile page', () => {
     expect(screen.queryByText('Limits')).toBeNull();
   });
 });
+
+describe('invite card', () => {
+  it('shows a big Get my invite code button, then the code with the friends count', async () => {
+    mockApi('plus');
+    const onInvite = vi.fn().mockResolvedValue();
+    const account = { email: 'kyaw', plan: 'plus', used_seconds: 0, daily_minutes: 100, month_used_seconds: 0, monthly_minutes: 2000 };
+    const { rerender } = render(<ProfilePage apiBase="" account={account} onInvite={onInvite} onUsage={() => {}} onHelp={() => {}} onLogout={() => {}} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Get my invite code' }));
+    expect(onInvite).toHaveBeenCalledOnce();
+    rerender(<ProfilePage apiBase="" account={{ ...account, my_invite: { code: 'RC-K7M2PQ9X', joined: 3 } }} onInvite={onInvite} onUsage={() => {}} onHelp={() => {}} onLogout={() => {}} />);
+    expect(screen.getByText('RC-K7M2PQ9X')).toBeTruthy();
+    expect(screen.getByText('Friends who joined with it: 3')).toBeTruthy();
+  });
+});

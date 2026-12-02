@@ -42,6 +42,41 @@ const POLICY = [
     'အတု သို့မဟုတ် ထပ်ခါတင်သော ငွေလွှဲပြေစာများကို ငြင်းပယ်ပြီး အကောင့်ကို ရပ်ဆိုင်းနိုင်ပါသည်။'],
 ];
 
+// Invite friends (owner, 2026-12-03: marketing, so a big card near the top). The code is made on the first tap (onInvite ->
+// POST /api/referral/mine); then it is shown large with Copy and Share (the phone's share sheet when the browser has one).
+function InviteCard({ invite, onInvite, L }) {
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const make = async () => { setBusy(true); try { await onInvite(); } catch (e) { /* stays a button */ } finally { setBusy(false); } };
+  const message = invite ? L(`Make Burmese recap videos with Recat Studio. Use my invite code ${invite.code} when you log in.`,
+    `Recat Studio ဖြင့် မြန်မာ recap ဗီဒီယိုများ ပြုလုပ်ပါ။ Login ဝင်သည့်အခါ ကျွန်ုပ်၏ ဖိတ်ခေါ်ကုဒ် ${invite.code} ကို ထည့်ပါ။`) : '';
+  const copy = async () => { try { await navigator.clipboard.writeText(invite.code); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch (e) { /* ignore */ } };
+  const share = async () => { try { await navigator.share({ title: 'Recat Studio', text: message }); } catch (e) { /* cancelled */ } };
+  return (
+    <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-pink-400 via-violet-500 to-violet-600 p-5 text-white shadow-pop">
+      <div aria-hidden="true" className="pointer-events-none absolute -right-6 -top-6 h-28 w-28 rounded-full bg-white/15" />
+      <div aria-hidden="true" className="pointer-events-none absolute -bottom-10 right-16 h-24 w-24 rounded-full bg-popcorn/30" />
+      <p className="text-lg font-bold">🎁 {L('Invite your friends', 'သူငယ်ချင်းများကို ဖိတ်ခေါ်ပါ')}</p>
+      <p className="mt-1 max-w-md text-sm text-white/90">{L('Share your code. Friends type it when they log in for the first time.', 'သင့်ကုဒ်ကို မျှဝေပါ။ သူငယ်ချင်းများ ပထမဆုံး login ဝင်သည့်အခါ ထည့်ရပါမည်။')}</p>
+      {!invite ? (
+        <button type="button" disabled={busy} onClick={make}
+          className="mt-4 w-full rounded-2xl bg-white px-5 py-3.5 text-base font-bold text-violet-700 shadow-lg transition-transform hover:scale-[1.02] active:scale-95 disabled:opacity-60 sm:w-auto">
+          {busy ? '…' : L('Get my invite code', 'ကျွန်ုပ်၏ ဖိတ်ခေါ်ကုဒ် ရယူရန်')}
+        </button>
+      ) : (
+        <div className="mt-4 space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-2xl bg-white/95 px-4 py-2.5 font-mono text-xl font-bold tracking-wider text-violet-700 sm:text-2xl">{invite.code}</span>
+            <button type="button" onClick={copy} className="rounded-2xl bg-white/20 px-4 py-3 text-sm font-semibold hover:bg-white/30 active:scale-95">{copied ? L('Copied', 'ကူးပြီး') : L('Copy', 'ကူးရန်')}</button>
+            {typeof navigator !== 'undefined' && navigator.share && <button type="button" onClick={share} className="rounded-2xl bg-white px-4 py-3 text-sm font-bold text-violet-700 active:scale-95">{L('Share', 'မျှဝေရန်')}</button>}
+          </div>
+          <p className="text-sm text-white/90">{L(`Friends who joined with it: ${invite.joined}`, `ဤကုဒ်ဖြင့် ဝင်ရောက်လာသော သူငယ်ချင်း: ${invite.joined}`)}</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function Card({ title, children, action }) {
   return (
     <section className="rounded-3xl border border-violet-100 bg-white p-4 sm:p-5 shadow-card">
@@ -63,7 +98,7 @@ function Bar({ label, used, limit, unit }) {
   );
 }
 
-export default function ProfilePage({ apiBase, account, active = true, refreshKey, onUsage, onHelp, onLogout, onDeleteAccount, children }) {
+export default function ProfilePage({ apiBase, account, active = true, refreshKey, onUsage, onHelp, onLogout, onDeleteAccount, onInvite, children }) {
   const { tr, lang } = useI18n();
   const my = lang === 'my';
   const L = (en, mm) => (my ? mm : en);
@@ -101,6 +136,8 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
           </div>
         </div>
       </section>
+
+      {account && !account.is_admin && onInvite && <InviteCard invite={account.my_invite} onInvite={onInvite} L={L} />}
 
       {/* usage summary */}
       <Card title={L('Usage', 'အသုံးပြုမှု')} action={<button type="button" onClick={onUsage} className="rounded-full bg-violet-50 px-3 py-1.5 text-xs font-semibold text-violet-600 hover:bg-violet-100">{L('Usage details', 'အသေးစိတ် ကြည့်ရန်')} →</button>}>
