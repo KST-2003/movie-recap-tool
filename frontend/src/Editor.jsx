@@ -57,10 +57,10 @@ export default function Editor({ project, videoRef, busy, onApply, finish = null
   const [movedTo, setMovedTo] = useState({}); // character -> character its lines were moved to (shown in the 'move all lines' select)
   const liveCount = (sid) => lines.filter((l) => l.speaker === sid).length;
   const isStandard = /^(azure|nara)/.test(String(project.tts_model || ''));
-  // Standard: Azure (Nilar = 'Kore', Thiha = 'Charon') + Nara voices ('nara:<voice>'). ONE engine per video: never Nara and Azure mixed.
+  // Standard: Azure (Moe Moe = 'Kore', Ko Ko = 'Charon') + Nara voices ('nara:<voice>'). ONE engine per video: never Nara and Azure mixed.
   const stdList = standardVoices.length ? standardVoices : [
-    { id: 'Kore', name: 'Nilar', engine: 'azure', gender: 'female', sample_url: '/api/azure-samples/female.wav' },
-    { id: 'Charon', name: 'Thiha', engine: 'azure', gender: 'male', sample_url: '/api/azure-samples/male.wav' }];
+    { id: 'Kore', name: 'Moe Moe', name_my: 'မိုးမိုး', engine: 'azure', gender: 'female', sample_url: '/api/azure-samples/female.wav' },
+    { id: 'Charon', name: 'Ko Ko', name_my: 'ကိုကို', engine: 'azure', gender: 'male', sample_url: '/api/azure-samples/male.wav' }];
   const maleNames = new Set(voices.filter((v) => v.gender === 'male').map((v) => v.name));
   const stdOf = (name, gender) => {   // any stored voice -> the Standard voice it plays as (a Gemini name stands for its gender on Azure)
     if (stdList.some((v) => v.id === name)) return name;
@@ -88,7 +88,7 @@ export default function Editor({ project, videoRef, busy, onApply, finish = null
   const narrChanged = isStandard && speakerIds.length === 0 && narrVoice !== stdOf(project.voice);
   const voicesChanged = speakerIds.some((s) => speakerVoices[s] !== project.speakers[s].voice);
   const isGpu = String(project.tts_model || '').startsWith('voxcpm') && narrators.length > 0;   // Voice set B: only the GPU narrators exist
-  const narratorOf = (id) => narrators.find((n) => n.id === id) || gpuLooks.find((n) => n.id === id);   // set B: narrators + GPU character voices   // Standard (Azure): only two voices exist, Nilar (female) and Thiha (male)
+  const narratorOf = (id) => narrators.find((n) => n.id === id) || gpuLooks.find((n) => n.id === id);   // set B: narrators + GPU character voices   // Standard (Azure): only two voices exist, Moe Moe (female) and Ko Ko (male)
   // ----- blur track: WHEN the original subtitle band is blurred (source seconds). Default = the whole film; split + delete where there is no subtitle -----
   const bandKnown = !!project.fx?.subtitle_rect;
   const normBlur = (list) => {
@@ -394,7 +394,7 @@ export default function Editor({ project, videoRef, busy, onApply, finish = null
         <div className="mt-3 rounded-2xl bg-violet-50/60 border border-violet-200 p-3 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
           <span className="font-semibold text-ink">{tr('Voice')}</span>
           <Select size="sm" className="w-48" value={narrVoice} onChange={setNarrVoice}
-            options={stdList.map((x) => ({ value: x.id, label: `${x.name} (${tr(x.gender)})` }))} />
+            options={stdList.map((x) => ({ value: x.id, label: `${lang === 'my' && x.name_my ? x.name_my : x.name} (${tr(x.gender)})` }))} />
           <button type="button" onClick={() => onPlaySample({ name: `std-${stdEntry(narrVoice).id}`, sample_url: stdEntry(narrVoice).sample_url })} title={tr('Play a sample of this voice')}
             className="w-7 h-7 rounded-full bg-violet-100 hover:bg-violet-200 text-ink text-xs flex items-center justify-center">
             {playingVoice === `std-${stdEntry(narrVoice).id}` ? '■' : '🔊'}
@@ -409,8 +409,8 @@ export default function Editor({ project, videoRef, busy, onApply, finish = null
           <p className="text-xs text-ink-soft mb-2">{tr("Characters: each keeps one voice for the whole film. Change a voice, then re-render (only that character's lines are re-voiced).")}</p>
           {isStandard && stdList.some((x) => engineOf(x.id) === 'nara') && stdList.some((x) => engineOf(x.id) === 'azure') && (
             <p className={`text-xs mb-2 ${engineMoved ? 'text-amber-700' : 'text-ink-faint'}`}>{tr(engineMoved
-              ? 'The other characters were moved to the same kind of voice: Shoon, Thazin, Ko Banyar and Htet Myat are never mixed with Nilar and Thiha in one video.'
-              : 'Shoon, Thazin, Ko Banyar and Htet Myat are never mixed with Nilar and Thiha in one video: choosing one kind moves every character to it.')}</p>
+              ? 'The other characters were moved to the same kind of voice: Hla Hla, Nwe Nwe, Zayar and Kaung are never mixed with Moe Moe and Ko Ko in one video.'
+              : 'Hla Hla, Nwe Nwe, Zayar and Kaung are never mixed with Moe Moe and Ko Ko in one video: choosing one kind moves every character to it.')}</p>
           )}
           <div className="flex flex-wrap gap-3">
             {speakerIds.map((sid) => (
@@ -435,7 +435,7 @@ export default function Editor({ project, videoRef, busy, onApply, finish = null
                     const e = stdEntry(cur);
                     return (<>
                       <Select size="sm" className="w-44" value={cur} onChange={(v) => pickStd(sid, v)}
-                        options={stdList.map((x) => ({ value: x.id, label: `${x.name} (${tr(x.gender)})` }))} />
+                        options={stdList.map((x) => ({ value: x.id, label: `${lang === 'my' && x.name_my ? x.name_my : x.name} (${tr(x.gender)})` }))} />
                       <button type="button" onClick={() => onPlaySample({ name: `std-${e.id}`, sample_url: e.sample_url })} title={tr('Play a sample of this voice')}
                         className="w-7 h-7 rounded-full bg-violet-100 hover:bg-violet-200 text-ink text-xs flex items-center justify-center">
                         {playingVoice === `std-${e.id}` ? '■' : '🔊'}

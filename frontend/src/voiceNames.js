@@ -1,6 +1,6 @@
 // Burmese DISPLAY names for the 30 Gemini voices (owner, 2026-11-14: "Zephyr, Kore..." mean nothing to our users).
 // Display only: the real voice name (the key) is what the server, stored projects, sample files and the clip cache use.
-// Nilar / Thiha are NOT used here: they are the two Standard (Azure) voices. [Burmese script, Latin spelling]
+// Moe Moe / Ko Ko are NOT used here: they are the two Standard (Azure) voices. [Burmese script, Latin spelling]
 export const VOICE_NAMES = {
   // female
   Zephyr: ['နှင်း', 'Hnin'], Kore: ['သီရိ', 'Thiri'], Leda: ['မေ', 'May'], Aoede: ['စု', 'Su'], Callirrhoe: ['ခင်', 'Khin'],

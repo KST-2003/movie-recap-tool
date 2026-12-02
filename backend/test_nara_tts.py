@@ -275,7 +275,7 @@ R._count_standard(acc, {"voice_type": "nara:ko-banyar"}, {"nara/ko-banyar": {"ch
 R._count_standard(acc, {"voice_type": "Kore"}, {"azure/neural": {"chars": 6000}}, 3.0)
 view = R._standard_view(acc, usage.prices(), 35.0)
 rows = {r["voice"]: r for r in view["rows"]}
-ok(rows["Ko Banyar"]["engine"] == "nara" and rows["Ko Banyar"]["thb"] == 0 and rows["Nilar"]["thb"] == round(6000 * 15 / 1e6 * 35, 2)
+ok(rows["Zayar"]["engine"] == "nara" and rows["Zayar"]["thb"] == 0 and rows["Moe Moe"]["thb"] == round(6000 * 15 / 1e6 * 35, 2)
    and view["azure_thb_saved"] == round(10000 * 15 / 1e6 * 35, 2) and view["nara_minutes"] == 5.0,
    "admin: minutes per Standard voice, Nara at 0 THB and its saving at the Azure price")
 

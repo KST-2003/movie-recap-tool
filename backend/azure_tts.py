@@ -1,6 +1,6 @@
 """Azure Neural TTS: the pool's LAST fallback, for RECAP videos only (one narrator).
 Burmese has just two Azure voices (my-MM-NilarNeural female, my-MM-ThihaNeural male), so a Gemini voice is mapped by gender
-(Kore -> Nilar, Charon -> Thiha). No emotion / character directions (they are dropped), so it is never used for full movies (see
+(Kore -> Moe Moe, Charon -> Ko Ko). No emotion / character directions (they are dropped), so it is never used for full movies (see
 tts_pool: mode). Chosen because it is accepted for recap (owner listened, 2026-11-10: clear, constant voice) and has very high
 throughput (default 200 requests/s on S0; checked: 12 parallel requests in 1.4 s, heard-back clarity 0.98-1.00).
 Needs AZURE_SPEECH_KEY + AZURE_SPEECH_REGION (server side only; never in the frontend or git). AZURE_TTS=0 turns it off.

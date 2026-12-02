@@ -780,7 +780,7 @@ def _count_standard(acc: dict, params: dict, u: dict, minutes: float):
         chars = sum(v.get("chars", 0) for v in nara.values())
         cpu = sum(v.get("cpu_s", 0.0) for v in nara.values())
     elif azure:
-        key = "Nilar + Thiha (full movie)" if params.get("mode") == "full" else standard_voices.name_of(params.get("voice_type"))
+        key = "Moe Moe + Ko Ko (full movie)" if params.get("mode") == "full" else standard_voices.name_of(params.get("voice_type"))
         engine, chars, cpu = "azure", azure.get("chars", 0), 0.0
     else:
         return

@@ -14,6 +14,7 @@ import CaptionStyleControls from './CaptionStyleControls.jsx';
 import { DEFAULT_CAPTION_STYLE } from './captionFonts.js';
 import Shell, { ReferralBox } from './Shell.jsx';
 import ProfilePage from './ProfilePage.jsx';
+import TrimPanel from './TrimPanel.jsx';
 import UsageDashboard from './UsageDashboard.jsx';
 import HistoryPage from './HistoryPage.jsx';
 import TopUpPage from './TopUpPage.jsx';
@@ -234,8 +235,8 @@ function ProcessingPanel({ upload, progress, elapsed, subsOnly, deviceJob }) {
 }
 
 const AZURE_STANDARD = [   // Standard voices when the server does not list them (older server): the two Azure voices
-  { id: 'Kore', name: 'Nilar', engine: 'azure', gender: 'female', sample_url: '/api/azure-samples/female.wav' },
-  { id: 'Charon', name: 'Thiha', engine: 'azure', gender: 'male', sample_url: '/api/azure-samples/male.wav' },
+  { id: 'Kore', name: 'Moe Moe', name_my: 'မိုးမိုး', engine: 'azure', gender: 'female', sample_url: '/api/azure-samples/female.wav' },
+  { id: 'Charon', name: 'Ko Ko', name_my: 'ကိုကို', engine: 'azure', gender: 'male', sample_url: '/api/azure-samples/male.wav' },
 ];
 
 function AppSession({ notice, setNotice, onSessionEnd }) {
@@ -348,7 +349,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   const [voiceGender, setVoiceGender] = useState('female');
   const [voiceQuality, setVoiceQuality] = useState('standard'); // default Standard when the server offers it (owner's rule 2026-11-13; without Azure `standard` below is false = High quality). 'premium' = Gemini (30 voices, emotion) | 'standard' = Azure (2 voices, cheaper, more usage)
   const [standardOk, setStandardOk] = useState(false);
-  // Standard voices from the server: 2 Azure (ids Kore = Nilar, Charon = Thiha) + up to 4 Nara voices on our CPU (ids "nara:<voice>").
+  // Standard voices from the server: 2 Azure (ids Kore = Moe Moe, Charon = Ko Ko) + up to 4 Nara voices on our CPU (ids "nara:<voice>").
   const [standardVoices, setStandardVoices] = useState(AZURE_STANDARD);
   const [standardFullNara, setStandardFullNara] = useState(false);   // server option: Nara voices also for full movies
   const standardFor = (gender, list = standardVoices) => (list.find((v) => v.gender === gender) || list[0] || AZURE_STANDARD[gender === 'male' ? 1 : 0]).id;
@@ -505,6 +506,26 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     v.src = sourceUrl;
     return () => { v.removeEventListener('loadedmetadata', done); v.removeAttribute('src'); v.load(); };
   }, [sourceUrl]);
+  // Part of the chosen video to use (owner, 2026-12-03): a video longer than the user may use (minutes left / the 10-minute
+  // limit) is cut on this device to the part they choose, and a file over the upload limit (200 MB) is made smaller first.
+  const maxUploadMb = account?.max_upload_mb || 200;
+  const allowedSeconds = (() => {
+    const cap = account?.max_video_seconds || 600;
+    if (!account) return cap;
+    const left = account.plan === 'free' && account.free ? account.free.left : account.remaining_seconds;
+    return Number.isFinite(left) ? Math.max(0, Math.min(cap, left)) : cap;
+  })();
+  const trimByMinutes = allowedSeconds < (account?.max_video_seconds || 600);
+  const [trimRange, setTrimRange] = useState(null);   // { start, end } in seconds, or null = whole video
+  const needsTrim = !!(videoFile && srcSeconds && allowedSeconds >= 1 && srcSeconds > allowedSeconds + 1);
+  useEffect(() => {
+    setTrimRange(needsTrim ? { start: 0, end: Math.min(srcSeconds, Math.floor(allowedSeconds) - 0.5) } : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [videoFile, srcSeconds, needsTrim]);
+  const tooBigFile = !!(videoFile && videoFile.size > maxUploadMb * 1024 * 1024);
+  const uploadAbort = useRef(null);    // AbortController of the running upload (Cancel stops the upload itself)
+  const prepareCancel = useRef(null);  // cancels the on-device cut / shrink step
+
   const cancelled = useRef(false);
   const sessionAlive = useRef(true);
   const activeRenderSignal = useRef(null);
@@ -682,6 +703,10 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       alert(tr('Please select a video file.'));
       return;
     }
+    if (videoFile && srcSeconds && allowedSeconds < 1) {
+      setErrorMessage(tr('Your available minutes are not enough for this video.'));
+      return;
+    }
 
     cancelled.current = false;
     activeJob.current = '';
@@ -693,12 +718,38 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     setTimeline([]);
     setProject(null);
 
+    // cut to the chosen part / shrink below the upload limit on this device first (nothing changes when the file already fits)
+    let uploadFile = videoFile;
+    if ((trimRange && needsTrim) || tooBigFile) {
+      try {
+        setUpload(null);
+        setProgress({ pct: 0, stage: tr('Preparing the video on this device') });
+        const { prepareVideo } = await import('./prepareUpload.js');
+        uploadFile = await prepareVideo(videoFile, {
+          start: needsTrim && trimRange ? trimRange.start : 0, end: needsTrim && trimRange ? trimRange.end : null,
+          duration: srcSeconds, maxBytes: maxUploadMb * 1024 * 1024, cancelRef: prepareCancel,
+          onProgress: (stage, f) => setProgress({ pct: 0, stage: stage === 'shrink'
+            ? tr('Making the video smaller on this device: {n}%', { n: Math.round(f * 100) })
+            : tr('Cutting the chosen part: {n}%', { n: Math.round(f * 100) }) }),
+        });
+      } catch (error) {
+        setLoading(false);
+        if (error.cancelled || cancelled.current) { showError({ cancelled: true }); return; }
+        console.error('prepare failed', error);
+        setErrorMessage(error.tooBig
+          ? tr('This video is larger than {mb} MB and this device cannot make it smaller. Please choose a shorter part or a smaller video.', { mb: maxUploadMb })
+          : tr('This device could not cut the video. Please cut it in your gallery first, then choose it again.'));
+        return;
+      }
+      if (cancelled.current) { setLoading(false); showError({ cancelled: true }); return; }
+    }
+
     const formData = new FormData();
-    if (linkInfo && linkInfo.file === videoFile) {   // fetched from a link: the server already has it
+    if (linkInfo && linkInfo.file === videoFile && uploadFile === videoFile) {   // fetched from a link: the server already has it
       formData.append('link_id', linkInfo.id);
       formData.append('link_title', linkInfo.title);
     } else {
-      formData.append('video_file', videoFile);
+      formData.append('video_file', uploadFile);
     }
     if (customLogo) formData.append('custom_logo', customLogo);
     formData.append('voice_type', voiceType);
@@ -742,9 +793,20 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     try {
       setUpload(0);
       setProgress({ pct: 0, stage: tr('Uploading') });
-      const { data: started } = await axios.post(`${API_BASE}/api/jobs`, formData, {
-        onUploadProgress: (e) => e.total && setUpload(Math.round((100 * e.loaded) / e.total)),
-      });
+      const controller = new AbortController();
+      uploadAbort.current = controller;
+      let started;
+      try {
+        ({ data: started } = await axios.post(`${API_BASE}/api/jobs`, formData, {
+          signal: controller.signal,
+          onUploadProgress: (e) => e.total && setUpload(Math.round((100 * e.loaded) / e.total)),
+        }));
+      } catch (error) {
+        if (cancelled.current || error.name === 'CanceledError' || error.code === 'ERR_CANCELED') throw Object.assign(new Error('Cancelled'), { cancelled: true });
+        throw error;
+      } finally {
+        uploadAbort.current = null;
+      }
       setUpload(null);
       setProgress({ pct: 0, stage: tr('Queued') });
       await followJob(started.job_id);
@@ -760,6 +822,8 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
 
   const cancelJob = async () => {
     cancelled.current = true;
+    uploadAbort.current?.abort();      // stop an upload that is still sending (the video was never created)
+    try { prepareCancel.current?.(); } catch (e) { /* not running */ }
     pollAbort.current?.abort();
     if (activeRenderSignal.current) activeRenderSignal.current.aborted = true;
     if (activeJob.current) {
@@ -1188,6 +1252,16 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
                   <p className="mt-1 text-xs text-emerald-700 break-words">{tr('From {site}: {title}', { site: linkInfo.site, title: linkInfo.title || tr('video') })}</p>
                 )}
               </div>}
+              {videoFile && srcSeconds && allowedSeconds < 1 && (
+                <p className="mt-3 rounded-2xl bg-rose-50 px-3 py-2 text-xs text-rose-700">{tr('You have no minutes left for a new video.')}</p>
+              )}
+              {needsTrim && trimRange && (
+                <TrimPanel sourceUrl={sourceUrl} duration={srcSeconds} allowed={Math.floor(allowedSeconds) - 0.5} byMinutes={trimByMinutes} range={trimRange} onRange={setTrimRange}
+                  sizeNote={tooBigFile ? tr('Only this part is uploaded. If it is still larger than {mb} MB, this device makes it smaller first.', { mb: maxUploadMb }) : ''} />
+              )}
+              {!needsTrim && tooBigFile && (
+                <p className="mt-3 rounded-2xl bg-amber-50 px-3 py-2 text-xs text-amber-800">{tr('This file is larger than {mb} MB, so this device makes it smaller before uploading. This can take a few minutes.', { mb: maxUploadMb })}</p>
+              )}
             </div>
 
             <div>
@@ -1290,7 +1364,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
                 {standardVoices.map((sv) => (
                   <div key={sv.id} className={`min-w-0 p-1.5 sm:p-2 rounded-xl sm:rounded-2xl border ${voiceType === sv.id ? 'border-violet-400 bg-violet-100/40' : 'border-violet-100 bg-violet-50/50 hover:bg-violet-50'}`}>
                     <button type="button" aria-pressed={voiceType === sv.id} onClick={() => { setVoiceGender(sv.gender); setVoiceType(sv.id); }} className="w-full text-left">
-                      <span className="font-semibold text-xs sm:text-sm block truncate">{sv.name}</span>
+                      <span className="font-semibold text-xs sm:text-sm block truncate">{lang === 'my' && sv.name_my ? sv.name_my : sv.name}</span>
                       <span className="text-[10px] sm:text-xs text-violet-600 capitalize"><span className="sm:hidden">{tr(sv.gender)}</span><span className="hidden sm:inline">{tr('{gender} Burmese voice', { gender: tr(sv.gender) })}</span></span>
                     </button>
                     <button type="button" onClick={() => playSample({ name: `std-${sv.id}`, sample_url: sv.sample_url })} className="mt-1 sm:mt-2 text-[11px] sm:text-xs text-violet-600 hover:text-ink">
@@ -1300,7 +1374,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
                 ))}
               </div>
               {filmMode === 'full' && String(voiceType).startsWith('nara:') && !standardFullNara && (
-                <p className="mt-2 text-xs text-ink-soft">{tr('Full movies use Nilar (female) and Thiha (male) for now.')}</p>
+                <p className="mt-2 text-xs text-ink-soft">{tr('Full movies use Moe Moe (female) and Ko Ko (male) for now.')}</p>
               )}
             </div>
           ) : (<>

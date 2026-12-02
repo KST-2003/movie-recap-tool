@@ -1,12 +1,12 @@
 """Nara Mini v1 (YeeNyunn/nara-mini-v1, Apache-2.0): four Burmese voices that run on OUR server CPU (no API, ~0 cost).
 
-Part of the Standard voice quality next to Azure (Nilar / Thiha): the user picks one of 6 voices; a video uses ONE engine from start
+Part of the Standard voice quality next to Azure (Moe Moe / Ko Ko): the user picks one of 6 voices; a video uses ONE engine from start
 to end (never Azure for some lines and Nara for others). Measured 2026-12-02 on the M2 Air: a whole 8.4-min recap (101 lines, 410 s
 of speech) in 51 s with 4 threads, 71 s with 2, no failed line (research/nara_cpu_test.json).
 
 Model files: NARA_MODEL_DIR (default <DATA_DIR>/models/nara-mini-v1) / onnx/<voice>/{encoder.onnx, decoder.onnx, voice.json}, one pair of
 ONNX models per voice (~190 MB each). `python manage.py download-nara` fetches them (or copies them from a local folder). Without them
-the Nara voices are simply not offered (Standard shows only Nilar / Thiha).
+the Nara voices are simply not offered (Standard shows only Moe Moe / Ko Ko).
 The text frontend (Burmese pronunciation rules, numbers, names) is VENDORED in backend/nara_frontend/ (Apache-2.0, LICENSE + NOTICE
 there), so the server never runs code it downloaded. Only English words need Misaki + eSpeak (eSpeak is GPL): optional, not in our
 requirements; without it Latin-letter words are left out of the speech (NARA_ENGLISH=0 forces that).
@@ -36,10 +36,10 @@ VOICE_IDS = ("shoon", "thazin", "ko-banyar", "htet-myat")
 # Display names + gender. Gender is NOT stated by the model page: set from our pitch measurement (pitch.py, median F0 of the
 # standard sample) and the owner's ear; see CLAUDE.md "Standard voices: Azure + Nara".
 VOICES = {
-    "shoon": {"name": "Shoon", "gender": "female"},
-    "thazin": {"name": "Thazin", "gender": "female"},
-    "ko-banyar": {"name": "Ko Banyar", "gender": "male"},
-    "htet-myat": {"name": "Htet Myat", "gender": "male"},
+    "shoon": {"name": "Hla Hla", "name_my": "လှလှ", "gender": "female"},
+    "thazin": {"name": "Nwe Nwe", "name_my": "နွယ်နွယ်", "gender": "female"},
+    "ko-banyar": {"name": "Zayar", "name_my": "ဇေယျာ", "gender": "male"},
+    "htet-myat": {"name": "Kaung", "name_my": "ကောင်း", "gender": "male"},
 }
 
 
@@ -388,7 +388,7 @@ def job_uses_nara(params: dict | None) -> bool:
         return is_nara(edit.get("tts_model"))
     if p.get("voice_quality") != "standard" or not is_nara_voice(p.get("voice_type")):
         return False
-    # full movie: only with the later option NARA_FULL_MOVIE=1 (main.create_job maps the voice to Nilar / Thiha otherwise)
+    # full movie: only with the later option NARA_FULL_MOVIE=1 (main.create_job maps the voice to Moe Moe / Ko Ko otherwise)
     return p.get("mode", "recap") != "full" or os.getenv("NARA_FULL_MOVIE", "0") == "1"
 
 

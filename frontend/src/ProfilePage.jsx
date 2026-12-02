@@ -137,7 +137,7 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
         </div>
       </section>
 
-      {account && !account.is_admin && onInvite && <InviteCard invite={account.my_invite} onInvite={onInvite} L={L} />}
+      {account && !account.is_admin && account.plan !== 'free' && onInvite && <InviteCard invite={account.my_invite} onInvite={onInvite} L={L} />}
 
       {/* usage summary */}
       <Card title={L('Usage', 'အသုံးပြုမှု')} action={<button type="button" onClick={onUsage} className="rounded-full bg-violet-50 px-3 py-1.5 text-xs font-semibold text-violet-600 hover:bg-violet-100">{L('Usage details', 'အသေးစိတ် ကြည့်ရန်')} →</button>}>
@@ -179,7 +179,7 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
               return (
                 <div key={p.id} className={`flex flex-col rounded-2xl border p-4 ${current ? 'border-violet-400 bg-violet-50 ring-2 ring-violet-200' : 'border-violet-100 bg-white'}`}>
                   <div className="flex items-center justify-between"><PlanBadge plan={p.id} />{current && <span className="text-[11px] font-semibold text-violet-600">{L('Your plan', 'သင့် Plan')}</span>}</div>
-                  {!isNative && <p className="mt-2 text-lg font-bold text-ink">{p.price_ks ? <>{ks(p.price_ks)}<span className="text-xs font-normal text-ink-soft"> / {L('month', 'လ')}</span></> : L('Free', 'အခမဲ့')}</p>}
+                  {<p className="mt-2 text-lg font-bold text-ink">{p.price_ks ? <>{ks(p.price_ks)}<span className="text-xs font-normal text-ink-soft"> / {L('month', 'လ')}</span></> : L('Free', 'အခမဲ့')}</p>}
                   <ul className="mt-2 space-y-1 text-xs text-ink-soft">
                     {p.id === 'free'
                       ? <li>• {L(`${clock(p.free_seconds)} of video per device`, `စက်တစ်လုံးလျှင် ဗီဒီယို ${clock(p.free_seconds)}`)}</li>

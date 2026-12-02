@@ -1,7 +1,7 @@
 import json
 import shutil
 from config import (ALLOW_SIGNUP, FULL_MODE_MAX_SPEEDUP, CORS_ORIGINS, DEFAULT_DAILY_MINUTES, FREE_RERENDERS, RERENDER_PERCENT,
-                    LOGOS_DIR, MAX_ACTIVE_JOBS_PER_USER, MAX_UPLOAD_MB, MAX_VIDEO_MINUTES,
+                    LOGOS_DIR, LINK_MAX_MB, MAX_ACTIVE_JOBS_PER_USER, MAX_UPLOAD_MB, MAX_VIDEO_MINUTES,
                     OUTPUT_DIR, SIGNED_URL_SECONDS, UPLOAD_DIR)
 
 import os
@@ -160,6 +160,7 @@ def _quota(user: User) -> dict:
             "monthly_minutes": user.monthly_minutes, "month_used_seconds": round(month_used),
             "month_remaining_seconds": round(month_left), "day_remaining_seconds": round(day_left),
             "upload_blocked_seconds": 0 if user.is_admin else round(blocked),
+            "max_upload_mb": MAX_UPLOAD_MB, "max_video_seconds": MAX_VIDEO_MINUTES * 60,   # the app trims / shrinks a video to these before uploading
             "referral_code": None if user.is_admin else referrals.code_of(user),
             "my_invite": referrals.my_invite(user),
             "unlock_request": unlock_state,
@@ -533,7 +534,7 @@ def link_fetch_video(body: LinkBody, user: User = Depends(auth.current_user)):
     _link_calls[user.id] = calls + [now]
     link_fetch.sweep(UPLOAD_DIR)
     try:
-        got = link_fetch.fetch(body.url, UPLOAD_DIR, user.id, MAX_UPLOAD_MB, MAX_VIDEO_MINUTES * 60)
+        got = link_fetch.fetch(body.url, UPLOAD_DIR, user.id, LINK_MAX_MB, MAX_VIDEO_MINUTES * 60)
     except link_fetch.LinkError as exc:
         print(f"[link] user {user.id}: refused ({exc})", flush=True)
         raise HTTPException(status_code=400, detail=str(exc))
@@ -617,7 +618,7 @@ def create_job(
     import standard_voices
     if voice_quality == "standard":
         if nara_tts.is_nara_voice(voice_type) and mode == "full" and not standard_voices.full_movie_nara():
-            # full movie on Standard = Nilar / Thiha by character gender (Nara for full movies is a later option, NARA_FULL_MOVIE)
+            # full movie on Standard = Moe Moe / Ko Ko by character gender (Nara for full movies is a later option, NARA_FULL_MOVIE)
             voice_type = "Charon" if nara_tts.gender_of(voice_type) == "male" else "Kore"
         if output == "dub" and not standard_voices.usable(voice_type):
             raise HTTPException(status_code=400, detail="The Standard voice is not available right now.")
@@ -1191,8 +1192,8 @@ def rerender(job_id: str, body: RerenderBody, user: User = Depends(auth.current_
     if std_project and speakers:   # a full movie: every character's voice must be of ONE engine (never Nara and Azure in one video)
         kinds = {standard_voices.engine_of(sp.get("voice")) for sp in speakers.values()}
         if len(kinds) > 1:
-            raise HTTPException(status_code=400, detail="One video uses one kind of voice: choose all voices from Shoon, Thazin, Ko Banyar, "
-                                                        "Htet Myat, or all from Nilar, Thiha.")
+            raise HTTPException(status_code=400, detail="One video uses one kind of voice: choose all voices from Hla Hla, Nwe Nwe, Zayar, "
+                                                        "Kaung, or all from Moe Moe, Ko Ko.")
         engine = _edit_engine(project.get("tts_model"), next(iter(speakers.values())).get("voice") or voice, params)
     edit_lines = []
     for l in lines:

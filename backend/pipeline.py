@@ -186,7 +186,7 @@ def clip_voice(voice: str, path: str | None = None, model: str | None = None) ->
         return voice   # "nara:<voice>" is already unique to the Nara engine
     if voxcpm_tts.is_vox(model):
         return f"{voice}|voxcpm"   # a GPU narrator clip (never reused by a Gemini / Azure video)
-    # Azure has two voices: every Gemini voice name maps to Nilar (female) or Thiha (male), so the key uses the AZURE voice
+    # Azure has two voices: every Gemini voice name maps to Moe Moe (female) or Ko Ko (male), so the key uses the AZURE voice
     # (Puck and Charon lines with the same text are the same clip, and a Standard editor that offers only 2 voices hits the cache).
     return f"{azure_tts.azure_voice(voice)}|azure" if azure_tts.is_azure(model) else voice
 

@@ -126,7 +126,7 @@ function AccountBox({ account, onLogout, onDeleteAccount, onReferral, onInvite, 
             </>}
           {!isNative && <div className="flex justify-between text-[11px] text-ink-soft"><span>{tr('Bought minutes')}</span><span className="text-ink font-medium">{Math.floor(mins(account.credit_seconds))} {tr('min')}</span></div>}
           {!account.is_admin && <ReferralBox account={account} onReferral={onReferral} />}
-          {!account.is_admin && onInvite && <InviteBox account={account} onInvite={onInvite} />}
+          {!account.is_admin && account.plan !== 'free' && onInvite && <InviteBox account={account} onInvite={onInvite} />}
           {account.expires_at && (() => {
             const days = Math.ceil((new Date(account.expires_at) - Date.now()) / 86400000);
             return (

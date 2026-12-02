@@ -27,7 +27,7 @@ export default function PresetEditor({ apiBase = '', initial, admin = false, sav
   const [set, setSet] = useState({ ...PRESET_DEFAULTS, ...(initial?.settings || {}), captionStyle: { ...DEFAULT_CAPTION_STYLE, ...(initial?.settings?.captionStyle || {}) } });
   const [voices, setVoices] = useState([]);
   const [standardOk, setStandardOk] = useState(true);
-  const [standardVoices, setStandardVoices] = useState([{ id: 'Kore', name: 'Nilar', gender: 'female' }, { id: 'Charon', name: 'Thiha', gender: 'male' }]);
+  const [standardVoices, setStandardVoices] = useState([{ id: 'Kore', name: 'Moe Moe', gender: 'female' }, { id: 'Charon', name: 'Ko Ko', gender: 'male' }]);
   const [separationOk, setSeparationOk] = useState(true);
   const [ownFile, setOwnFile] = useState(null);
   const [ownUrl, setOwnUrl] = useState('');
