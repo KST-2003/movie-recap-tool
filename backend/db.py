@@ -57,6 +57,7 @@ class User(Base):
     expires_at = Column(DateTime(timezone=True))                    # the login works until then (months chosen by the admin); empty = no end date
     referral_code_id = Column(Integer, index=True)                  # the admin's referral code this account came with (referrals.py); empty = none
     referred_at = Column(DateTime(timezone=True))                   # when the code was attached
+    plan = Column(String(8), default="pro", nullable=False)          # free | plus | pro (plans.py); accounts made before plans existed are "pro"
     created_at = Column(DateTime(timezone=True), default=utcnow)
 
 
@@ -106,6 +107,7 @@ class UserDevice(Base):
     first_ip = Column(String(64))
     first_seen = Column(DateTime(timezone=True), default=utcnow)
     last_seen = Column(DateTime(timezone=True), default=utcnow)
+    free_used_seconds = Column(Float, default=0.0, nullable=False)   # free plan: video seconds this device has used (lifetime, plans.py)
 
 
 class Job(Base):
@@ -245,13 +247,18 @@ for _col, _ddl in (("is_superadmin", "is_superadmin BOOLEAN NOT NULL DEFAULT 0" 
                    ("status", "status VARCHAR(16) NOT NULL DEFAULT 'active'"), ("status_reason", "status_reason VARCHAR(300)"),
                    ("device_limit", "device_limit INTEGER NOT NULL DEFAULT 0"), ("expires_at", "expires_at TIMESTAMP"), ("fail_reset_at", "fail_reset_at TIMESTAMP"),
                    ("is_trial", "is_trial BOOLEAN NOT NULL DEFAULT 0" if DATABASE_URL.startswith("sqlite") else "is_trial BOOLEAN NOT NULL DEFAULT FALSE"),
-                   ("referral_code_id", "referral_code_id INTEGER"), ("referred_at", "referred_at TIMESTAMP")):
+                   ("referral_code_id", "referral_code_id INTEGER"), ("referred_at", "referred_at TIMESTAMP"),
+                   ("plan", "plan VARCHAR(8) NOT NULL DEFAULT 'pro'")):
     if _col not in _user_cols:
         with engine.begin() as _conn:
             _conn.execute(text(f"ALTER TABLE users ADD COLUMN {_ddl}"))
             if _col == "status":   # accounts disabled before statuses existed become "deactivated"
                 _conn.execute(text("UPDATE users SET status = 'deactivated' WHERE is_active = 0 OR is_active = false" if not DATABASE_URL.startswith("sqlite")
                                    else "UPDATE users SET status = 'deactivated' WHERE is_active = 0"))
+
+if "free_used_seconds" not in {c["name"] for c in inspect(engine).get_columns("user_devices")}:
+    with engine.begin() as _conn:
+        _conn.execute(text("ALTER TABLE user_devices ADD COLUMN free_used_seconds FLOAT NOT NULL DEFAULT 0"))
 
 if "credit_seconds" not in {c["name"] for c in inspect(engine).get_columns("users")}:
     with engine.begin() as _conn:
@@ -334,12 +341,20 @@ def keeps_minutes(never_started: bool) -> bool:
 
 
 def refund_credit(s, job: "Job") -> None:
-    """Give a failed / cancelled video's bought minutes back to the user (once: the job's credit is zeroed)."""
+    """Give a failed / cancelled video's bought minutes back to the user (once: the job's credit is zeroed). Also gives a free-plan
+    device its seconds back (same rule: only when the caller decided the video is refunded, db.keeps_minutes)."""
     if job.credit_seconds:
         user = s.get(User, job.user_id)
         if user is not None:
             user.credit_seconds = (user.credit_seconds or 0.0) + job.credit_seconds
         job.credit_seconds = 0.0
+    p = dict(job.params or {})
+    if p.get("free_seconds"):
+        dev = s.get(UserDevice, p.get("free_device_row")) if p.get("free_device_row") else None
+        if dev is not None:
+            dev.free_used_seconds = max(0.0, (dev.free_used_seconds or 0.0) - float(p["free_seconds"]))
+        p["free_seconds"] = 0.0   # also no longer counts toward the per-IP day cap
+        job.params = p
 
 
 def add_usage(job_id: str, usage: dict) -> None:

@@ -1,5 +1,5 @@
 // Helpers for the Capacitor shell (iPhone / Android app). On the normal website `isNative` is false and nothing here is used.
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { Directory, Filesystem } from '@capacitor/filesystem';
@@ -7,6 +7,20 @@ import { Share } from '@capacitor/share';
 import { StatusBar, Style } from '@capacitor/status-bar';
 
 export const isNative = Capacitor.isNativePlatform();
+
+// A device id that survives clearing the app's web storage (free plan: 2 minutes per DEVICE, plans.py). Uses the Capacitor Device plugin
+// (Android: ANDROID_ID, stays across reinstalls of the same signed app; iOS: identifierForVendor, resets only when every app of ours is
+// removed) WHEN the native build has it; @capacitor/device is not in the current builds, so this returns null until a new native build
+// adds it (npm i @capacitor/device && npm run cap:sync). The website keeps the random id in localStorage.
+export async function nativeDeviceId() {
+  if (!isNative || !Capacitor.isPluginAvailable('Device')) return null;
+  try {
+    const Device = registerPlugin('Device');
+    const { identifier } = await Device.getId();
+    const id = String(identifier || '').replace(/[^A-Za-z0-9_-]/g, '');
+    return id.length >= 8 ? `n-${id}`.slice(0, 64) : null;
+  } catch { return null; }
+}
 
 const CHUNK = 3 * 1024 * 1024;   // 3 MB per piece: a 100 MB video is never held as one huge base64 string
 

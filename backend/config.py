@@ -40,4 +40,10 @@ TRUST_PROXY = os.getenv("TRUST_PROXY", "").lower() in ("1", "true")   # behind N
 SIGNED_URL_SECONDS = int(os.getenv("SIGNED_URL_SECONDS", "3600"))
 # Failed / cancelled videos: minutes are NOT given back once the video has started (owner's rule 2026-11-14: the tokens are paid).
 # 1 = the old behaviour (always refunded). A video cancelled while still waiting in line is refunded either way.
+# Plans (plans.py): free = Standard voice only, per-DEVICE lifetime seconds; plus = Standard + GPU voices; pro = everything.
+FREE_DEVICE_SECONDS = float(os.getenv("FREE_DEVICE_SECONDS", "120"))          # free plan: video seconds per device, for the device's whole lifetime
+FREE_IP_SECONDS_PER_DAY = float(os.getenv("FREE_IP_SECONDS_PER_DAY", "600"))  # free plan: video seconds per caller IP per UTC day (all devices on it)
+PLUS_GEMINI_FALLBACK = os.getenv("PLUS_GEMINI_FALLBACK", "0").strip().lower() in ("1", "true", "yes")   # a Plus GPU video may fall back to Gemini
+FREE_ACCOUNT_DAILY_MINUTES = int(os.getenv("FREE_ACCOUNT_DAILY_MINUTES", "100000"))     # the shared free login's ACCOUNT limits (the real limit is per device)
+FREE_ACCOUNT_MONTHLY_MINUTES = int(os.getenv("FREE_ACCOUNT_MONTHLY_MINUTES", "1000000"))
 REFUND_UNFINISHED = os.getenv("REFUND_UNFINISHED", "0").strip().lower() in ("1", "true", "yes")

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
-import { isNative, saveToDevice, saveVideoToPhotos } from './native.js';
+import { isNative, nativeDeviceId, saveToDevice, saveVideoToPhotos } from './native.js';
 import axios from 'axios';
 import Editor from './Editor.jsx';
 import Mascot from './Mascot.jsx';
@@ -12,7 +12,8 @@ import { voiceLabel } from './voiceNames.js';
 import PreviewStudio, { ASPECTS } from './PreviewStudio.jsx';
 import CaptionStyleControls from './CaptionStyleControls.jsx';
 import { DEFAULT_CAPTION_STYLE } from './captionFonts.js';
-import Shell from './Shell.jsx';
+import Shell, { InviteBox, ReferralBox } from './Shell.jsx';
+import ProfilePage from './ProfilePage.jsx';
 import UsageDashboard from './UsageDashboard.jsx';
 import HistoryPage from './HistoryPage.jsx';
 import TopUpPage from './TopUpPage.jsx';
@@ -110,7 +111,7 @@ function AuthScreen({ onAuth, notice }) {
     setBusy(true);
     setError('');
     try {
-      const { data } = await axios.post(`${API_BASE}/api/auth/login`, { email: username.trim(), password, device_id: deviceId(), referral_code: referral.trim() || null });
+      const { data } = await axios.post(`${API_BASE}/api/auth/login`, { email: username.trim(), password, device_id: (await nativeDeviceId()) || deviceId(), referral_code: referral.trim() || null });
       onAuth(data);
     } catch (err) {
       setError(trs(err.response?.data?.detail) || tr('Could not reach the server.'));
@@ -499,6 +500,14 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   // High quality is full right now for a video this long (same rule as the upload's check) and Standard exists: that card is
   // disabled with a red "Busy" tag and the form moves to Standard. Without Standard nothing is disabled (the upload explains).
   const premiumBusy = standardOk && !!queue?.premium_busy;
+  // Plans (2026-12-03): free = Standard only, plus = Standard + the natural (GPU) voices, pro = everything. Locked choices stay visible
+  // with a Plus / Pro tag; the server refuses them anyway (plans.py).
+  const userPlan = account?.plan || 'pro';
+  const premiumLocked = standardOk && (userPlan === 'free' || (userPlan === 'plus' && !narrators.length));   // plus without GPU voices = only Pro voices left
+  const premiumNeeds = userPlan === 'free' && narrators.length ? 'Plus' : 'Pro';
+  const setALocked = userPlan === 'plus';
+  useEffect(() => { if (premiumLocked && voiceQuality === 'premium') { setVoiceQuality('standard'); setVoiceType((v) => (standardVoices.some((x) => x.id === v) ? v : standardFor(voiceGender))); } }, [premiumLocked, voiceQuality]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (setALocked && voiceSet === 'a') setVoiceSet('b'); }, [setALocked, voiceSet]);
   useEffect(() => {
     if (premiumBusy && voiceQuality === 'premium' && !loading) {
       setVoiceQuality('standard');
@@ -749,7 +758,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     // Users get calm notices, never raw errors: texts written for users (limits, busy, paused) come through; anything else (network, 500, code errors) is a generic notice. The admin sees the real error in the job log.
     const status = error.response?.status;
     const detail = error.response?.data?.detail;
-    const userText = typeof detail === 'string' && [400, 402, 413, 429, 503].includes(status) ? detail : (!error.response && error.message && /busy|refunded|minutes/i.test(error.message) ? error.message : '');
+    const userText = typeof detail === 'string' && [400, 402, 403, 413, 429, 503].includes(status) ? detail : (!error.response && error.message && /busy|refunded|minutes/i.test(error.message) ? error.message : '');
     const shown = isNative ? userText.replace(/\s*Please top up minutes to make it\./, '') : userText;   // the store app has no top-up: no call to buy
     setErrorMessage(shown ? trs(shown) : tr('We could not complete this just now. Our team has been notified. Please try again a little later.'));
   };
@@ -953,9 +962,10 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   // the admin turned maintenance mode on: the Create page shows a notice instead of the form (a video in progress or just finished stays on screen)
   const maintenance = !!queue?.maintenance && !loading && !resultVideoUrl;
 
+  const makeInvite = async () => { const { data } = await axios.post(`${API_BASE}/api/referral/mine`); setAccount((a) => (a ? { ...a, my_invite: data } : a)); };
   return (
     <Shell view={view} setView={setView} menuOpen={menuOpen} onMenuChange={setMenuOpen} account={account} onLogout={() => logout()} onDeleteAccount={() => setShowDelete(true)}
-      onInvite={async () => { const { data } = await axios.post(`${API_BASE}/api/referral/mine`); setAccount((a) => (a ? { ...a, my_invite: data } : a)); }}>
+      onInvite={makeInvite}>
       {showDelete && <DeleteAccountDialog apiBase={API_BASE} onClose={() => setShowDelete(false)} onDeleted={() => { setShowDelete(false); logout(tr('Your account was deleted. Thank you for using Recat.')); }} />}
       {splash && <Splash onDone={() => setSplash(false)} />}
       {dragOver && view === 'create' && (
@@ -1233,10 +1243,12 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
               <div className="grid gap-2 sm:grid-cols-2">
                 {[['standard', 'Standard', standardVoices.length > 2 ? '{n} clear Burmese voices, no emotion. Cheaper and almost always available.' : 'Two clear Burmese voices (female / male), no emotion. Cheaper and almost always available.'],
                   ['premium', 'High quality', narrators.length ? 'Natural narrator voices. Full movies: choose voice set A (30 voices, emotion) or B (natural voices).' : '30 voices to choose from, with emotion. Uses more of your allowance.']].map(([q, title, text]) => (
-                  <button key={q} type="button" onClick={() => { setVoiceQuality(q); if (q === 'standard' && !standardVoices.some((v) => v.id === voiceType)) { setVoiceType(standardFor(voiceGender)); } if (q === 'premium' && String(voiceType).startsWith('nara:')) { setVoiceType(voiceGender === 'male' ? 'Charon' : 'Kore'); } }}
+                  <button key={q} type="button" onClick={() => { if (q === 'premium' && premiumLocked) return; setVoiceQuality(q); if (q === 'standard' && !standardVoices.some((v) => v.id === voiceType)) { setVoiceType(standardFor(voiceGender)); } if (q === 'premium' && String(voiceType).startsWith('nara:')) { setVoiceType(voiceGender === 'male' ? 'Charon' : 'Kore'); } }}
                     aria-pressed={voiceQuality === q}
-                    disabled={q === 'premium' && premiumBusy}
-                    className={`relative text-left rounded-2xl border-2 p-3 pr-11 transition-all duration-300 ${q === 'premium' && premiumBusy
+                    disabled={q === 'premium' && (premiumBusy || premiumLocked)}
+                    className={`relative text-left rounded-2xl border-2 p-3 pr-11 transition-all duration-300 ${q === 'premium' && premiumLocked
+                      ? 'border-violet-100 bg-white/70 text-ink-faint cursor-not-allowed'
+                      : q === 'premium' && premiumBusy
                       ? 'border-red-200 bg-red-50/60 text-ink-faint cursor-not-allowed'
                       : voiceQuality === q
                       ? 'border-violet-500 bg-gradient-to-br from-violet-500 to-violet-400 text-white shadow-pop sm:-translate-y-0.5'
@@ -1246,10 +1258,12 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
                       <svg key={String(voiceQuality === q)} viewBox="0 0 20 20" className={`h-3.5 w-3.5 ${voiceQuality === q ? 'animate-pop' : ''}`} fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M4 10.5l4 4 8-9" /></svg>
                     </span>
                     <span className="flex items-center gap-2 text-sm font-semibold">{tr(title)}
-                      {q === 'premium' && premiumBusy && <span className="rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">{tr('Busy')}</span>}
+                      {q === 'premium' && premiumLocked && <PlanLock need={premiumNeeds} />}
+                      {q === 'premium' && premiumBusy && !premiumLocked && <span className="rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">{tr('Busy')}</span>}
                     </span>
-                    <span className={`block text-xs mt-0.5 ${q === 'premium' && premiumBusy ? 'text-red-600' : voiceQuality === q ? 'text-white/90' : 'text-ink-soft'}`}>
-                      {tr(q === 'premium' && premiumBusy ? 'Fully booked right now. Please use Standard, or try High quality again later.' : text, { n: standardVoices.length })}</span>
+                    {q === 'premium' && premiumLocked && <span className="block text-xs mt-0.5 text-ink-soft">{tr(premiumNeeds === 'Plus' ? 'Part of the Plus and Pro plans.' : 'Part of the Pro plan.')}</span>}
+                    {!(q === 'premium' && premiumLocked) && <span className={`block text-xs mt-0.5 ${q === 'premium' && premiumBusy ? 'text-red-600' : voiceQuality === q ? 'text-white/90' : 'text-ink-soft'}`}>
+                      {tr(q === 'premium' && premiumBusy ? 'Fully booked right now. Please use Standard, or try High quality again later.' : text, { n: standardVoices.length })}</span>}
                   </button>
                 ))}
               </div>
@@ -1283,8 +1297,10 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
               <div className="grid gap-2 sm:grid-cols-2">
                 {[['a', 'Voice set A', '30 voices, with emotion (angry, sad, scared…).'],
                   ['b', 'Voice set B', 'Natural voices, faster. No emotion.']].map(([k, title, text]) => (
-                  <button key={k} type="button" onClick={() => setVoiceSet(k)} aria-pressed={voiceSet === k}
-                    className={`relative text-left rounded-2xl border-2 p-3 pr-11 transition-all duration-300 ${voiceSet === k
+                  <button key={k} type="button" onClick={() => { if (!(k === 'a' && setALocked)) setVoiceSet(k); }} aria-pressed={voiceSet === k} disabled={k === 'a' && setALocked}
+                    className={`relative text-left rounded-2xl border-2 p-3 pr-11 transition-all duration-300 ${k === 'a' && setALocked
+                      ? 'border-violet-100 bg-white/70 text-ink-faint cursor-not-allowed'
+                      : voiceSet === k
                       ? 'border-violet-500 bg-gradient-to-br from-violet-500 to-violet-400 text-white shadow-pop sm:-translate-y-0.5'
                       : 'border-violet-100 bg-white text-ink opacity-80 hover:opacity-100 hover:border-violet-300'}`}>
                     <span aria-hidden="true" className={`absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full border-2 ${voiceSet === k ? 'border-white bg-white text-violet-600' : 'border-violet-200 bg-white text-transparent'}`}>
@@ -1294,6 +1310,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
                       <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${k === 'a'
                         ? (voiceSet === k ? 'bg-white text-violet-600' : 'bg-violet-500 text-white')
                         : (voiceSet === k ? 'bg-popcorn text-ink' : 'bg-popcorn/70 text-ink')}`}>{tr(k === 'a' ? 'Recommended' : 'Beta')}</span>
+                      {k === 'a' && setALocked && <PlanLock need="Pro" />}
                     </span>
                     <span className={`block text-xs mt-0.5 ${voiceSet === k ? 'text-white/90' : 'text-ink-soft'}`}>{tr(text)}</span>
                   </button>
@@ -1600,10 +1617,24 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       {(view === 'history' || visitedPages.history) && <div hidden={view !== 'history'}><HistoryPage apiBase={API_BASE} active={view === 'history'} refreshKey={usageKey} onOpen={openJob} /></div>}
       {!isNative && (view === 'topup' || visitedPages.topup) && <div hidden={view !== 'topup'}><TopUpPage apiBase={API_BASE} active={view === 'topup'} onChanged={refreshAccount} /></div>}
       {view === 'help' && <FaqPage />}
-      {(view === 'usage' || visitedPages.usage) && <div hidden={view !== 'usage'}><UsageDashboard apiBase={API_BASE} active={view === 'usage'} refreshKey={usageKey} expiresAt={account?.expires_at || null} /></div>}
+      {(view === 'profile' || visitedPages.profile) && <div hidden={view !== 'profile'}>
+        <ProfilePage apiBase={API_BASE} account={account} active={view === 'profile'} refreshKey={usageKey} onUsage={() => setView('usage')} onHelp={() => setView('help')}
+          onLogout={() => logout()} onDeleteAccount={() => setShowDelete(true)}>
+          {account && !account.is_admin && !account.is_trial && <><ReferralBox account={account} /><InviteBox account={account} onInvite={makeInvite} /></>}
+        </ProfilePage></div>}
+      {(view === 'usage' || visitedPages.usage) && <div hidden={view !== 'usage'}>
+        <button type="button" onClick={() => setView('profile')} className="mb-3 text-sm font-medium text-violet-600 hover:underline">← {tr('Profile')}</button>
+        <UsageDashboard apiBase={API_BASE} active={view === 'usage'} refreshKey={usageKey} expiresAt={account?.expires_at || null} /></div>}
       {(view === 'presets' || visitedPages.presets) && <div ref={presetsPageRef} hidden={view !== 'presets'}><PresetsPage apiBase={API_BASE} active={view === 'presets'} onUse={(p) => { applyPreset(p); setView('create'); }} /></div>}
     </Shell>
   );
+}
+
+// A locked choice: still shown, with the plan that includes it (plans.py decides on the server).
+function PlanLock({ need }) {
+  const { tr } = useI18n();
+  return <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-violet-700" title={tr(need === 'Plus' ? 'Part of the Plus and Pro plans.' : 'Part of the Pro plan.')}>
+    <svg viewBox="0 0 20 20" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><rect x="4" y="9" width="12" height="8" rx="2" /><path d="M7 9V6.5a3 3 0 0 1 6 0V9" /></svg>{need}</span>;
 }
 
 export default function App() {

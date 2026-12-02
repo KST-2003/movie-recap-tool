@@ -13,6 +13,8 @@ export const SITE = {
     hours: '',      // e.g. 'Mon-Sat, 9:00-18:00 (Thailand time)'
   },
   // Shown on the Pricing page. Keep in sync with admin Settings -> Pricing (the app always shows the current price).
+  // Monthly plans (owner, 2026-12-03). Keep in sync with admin Settings -> Pricing (plus_price_ks / pro_price_ks) and the minutes in plans.py.
+  plans: { plusKs: 250000, proKs: 350000, minutesDay: 100, minutesMonth: 2000, freeMinutes: 2 },
   pricePerMinuteTHB: 5,
   packs: [30, 60, 100, 200],
   maxVideoMinutes: 10,

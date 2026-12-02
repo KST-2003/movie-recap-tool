@@ -14,6 +14,27 @@ export default function Pricing() {
 
       <section className="px-4 py-6">
         <div className="mx-auto max-w-5xl">
+          <Reveal className="mb-6 text-center">
+            <h2 className="font-display text-2xl font-semibold sm:text-3xl">{p.plansTitle}</h2>
+            <p className="mx-auto mt-2 max-w-xl text-sm text-ink-soft">{p.plansSub}</p>
+          </Reveal>
+          <div className="mb-14 grid gap-4 md:grid-cols-3">
+            {p.plansList.map((pl, i) => {
+              const ks = pl.id === 'plus' ? SITE.plans.plusKs : pl.id === 'pro' ? SITE.plans.proKs : 0;
+              const hot = pl.id === 'pro';
+              const fill = (t) => t.replace('{free}', SITE.plans.freeMinutes).replace('{day}', SITE.plans.minutesDay).replace('{month}', SITE.plans.minutesMonth.toLocaleString('en-US'));
+              return (
+                <Reveal key={pl.id} delay={i * 90} className={`rounded-3xl p-6 hover:-translate-y-1.5 hover:shadow-lift ${hot ? 'bg-gradient-to-br from-violet-600 to-fuchsia-500 text-white shadow-pop' : 'bg-white shadow-card'}`}>
+                  <div className="font-display text-xl font-semibold">{pl.name}</div>
+                  <div className={`mt-2 text-3xl font-semibold ${hot ? '' : 'text-violet-700'}`}>{ks ? <>{ks.toLocaleString('en-US')} <span className="text-sm font-medium">Ks {p.perMonth}</span></> : p.freePrice}</div>
+                  <ul className={`mt-4 space-y-2 text-sm ${hot ? 'text-white/90' : 'text-ink-soft'}`}>
+                    {pl.f.map((t) => <li key={t} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0" />{fill(t)}</li>)}
+                  </ul>
+                </Reveal>
+              );
+            })}
+          </div>
+
           <Reveal className="mx-auto mb-10 w-fit rounded-[2rem] bg-white px-10 py-7 text-center shadow-card">
             <div className="text-candy animate-shimmer font-display text-7xl font-semibold leading-none"><Counter to={SITE.pricePerMinuteTHB} /></div>
             <div className="mt-2 text-sm text-ink-soft">{p.priceLabel}</div>

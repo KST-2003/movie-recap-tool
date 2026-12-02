@@ -1,0 +1,186 @@
+import React, { useEffect, useState } from 'react';
+import axios from 'axios';
+import { LangSwitch, useI18n } from './i18n.jsx';
+import { isNative, nativeVersionLabel } from './native.js';
+
+// Profile (owner, 2026-12-03): replaces "My usage" in the menu. A short usage summary (the full page is one tap away: "Usage details"),
+// the plan + the three plans we sell, limits, language, policy guidelines and account actions. Texts carry both languages here
+// (Burmese AI-written, needs a native read). Rule: never name the AI models or providers, never mention how videos are voiced.
+const SITE = 'https://recat-web.bronicon.co';
+export const PLAN_NAMES = { free: ['Free', 'အခမဲ့'], plus: ['Plus', 'Plus'], pro: ['Pro', 'Pro'] };
+
+export function clock(seconds) {
+  const s = Math.max(0, Math.floor(seconds || 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+export function PlanBadge({ plan, className = '' }) {
+  const { lang } = useI18n();
+  const name = (PLAN_NAMES[plan] || PLAN_NAMES.pro)[lang === 'my' ? 1 : 0];
+  const tone = plan === 'pro' ? 'bg-gradient-to-r from-violet-500 to-pink-400 text-white' : plan === 'plus' ? 'bg-violet-100 text-violet-700' : 'bg-slate-100 text-ink-soft';
+  return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${tone} ${className}`}>{name}</span>;
+}
+
+const VOICE_TEXT = {
+  standard: ['Standard voices', 'Standard အသံများ'],
+  natural: ['Natural narrator & character voices', 'သဘာဝကျသော ဇာတ်ကြောင်းပြော နှင့် ဇာတ်ကောင် အသံများ'],
+  high: ['High quality voices with emotion', 'ခံစားချက်ပါသော High quality အသံများ'],
+};
+
+const POLICY = [
+  ['Accounts are made by the admin team. Do not share your password: you are responsible for what is done with your account.',
+    'အကောင့်များကို Admin အဖွဲ့က ဖွင့်ပေးပါသည်။ စကားဝှက်ကို မမျှဝေပါနှင့်။ အကောင့်ဖြင့် လုပ်သမျှအတွက် ပိုင်ရှင်က တာဝန်ယူရပါမည်။'],
+  ['Each video uses minutes for its length. A video that has started keeps its minutes even if it fails or is cancelled; a video still waiting in line gives them back.',
+    'ဗီဒီယိုတစ်ခုစီသည် ၎င်း၏ အရှည်အလိုက် မိနစ်သုံးပါသည်။ စတင်ပြီးသော ဗီဒီယို မအောင်မြင်လျှင် သို့မဟုတ် Cancel လုပ်လျှင် မိနစ် ပြန်မရပါ။ တန်းစီနေဆဲ ဗီဒီယိုမှာ ပြန်ရပါသည်။'],
+  ['Only upload videos you have the right to use. Do not upload content that is illegal, sexual, hateful or harms others.',
+    'အသုံးပြုခွင့်ရှိသော ဗီဒီယိုများကိုသာ တင်ပါ။ ဥပဒေနှင့် မညီသော၊ လိင်ပိုင်းဆိုင်ရာ၊ အမုန်းစကား သို့မဟုတ် အခြားသူကို ထိခိုက်စေသော အကြောင်းအရာများ မတင်ပါနှင့်။'],
+  ['Finished videos are kept for 14 days. Download the ones you want to keep.',
+    'ပြီးသော ဗီဒီယိုများကို ၁၄ ရက် သိမ်းထားပါသည်။ သိမ်းထားလိုသည်များကို Download လုပ်ပါ။'],
+  ['Free videos are limited per device. Trying to get around the limit (new accounts, clearing the app, many devices) can get the device or network blocked.',
+    'အခမဲ့ ဗီဒီယိုများကို စက်တစ်လုံးချင်းစီအလိုက် ကန့်သတ်ထားပါသည်။ ကန့်သတ်ချက်ကို ရှောင်ရန် ကြိုးစားခြင်း (app ကို ရှင်းခြင်း၊ စက်များစွာ သုံးခြင်း) သည် စက် သို့မဟုတ် ကွန်ရက်ကို ပိတ်ခံရနိုင်ပါသည်။'],
+  ['Fake or repeated payment slips are refused and the account can be suspended.',
+    'အတု သို့မဟုတ် ထပ်ခါတင်သော ငွေလွှဲပြေစာများကို ငြင်းပယ်ပြီး အကောင့်ကို ရပ်ဆိုင်းနိုင်ပါသည်။'],
+];
+
+function Card({ title, children, action }) {
+  return (
+    <section className="rounded-3xl border border-violet-100 bg-white p-4 sm:p-5 shadow-card">
+      {(title || action) && <div className="mb-3 flex items-center justify-between gap-3"><h3 className="text-sm font-semibold text-ink">{title}</h3>{action}</div>}
+      {children}
+    </section>
+  );
+}
+
+function Bar({ label, used, limit, unit }) {
+  const pct = limit > 0 ? Math.min(100, (used / limit) * 100) : 100;
+  return (
+    <div>
+      <div className="mb-1 flex justify-between text-xs text-ink-soft"><span>{label}</span><span className="font-medium text-ink">{Math.round(used)} / {limit} {unit}</span></div>
+      <div className="h-2 overflow-hidden rounded-full bg-violet-50">
+        <div className={`h-full rounded-full ${pct >= 100 ? 'bg-rose-400' : pct >= 80 ? 'bg-popcorn' : 'bg-gradient-to-r from-violet-400 to-pink-300'}`} style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}
+
+export default function ProfilePage({ apiBase, account, active = true, refreshKey, onUsage, onHelp, onLogout, onDeleteAccount, children }) {
+  const { tr, lang } = useI18n();
+  const my = lang === 'my';
+  const L = (en, mm) => (my ? mm : en);
+  const [usage, setUsage] = useState(null);
+  const [plans, setPlans] = useState(null);
+  const [policyOpen, setPolicyOpen] = useState(false);
+  const [appVersion, setAppVersion] = useState(null);
+  useEffect(() => { nativeVersionLabel().then(setAppVersion); }, []);
+  useEffect(() => {
+    if (!active) return;
+    axios.get(`${apiBase}/api/usage`).then((r) => setUsage(r.data)).catch(() => {});
+    axios.get(`${apiBase}/api/plans`).then((r) => setPlans(r.data)).catch(() => {});
+  }, [apiBase, active, refreshKey]);
+
+  const plan = account?.plan || 'pro';
+  const free = account?.free;
+  const trial = !!account?.is_trial;
+  const minutes = (s) => (s || 0) / 60;
+  const expires = account?.expires_at ? new Date(account.expires_at) : null;
+  const daysLeft = expires ? Math.ceil((expires - Date.now()) / 86400000) : null;
+  const ks = (n) => `${Number(n).toLocaleString('en-US')} ${L('Ks', 'ကျပ်')}`;
+
+  return (
+    <div className="stagger mx-auto max-w-3xl space-y-4">
+      {/* who + plan */}
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-violet-500 via-violet-400 to-pink-300 p-5 text-white shadow-pop">
+        <div className="flex items-center gap-4">
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white/25 text-2xl font-bold">{(account?.email || '?').slice(0, 1).toUpperCase()}</div>
+          <div className="min-w-0">
+            <p className="truncate text-lg font-semibold">{account?.email}</p>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-white/90">
+              {trial ? <span className="rounded-full bg-amber-100 px-2.5 py-0.5 font-semibold text-amber-700">{tr('Trial User')}</span> : <PlanBadge plan={plan} className="!bg-white/95 !text-violet-700" />}
+              {expires && <span>{L('Valid until', 'သက်တမ်းကုန်ရက်')} {expires.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}{daysLeft != null && daysLeft <= 7 ? ` · ${tr('{n} days left', { n: Math.max(0, daysLeft) })}` : ''}</span>}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* usage summary */}
+      <Card title={L('Usage', 'အသုံးပြုမှု')} action={<button type="button" onClick={onUsage} className="rounded-full bg-violet-50 px-3 py-1.5 text-xs font-semibold text-violet-600 hover:bg-violet-100">{L('Usage details', 'အသေးစိတ် ကြည့်ရန်')} →</button>}>
+        {plan === 'free' && free && (
+          <div className="mb-3 rounded-2xl bg-violet-50 p-3 text-sm text-ink">
+            <b>{L('Free', 'အခမဲ့')}: {L(`${clock(free.left)} left on this device`, `ဤစက်တွင် ${clock(free.left)} ကျန်သည်`)}</b>
+            <p className="mt-1 text-xs text-ink-soft">{L(`Every device gets ${clock(free.device_total)} of free video once. Plus and Pro remove this limit.`,
+              `စက်တစ်လုံးလျှင် အခမဲ့ ဗီဒီယို ${clock(free.device_total)} တစ်ကြိမ်သာ ရပါသည်။ Plus နှင့် Pro တွင် ဤကန့်သတ်ချက် မရှိပါ။`)}</p>
+            {free.ip_left < free.device_left && <p className="mt-1 text-xs text-amber-700">{L('Free videos from your network are almost used up for today.', 'သင့်ကွန်ရက်မှ ယနေ့အတွက် အခမဲ့ ဗီဒီယိုများ ကုန်ခါနီးပါပြီ။')}</p>}
+          </div>
+        )}
+        <div className="grid grid-cols-3 gap-2 text-center">
+          {[[L('Videos this month', 'ယခုလ ဗီဒီယို'), usage ? usage.month_videos : '–'],
+            [L('Videos in total', 'ဗီဒီယို စုစုပေါင်း'), usage ? usage.total_videos : '–'],
+            [L('Minutes this month', 'ယခုလ မိနစ်'), usage ? Math.round(minutes(usage.month_used_seconds)) : '–']].map(([k, v]) => (
+            <div key={k} className="rounded-2xl bg-page p-3"><p className="text-xl font-bold text-ink">{v}</p><p className="mt-0.5 text-[11px] text-ink-soft">{k}</p></div>
+          ))}
+        </div>
+      </Card>
+
+      {/* limits */}
+      {account && !trial && plan !== 'free' && (
+        <Card title={L('Limits', 'ကန့်သတ်ချက်များ')}>
+          <div className="space-y-3">
+            <Bar label={tr('Today')} used={minutes(account.used_seconds)} limit={account.daily_minutes} unit={tr('min')} />
+            <Bar label={tr('This month')} used={minutes(account.month_used_seconds)} limit={account.monthly_minutes} unit={tr('min')} />
+            {!isNative && <div className="flex justify-between text-xs text-ink-soft"><span>{tr('Bought minutes')}</span><span className="font-medium text-ink">{Math.floor(minutes(account.credit_seconds))} {tr('min')}</span></div>}
+            <p className="text-[11px] text-ink-faint">{L('Free editor re-renders: 3 per video, then 40% of the video\'s minutes.', 'Editor ဖြင့် ပြန်လုပ်ခြင်း: ဗီဒီယိုတစ်ခုလျှင် ၃ ကြိမ် အခမဲ့၊ ထို့နောက် ဗီဒီယိုမိနစ်၏ ၄၀% သုံးပါသည်။')}</p>
+          </div>
+        </Card>
+      )}
+
+      {/* plans */}
+      {plans && (
+        <Card title={L('Plans', 'Plan များ')}>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {plans.plans.map((p) => {
+              const current = p.id === plans.current;
+              return (
+                <div key={p.id} className={`flex flex-col rounded-2xl border p-4 ${current ? 'border-violet-400 bg-violet-50 ring-2 ring-violet-200' : 'border-violet-100 bg-white'}`}>
+                  <div className="flex items-center justify-between"><PlanBadge plan={p.id} />{current && <span className="text-[11px] font-semibold text-violet-600">{L('Your plan', 'သင့် Plan')}</span>}</div>
+                  {!isNative && <p className="mt-2 text-lg font-bold text-ink">{p.price_ks ? <>{ks(p.price_ks)}<span className="text-xs font-normal text-ink-soft"> / {L('month', 'လ')}</span></> : L('Free', 'အခမဲ့')}</p>}
+                  <ul className="mt-2 space-y-1 text-xs text-ink-soft">
+                    {p.id === 'free'
+                      ? <li>• {L(`${clock(p.free_seconds)} of video per device`, `စက်တစ်လုံးလျှင် ဗီဒီယို ${clock(p.free_seconds)}`)}</li>
+                      : <li>• {L(`${p.minutes_day} min a day, ${p.minutes_month} a month`, `တစ်ရက် ${p.minutes_day} မိနစ်၊ တစ်လ ${p.minutes_month} မိနစ်`)}</li>}
+                    {p.voices.map((v) => <li key={v}>• {VOICE_TEXT[v][my ? 1 : 0]}</li>)}
+                    <li>• {p.editor ? L('Editor: change lines, voices, look', 'Editor: စာကြောင်း၊ အသံ၊ ပုံစံ ပြင်နိုင်') : L('No editor', 'Editor မပါ')}</li>
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+          <p className="mt-3 text-xs text-ink-soft">{L('To get or renew a plan, contact the admin team. Payment is checked by hand.', 'Plan ရယူရန် သို့မဟုတ် သက်တမ်းတိုးရန် Admin အဖွဲ့ထံ ဆက်သွယ်ပါ။ ငွေပေးချေမှုကို လူကိုယ်တိုင် စစ်ဆေးပါသည်။')}</p>
+        </Card>
+      )}
+
+      {/* language + account */}
+      <Card title={L('Settings', 'ဆက်တင်များ')}>
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-3 text-sm"><span className="text-ink-soft">{L('Language', 'ဘာသာစကား')}</span><LangSwitch /></div>
+          {children}
+        </div>
+      </Card>
+
+      {/* policy */}
+      <Card title={L('Policy guidelines', 'မူဝါဒ လမ်းညွှန်')} action={<button type="button" onClick={() => setPolicyOpen(!policyOpen)} className="text-xs font-semibold text-violet-600">{policyOpen ? L('Hide', 'ပိတ်ရန်') : L('Read', 'ဖတ်ရန်')}</button>}>
+        {policyOpen && <ol className="mb-3 list-decimal space-y-1.5 pl-5 text-xs leading-relaxed text-ink-soft">{POLICY.map(([en, mm]) => <li key={en}>{my ? mm : en}</li>)}</ol>}
+        <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs font-medium">
+          <button type="button" onClick={onHelp} className="text-violet-600 hover:underline">{tr('Help & FAQ')}</button>
+          <a href={`${SITE}/terms`} target="_blank" rel="noreferrer" className="text-violet-600 hover:underline">{L('Terms of service', 'ဝန်ဆောင်မှု စည်းကမ်းချက်များ')}</a>
+          <a href={`${SITE}/privacy`} target="_blank" rel="noreferrer" className="text-violet-600 hover:underline">{L('Privacy policy', 'ကိုယ်ရေးအချက်အလက် မူဝါဒ')}</a>
+        </div>
+      </Card>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 px-1 pb-2">
+        <button type="button" onClick={onLogout} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-ink-soft shadow-card hover:text-violet-600">{tr('Log out')}</button>
+        {account && !account.is_admin && onDeleteAccount && <button type="button" onClick={onDeleteAccount} className="text-xs font-medium text-rose-600/80 hover:text-rose-700 hover:underline">{tr('Delete my account')}</button>}
+      </div>
+      {appVersion && <p className="px-1 text-[10px] text-ink-faint">Recat {appVersion}</p>}
+    </div>
+  );
+}

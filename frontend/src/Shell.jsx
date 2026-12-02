@@ -10,6 +10,7 @@ const ICONS = {
   history: <><rect x="3" y="5" width="18" height="14" rx="3" /><path d="M10 9.5v5l4.5-2.5z" /></>,
   topup: <><rect x="3" y="6" width="18" height="13" rx="3" /><path d="M3 10.5h18M7 15h3" /></>,
   usage: <path d="M5 19V11M12 19V5M19 19v-6" />,
+  profile: <><circle cx="12" cy="8.5" r="3.5" /><path d="M5 19.5c1.2-3.3 3.8-5 7-5s5.8 1.7 7 5" /></>,
   help: <><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.3 2.4c-.5.2-.8.6-.8 1.1v.5M12 16.5h.01" /></>,
   presets: <><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></>,
 };
@@ -18,7 +19,7 @@ const NAV = [
   ['presets', 'Presets', 'Presets'],
   ['history', 'My videos', 'Videos'],
   ['topup', 'Top up', 'Top up'],
-  ['usage', 'My usage', 'Usage'],
+  ['profile', 'Profile', 'Profile'],   // owner, 2026-12-03: replaces "My usage" (the usage details open from the profile)
   ['help', 'Help & FAQ', 'Help'],
 ];
 function Icon({ name, className = 'h-5 w-5' }) {
@@ -30,7 +31,9 @@ function Icon({ name, className = 'h-5 w-5' }) {
 const NAV_SHOWN = isNative ? NAV.filter(([key]) => key !== 'topup') : NAV;
 const TABS = NAV_SHOWN.filter(([key]) => key !== 'help');   // phone bottom bar: Help is in the account sheet instead (no room for a 6th tab)
 
+const PLAN_LABEL = { free: 'Free', plus: 'Plus', pro: 'Pro' };
 const mins = (seconds) => Math.max(0, seconds || 0) / 60;
+const freeClock = (seconds) => { const s = Math.max(0, Math.floor(seconds || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 function Meter({ label, used, limit }) {
   const { tr } = useI18n();
@@ -52,7 +55,7 @@ function Meter({ label, used, limit }) {
 
 // The user's own invite code (2026-12-01): made on first tap (onInvite -> POST /api/referral/mine), then shown with Copy and the number of
 // accounts that joined with it.
-function InviteBox({ account, onInvite }) {
+export function InviteBox({ account, onInvite }) {
   const { tr } = useI18n();
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -72,7 +75,7 @@ function InviteBox({ account, onInvite }) {
 }
 
 // Referral code from an admin: entered once; afterwards only shown. onReferral(code) sends it (App.jsx) and throws the server's text on refusal.
-function ReferralBox({ account, onReferral }) {
+export function ReferralBox({ account, onReferral }) {
   const { tr, trs } = useI18n();
   const [code, setCode] = useState('');
   const [open, setOpen] = useState(false);
@@ -115,8 +118,13 @@ function AccountBox({ account, onLogout, onDeleteAccount, onReferral, onInvite, 
       )}
       {account && !account.is_trial && (
         <div className="space-y-3 rounded-2xl bg-page border border-violet-100 p-3">
-          <Meter label={tr('Today')} used={mins(account.used_seconds)} limit={account.daily_minutes} />
-          <Meter label={tr('This month')} used={mins(account.month_used_seconds)} limit={account.monthly_minutes} />
+          {account.plan && !account.is_admin && <div className="flex justify-between text-[11px] text-ink-soft"><span>{tr('Plan')}</span><span className="font-semibold text-violet-700">{tr(PLAN_LABEL[account.plan] || 'Pro')}</span></div>}
+          {account.plan === 'free'
+            ? <p className="text-xs font-medium text-ink">{tr('Free: {t} left on this device', { t: freeClock(account.free?.left) })}</p>
+            : <>
+              <Meter label={tr('Today')} used={mins(account.used_seconds)} limit={account.daily_minutes} />
+              <Meter label={tr('This month')} used={mins(account.month_used_seconds)} limit={account.monthly_minutes} />
+            </>}
           {!isNative && <div className="flex justify-between text-[11px] text-ink-soft"><span>{tr('Bought minutes')}</span><span className="text-ink font-medium">{Math.floor(mins(account.credit_seconds))} {tr('min')}</span></div>}
           {!account.is_admin && <ReferralBox account={account} onReferral={onReferral} />}
           {!account.is_admin && onInvite && <InviteBox account={account} onInvite={onInvite} />}
@@ -157,7 +165,9 @@ export default function Shell({ view, setView, account, onLogout, onDeleteAccoun
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
   const trial = !!account?.is_trial;
-  const left = account && !trial ? Math.floor(account.remaining_seconds / 60) : null;
+  const freePlan = account?.plan === 'free';
+  const left = account && !trial && !freePlan ? Math.floor(account.remaining_seconds / 60) : null;
+  const navOn = (key) => view === key || (key === 'profile' && view === 'usage');   // the usage details belong to the profile
   const initial = (account?.email || '?').slice(0, 1).toUpperCase();
 
   return (
@@ -167,11 +177,11 @@ export default function Shell({ view, setView, account, onLogout, onDeleteAccoun
         <Brand />
         <nav className="flex flex-col gap-1.5">
           {NAV_SHOWN.map(([key, label]) => (
-            <button key={key} type="button" onClick={() => setView(key)} aria-current={view === key ? 'page' : undefined}
-              className={`group flex items-center gap-3 px-3 py-2.5 rounded-2xl text-sm font-medium text-left ${view === key
+            <button key={key} type="button" onClick={() => setView(key)} aria-current={navOn(key) ? 'page' : undefined}
+              className={`group flex items-center gap-3 px-3 py-2.5 rounded-2xl text-sm font-medium text-left ${navOn(key)
                 ? 'bg-gradient-to-r from-violet-500 to-violet-400 text-white shadow-pop'
                 : 'text-ink-soft hover:bg-violet-50 hover:text-violet-600'}`}>
-              <span className={`flex h-8 w-8 items-center justify-center rounded-xl transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6 ${view === key ? 'bg-white/20' : 'bg-violet-50 text-violet-500'}`}><Icon name={key} className="h-4 w-4" /></span>
+              <span className={`flex h-8 w-8 items-center justify-center rounded-xl transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6 ${navOn(key) ? 'bg-white/20' : 'bg-violet-50 text-violet-500'}`}><Icon name={key} className="h-4 w-4" /></span>
               {tr(label)}
             </button>
           ))}
@@ -184,8 +194,9 @@ export default function Shell({ view, setView, account, onLogout, onDeleteAccoun
         <Brand size="text-lg" icon="h-9 w-9" />
         {left != null && <span className="ml-auto min-w-0 truncate rounded-full bg-violet-50 px-3 py-1 text-xs font-medium text-violet-600">{tr('{n} min left', { n: left })}</span>}
         {trial && <span className="ml-auto min-w-0 truncate rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">{tr('Trial User')}</span>}
+        {freePlan && !trial && <span className="ml-auto min-w-0 truncate rounded-full bg-violet-50 px-3 py-1 text-xs font-medium text-violet-600">{tr('Free: {t} left', { t: freeClock(account.free?.left) })}</span>}
         <button type="button" aria-label={tr('Menu')} aria-expanded={open} onClick={() => setOpen(true)}
-          className={`${left == null && !trial ? 'ml-auto' : ''} h-9 w-9 shrink-0 rounded-full bg-gradient-to-br from-violet-400 to-pink-300 text-sm font-bold text-white shadow-pop`}>{initial}</button>
+          className={`${left == null && !trial && !freePlan ? 'ml-auto' : ''} h-9 w-9 shrink-0 rounded-full bg-gradient-to-br from-violet-400 to-pink-300 text-sm font-bold text-white shadow-pop`}>{initial}</button>
       </header>
       {open && (
         <div className="lg:hidden fixed inset-0 z-50">
@@ -205,9 +216,9 @@ export default function Shell({ view, setView, account, onLogout, onDeleteAccoun
       {/* Phones: bottom tab bar */}
       <nav className="lg:hidden fixed inset-x-0 bottom-0 z-30 flex items-stretch justify-around gap-1 rounded-t-[1.75rem] border-t border-violet-100 bg-white/95 px-3 pt-2 pb-[max(0.5rem,var(--safe-bottom))] shadow-[0_-10px_30px_-12px_rgba(139,92,246,0.3)] backdrop-blur">
         {TABS.map(([key, label, short]) => (
-          <button key={key} type="button" onClick={() => setView(key)} aria-label={tr(label)} aria-current={view === key ? 'page' : undefined}
-            className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-medium ${view === key ? 'bg-violet-100 text-violet-600' : 'text-ink-faint'}`}>
-            <Icon name={key} className={`h-5 w-5 transition-transform duration-300 ${view === key ? 'scale-110 -translate-y-0.5' : ''}`} />
+          <button key={key} type="button" onClick={() => setView(key)} aria-label={tr(label)} aria-current={navOn(key) ? 'page' : undefined}
+            className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-medium ${navOn(key) ? 'bg-violet-100 text-violet-600' : 'text-ink-faint'}`}>
+            <Icon name={key} className={`h-5 w-5 transition-transform duration-300 ${navOn(key) ? 'scale-110 -translate-y-0.5' : ''}`} />
             <span className="max-w-full truncate">{tr(short)}</span>
           </button>
         ))}

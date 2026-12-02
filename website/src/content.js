@@ -118,6 +118,15 @@ export const C = {
       required: 'Please fill in your email and a message.',
     },
     pricing: {
+      plansTitle: 'Monthly plans',
+      plansSub: 'Pick the voices you need. Pay by bank transfer; the admin team turns your plan on.',
+      perMonth: '/ month',
+      plansList: [
+        { id: 'free', name: 'Free', f: ['{free} minutes of video per device', 'Standard voices', 'No editor'] },
+        { id: 'plus', name: 'Plus', f: ['{day} min a day, {month} a month', 'Standard + natural narrator and character voices', 'Editor'] },
+        { id: 'pro', name: 'Pro', f: ['{day} min a day, {month} a month', 'Every voice, also High quality with emotion', 'Editor'] },
+      ],
+      freePrice: 'Free',
       kicker: 'Pricing',
       title: 'Pay for what you make',
       intro: 'Recat Studio is priced in video minutes, so you always know what a video will use before you start.',
@@ -258,6 +267,15 @@ export const C = {
       required: 'အီးမေးလ်နဲ့ စာတို ဖြည့်ပေးပါ။',
     },
     pricing: {
+      plansTitle: 'လစဉ် Plan များ',
+      plansSub: 'လိုအပ်သော အသံများကို ရွေးပါ။ ဘဏ်မှ ငွေလွှဲပြီး Admin အဖွဲ့က plan ဖွင့်ပေးပါမည်။',
+      perMonth: '/ လ',
+      plansList: [
+        { id: 'free', name: 'အခမဲ့', f: ['စက်တစ်လုံးလျှင် ဗီဒီယို {free} မိနစ်', 'Standard အသံများ', 'Editor မပါ'] },
+        { id: 'plus', name: 'Plus', f: ['တစ်ရက် {day} မိနစ်၊ တစ်လ {month} မိနစ်', 'Standard + သဘာဝကျသော ဇာတ်ကြောင်းပြော နှင့် ဇာတ်ကောင် အသံများ', 'Editor'] },
+        { id: 'pro', name: 'Pro', f: ['တစ်ရက် {day} မိနစ်၊ တစ်လ {month} မိနစ်', 'ခံစားချက်ပါ High quality အပါအဝင် အသံအားလုံး', 'Editor'] },
+      ],
+      freePrice: 'အခမဲ့',
       kicker: 'စျေးနှုန်း',
       title: 'ဖန်တီးတာအတွက်ပဲ ပေးပါ',
       intro: 'Recat Studio ကို ဗီဒီယိုမိနစ်နဲ့ ဈေးသတ်မှတ်ထားလို့ မစခင် ဗီဒီယိုတစ်ခုက ဘယ်လောက်သုံးမလဲ သိနိုင်ပါတယ်။',

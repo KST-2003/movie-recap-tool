@@ -487,6 +487,17 @@ def _voice_nara(texts, paths, voices, job_id, progress=None, blocked=None) -> li
     return durs
 
 
+class PlanVoiceFailed(RuntimeError):
+    """A Plus video's GPU voice failed and the plan does not include the Gemini voices (plans.gemini_fallback_allowed)."""
+
+
+def _plan_gemini_fallback_or_fail(p: dict, why: str):
+    import plans
+    if not plans.gemini_fallback_allowed(p.get("plan")):
+        print(f"  GPU voice failed ({why}); the {p.get('plan')} plan has no fallback voice, so the video stops here", flush=True)
+        raise PlanVoiceFailed(f"GPU voice failed for a {p.get('plan')} plan video ({why[:120]}); no fallback voice on this plan")
+
+
 _checkers: dict = {}   # job id -> voice_check.Checker while a Nara video with VOICE_CHECK=1 is voiced
 
 
@@ -980,6 +991,8 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
                 gpu_model = (edit or {}).get("tts_model") if edit else p.get("reserved_model")
                 gpu = voxcpm_tts.is_vox(gpu_model) and voxcpm_tts.enabled() \
                     and all(voxcpm_tts.is_gpu_voice(sg["voice"]) for sg in segments)
+                if voxcpm_tts.is_vox(gpu_model) and not gpu:
+                    _plan_gemini_fallback_or_fail(p, "the GPU voice is switched off")
 
                 def _lookup(cache_model):
                     done[0] = 0
@@ -1015,6 +1028,7 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
                         chooser = voxcpm_tts.Engine()
                         durs = voice_many(t_texts, [paths[i] for i in todo], t_voices, voice_model, job_id, _progress, chooser, t_styles) if todo else []
                     except voxcpm_tts.Unavailable as exc:   # the WHOLE video falls back (one voice from start to end)
+                        _plan_gemini_fallback_or_fail(p, str(exc))
                         print(f"  GPU voice not available ({exc}); voicing the whole video with the standby voice", flush=True)
                         gpu, chooser = False, None
                         for sg in segments:

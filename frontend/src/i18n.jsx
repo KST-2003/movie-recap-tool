@@ -219,6 +219,21 @@ const MY = {
   'That referral code is not valid.': 'ရည်ညွှန်းကုဒ် မှားနေပါသည်။',
   'You cannot use your own invite code.': 'ကိုယ်ပိုင် ဖိတ်ခေါ်ကုဒ်ကို ကိုယ်တိုင် အသုံးမပြုနိုင်ပါ။',
   'Your account already has a referral code.': 'သင့်အကောင့်တွင် ရည်ညွှန်းကုဒ် ရှိပြီးသားဖြစ်သည်။',
+  // Plans (2026-12-03, AI-written Burmese: needs a native read)
+  'Profile': 'ပရိုဖိုင်',
+  'Plan': 'Plan',
+  'Free': 'အခမဲ့',
+  'Plus': 'Plus',
+  'Pro': 'Pro',
+  'Free: {t} left': 'အခမဲ့: {t} ကျန်',
+  'Free: {t} left on this device': 'အခမဲ့: ဤစက်တွင် {t} ကျန်သည်',
+  'Part of the Plus and Pro plans.': 'Plus နှင့် Pro plan များတွင် ပါဝင်ပါသည်။',
+  'Part of the Pro plan.': 'Pro plan တွင် ပါဝင်ပါသည်။',
+  'This voice is part of the Plus and Pro plans. Please choose a Standard voice, or contact the admin to upgrade your plan.': 'ဤအသံသည် Plus နှင့် Pro plan များတွင် ပါဝင်ပါသည်။ Standard အသံကို ရွေးပါ သို့မဟုတ် plan မြှင့်ရန် admin ထံ ဆက်သွယ်ပါ။',
+  'This voice is part of the Pro plan. Please choose another voice, or contact the admin to upgrade your plan.': 'ဤအသံသည် Pro plan တွင် ပါဝင်ပါသည်။ အခြားအသံကို ရွေးပါ သို့မဟုတ် plan မြှင့်ရန် admin ထံ ဆက်သွယ်ပါ။',
+  'Editing a video is part of the Plus and Pro plans. Please contact the admin to upgrade your plan.': 'ဗီဒီယို ပြင်ဆင်ခြင်းသည် Plus နှင့် Pro plan များတွင် ပါဝင်ပါသည်။ plan မြှင့်ရန် admin ထံ ဆက်သွယ်ပါ။',
+  'The voice you chose is not available right now. Please try again a little later, or choose a Standard voice.': 'ရွေးထားသော အသံကို ယခု အသုံးမပြုနိုင်သေးပါ။ ခဏနေမှ ထပ်ကြိုးစားပါ သို့မဟုတ် Standard အသံကို ရွေးပါ။',
+  'Free videos from this network are used up for today. Please try again tomorrow, or get a Plus or Pro plan.': 'ဤကွန်ရက်မှ ယနေ့အတွက် အခမဲ့ ဗီဒီယိုများ ကုန်သွားပါပြီ။ မနက်ဖြန် ထပ်ကြိုးစားပါ သို့မဟုတ် Plus / Pro plan ရယူပါ။',
   'This is a trial account, so videos cannot be made with it. Please ask the admin to upgrade your account.': 'ဤသည် စမ်းသပ်အကောင့်ဖြစ်သဖြင့် ဗီဒီယို မထုတ်နိုင်ပါ။ အကောင့်မြှင့်တင်ပေးရန် admin ကို မေးပါ။',
   'Menu': 'မီနူး',
   'Close menu': 'မီနူးပိတ်ရန်',
@@ -484,6 +499,7 @@ const MY = {
 
 // Texts that come from the server (progress steps, warnings, errors). [pattern, Burmese with $1, $2 ... captures].
 const SERVER = [
+  [/^This device has used its free ([\d.]+) minutes\. Please get a Plus or Pro plan\.$/, "ဤစက်သည် အခမဲ့ $1 မိနစ်ကို သုံးပြီးပါပြီ။ Plus သို့မဟုတ် Pro plan ရယူပါ။"],
   [/^That password is not correct\.$/, "စကားဝှက် မမှန်ပါ။"],
   [/^A video is still being made\. Cancel it or wait until it finishes, then delete your account\.$/, "ဗီဒီယိုတစ်ခု ပြုလုပ်နေဆဲဖြစ်သည်။ ပယ်ဖျက်ပါ သို့မဟုတ် ပြီးသည်အထိစောင့်ပြီးမှ အကောင့်ကို ဖျက်ပါ။"],
   [/^Admin accounts are deleted by the owner\. Please contact them\.$/, "Admin အကောင့်များကို ပိုင်ရှင်က ဖျက်ပေးပါသည်။ ဆက်သွယ်ပါ။"],

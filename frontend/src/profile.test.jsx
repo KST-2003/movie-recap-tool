@@ -1,0 +1,45 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import axios from 'axios';
+import ProfilePage from './ProfilePage.jsx';
+
+vi.mock('axios', () => ({ default: { get: vi.fn() } }));
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+const PLANS = { current: 'plus', plans: [
+  { id: 'free', price_ks: 0, free_seconds: 120, voices: ['standard'], editor: false },
+  { id: 'plus', price_ks: 250000, minutes_day: 100, minutes_month: 2000, voices: ['standard', 'natural'], editor: true },
+  { id: 'pro', price_ks: 350000, minutes_day: 100, minutes_month: 2000, voices: ['standard', 'natural', 'high'], editor: true }] };
+const USAGE = { month_videos: 4, total_videos: 9, month_used_seconds: 1500 };
+
+function mockApi(current) {
+  axios.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith('/api/plans') ? { ...PLANS, current } : USAGE }));
+}
+
+describe('profile page', () => {
+  it('shows the plan, usage summary, limits and plans; the Usage details button opens the usage page', async () => {
+    mockApi('plus');
+    const onUsage = vi.fn();
+    const account = { email: 'kyaw', plan: 'plus', used_seconds: 600, daily_minutes: 100, month_used_seconds: 1500, monthly_minutes: 2000, credit_seconds: 0 };
+    render(<ProfilePage apiBase="" account={account} onUsage={onUsage} onHelp={() => {}} onLogout={() => {}} />);
+    await waitFor(() => expect(screen.getByText('250,000 Ks')).toBeTruthy());
+    expect(screen.getByText('Your plan')).toBeTruthy();
+    expect(screen.getByText('9')).toBeTruthy();   // videos in total
+    expect(screen.getByText('10 / 100 min')).toBeTruthy();   // today
+    await userEvent.click(screen.getByRole('button', { name: /Usage details/ }));
+    expect(onUsage).toHaveBeenCalledOnce();
+    const text = document.body.textContent.toLowerCase();
+    for (const word of ['gemini', 'azure', 'voxcpm', 'nara', 'google', 'runpod']) expect(text).not.toContain(word);
+  });
+
+  it('free plan: shows the free time left on this device and no minute limits', async () => {
+    mockApi('free');
+    const account = { email: 'free', plan: 'free', free: { left: 80, device_left: 80, ip_left: 600, device_total: 120 } };
+    render(<ProfilePage apiBase="" account={account} onUsage={() => {}} onHelp={() => {}} onLogout={() => {}} />);
+    expect(screen.getByText(/1:20 left on this device/)).toBeTruthy();
+    expect(screen.queryByText('Limits')).toBeNull();
+  });
+});

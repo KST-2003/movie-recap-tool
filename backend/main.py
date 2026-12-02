@@ -21,6 +21,7 @@ from sqlalchemy import delete, func, select, update
 
 import alerts
 import auth
+import plans
 import ratelimit
 from admin import router as admin_router, settings as runtime_settings
 import capacity
@@ -211,12 +212,30 @@ def login(body: Credentials, request: Request):
         device_id = auth.clean_device_id(body.device_id)
         auth.register_device(s, user, device_id, request)   # may refuse: this login is limited to N devices
         s.commit()
-    return {"token": auth.make_token(user, device_id), "device_id": device_id, "email": user.email, "is_admin": user.is_admin, "is_superadmin": user.is_superadmin, "role": user_role(user), "is_trial": bool(user.is_trial), **_quota(user)}
+    return {"token": auth.make_token(user, device_id), "device_id": device_id, "email": user.email, "is_admin": user.is_admin, "is_superadmin": user.is_superadmin, "role": user_role(user), "is_trial": bool(user.is_trial),
+            **_quota(user), **_plan_view(user, device_id, auth.client_ip(request))}
 
 
 @app.get("/api/auth/me")
-def me(user: User = Depends(auth.current_user)):
-    return {"id": user.id, "email": user.email, "is_admin": user.is_admin, "is_superadmin": user.is_superadmin, "role": user_role(user), "is_trial": bool(user.is_trial), **_quota(user)}
+def me(request: Request, user: User = Depends(auth.current_user)):
+    return {"id": user.id, "email": user.email, "is_admin": user.is_admin, "is_superadmin": user.is_superadmin, "role": user_role(user), "is_trial": bool(user.is_trial),
+            **_quota(user), **_plan_view(user, getattr(request.state, "device_id", None), auth.client_ip(request))}
+
+
+def _plan_view(user: User, device_id: str | None, ip: str) -> dict:
+    """The user's plan and, on the free plan, the free seconds left on THIS device (and on this network today)."""
+    plan = plans.plan_of(user)
+    out = {"plan": plan}
+    if plan == "free":
+        with Session() as s:
+            out["free"] = plans.free_left(s, user, device_id, ip)
+    return out
+
+
+@app.get("/api/plans")
+def plan_list(user: User = Depends(auth.current_user)):
+    """The plans the profile page shows (prices in Kyat; payment is manual: the admin sets the plan)."""
+    return {"current": plans.plan_of(user), "plans": plans.public_plans()}
 
 
 
@@ -539,6 +558,7 @@ def link_file(link_id: str, user: User = Depends(auth.current_user)):
 
 @app.post("/api/jobs")
 def create_job(
+    request: Request,
     user: User = Depends(auth.current_user),
     video_file: UploadFile = File(None),
     link_title: str = Form(""),           # the post's title, shown in "My videos"
@@ -615,6 +635,12 @@ def create_job(
     if mode == "full":   # dialogue must sound natural: longer lines are rewritten shorter instead of read very fast
         max_voice_speedup = min(max_voice_speedup, FULL_MODE_MAX_SPEEDUP)
     use_gpu_voice = voxcpm_tts.usable_for(mode, output, voice_quality, voice_type)
+    plan = plans.plan_of(user)
+    if plan == "plus" and output == "dub" and voice_quality != "standard" and voxcpm_tts.is_narrator(voice_type) and not use_gpu_voice:
+        if not plans.gemini_fallback_allowed(plan):   # the GPU voice is off: a Plus video is never voiced with the Pro-only voices instead
+            raise HTTPException(status_code=503, detail=plans.GPU_DOWN_PLUS)
+    elif plan != "pro":
+        plans.check(user, plans.voice_kind(output, voice_quality, use_gpu_voice))   # the plan's voices only (403 with a user text)
     if voxcpm_tts.is_narrator(voice_type) and not use_gpu_voice:
         voice_type = voxcpm_tts.fallback_voice(voice_type)   # full movie / Standard / GPU off: the Gemini voice of the same gender
     if tts_provider() == "gemini" and voice_type != "su" and voice_type not in VOICE_NAMES and not use_gpu_voice \
@@ -635,10 +661,17 @@ def create_job(
               "caption_style": _clean_caption_style(caption_style),
               "device_render": device_render, "resolution": resolution, "aspect": aspect, "fit_mode": fit_mode, "pan_x": pan_x, "pan_y": pan_y,
               "filename": (os.path.basename(video_file.filename or "") if video_file else (link_title.strip() or "Video from a link"))[:120],
-              "from_link": bool(linked and not video_file)}   # shown in "My videos"
+              "from_link": bool(linked and not video_file), "plan": plan}   # shown in "My videos"
+    device_id, ip = getattr(request.state, "device_id", None), auth.client_ip(request)
 
     with Session() as s:
         _refuse_if_failing(s, user)
+        if plan == "free":   # say it before the whole file is uploaded (checked again, and charged, in the admission step)
+            left = plans.free_left(s, user, device_id, ip)
+            if left["device_left"] < 1:
+                raise HTTPException(status_code=402, detail=plans.device_used_message())
+            if left["ip_left"] < 1:
+                raise HTTPException(status_code=402, detail=plans.IP_USED)
         if active_jobs(s, user.id) >= MAX_ACTIVE_JOBS_PER_USER:
             raise HTTPException(status_code=429, detail="You already have videos processing. Wait for one to finish.")
 
@@ -669,6 +702,11 @@ def create_job(
             if active_jobs(s, user.id) >= MAX_ACTIVE_JOBS_PER_USER:
                 raise HTTPException(status_code=429, detail="You already have videos processing. Wait for one to finish.")
             user = s.get(User, user.id)
+            if plan == "free":   # per-device lifetime seconds + per-IP day cap, charged in this same locked step (plans.py)
+                seconds, extra = plans.admit_free(s, user, device_id, ip, seconds, lambda lim: keep_first_seconds(video_path, lim))
+                if params.get("trimmed_from") and extra.get("trimmed_from"):
+                    extra["trimmed_from"] = params["trimmed_from"]   # the length the user uploaded, also when the 10-minute cut came first
+                params = {**params, **extra}
             month_used, used = used_seconds_month(s, user.id), used_seconds_today(s, user.id)
             free = max(0.0, min(user.daily_minutes * 60 - used, user.monthly_minutes * 60 - month_used))   # allowance left right now
             credit_part = max(0.0, seconds - free)   # what the allowance cannot cover is paid with bought minutes
@@ -768,6 +806,8 @@ def friendly_error(raw: str | None) -> str | None:
     if not raw:
         return None
     low = raw.lower()
+    if "no fallback voice on this plan" in low:   # pipeline.PlanVoiceFailed: always the calm "couldn't finish" notice
+        return FRIENDLY_FAILED
     return FRIENDLY_BUSY if any(w in low for w in _BUSY_WORDS) else FRIENDLY_FAILED
 
 
@@ -1090,6 +1130,7 @@ def rerender(job_id: str, body: RerenderBody, user: User = Depends(auth.current_
         _refuse_if_voice_limit()
     if job.status != "done" or not project:
         raise HTTPException(status_code=400, detail="This video can't be edited (finish it first, or it was made before the editor existed).")
+    plans.check_edit(user, plans.project_kind(job.params or {}, project.get("tts_model")))   # free: no edits; the video's voice must be in the plan
     if storage.BACKEND == "local" and not os.path.isfile(job.input_key):
         raise HTTPException(status_code=410, detail="The source video was removed after its keeping time, so it can't be edited any more. Upload it again.")
     storage.touch(job.input_key)   # editing counts as using it: the keeping time starts again
@@ -1119,6 +1160,9 @@ def rerender(job_id: str, body: RerenderBody, user: User = Depends(auth.current_
         if not result.get("device_plan") or body.device_render is not False or not unchanged or any(v is not None for v in overrides):
             raise HTTPException(status_code=400, detail="A free fallback is only available for an unchanged device-rendered video.")
     params = dict(job.params or {})
+    params["plan"] = plans.plan_of(user)   # the plan NOW decides e.g. whether a GPU failure may fall back (pipeline)
+    for k in ("free_seconds", "free_device_row", "free_ip", "trimmed_reason"):
+        params.pop(k, None)   # an edit charges no free-device seconds (the free plan cannot edit at all)
     params.pop("fallback", None)
     params.pop("fallback_source", None)
     params["voice_type"] = voice
@@ -1241,6 +1285,10 @@ def preview_line(job_id: str, body: PreviewBody, user: User = Depends(auth.curre
         project = ((job.data or {}).get("result") or {}).get("project") if job and job.user_id == user.id else None
         if not project:
             raise HTTPException(status_code=404, detail="Unknown job")
+        kind = plans.project_kind(job.params or {}, project.get("tts_model"))
+        plans.check_edit(user, kind)   # free: no previews; the video's voice must be in the plan
+        if kind == "gpu" and plans.plan_of(user) != "pro" and not voxcpm_tts.is_gpu_voice(body.voice):
+            raise HTTPException(status_code=403, detail=plans.NEEDS_PRO)   # a Plus GPU video: only GPU voices (a Gemini voice would be Pro)
         cutoff = utcnow() - timedelta(seconds=60)
         s.execute(delete(PreviewRequest).where(PreviewRequest.created_at < cutoff))
         count = s.execute(select(func.count()).select_from(PreviewRequest).where(PreviewRequest.user_id == user.id)).scalar_one()

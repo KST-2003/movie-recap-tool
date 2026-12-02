@@ -2,6 +2,19 @@
 // Merged into MY by i18n.jsx (a key that already exists there keeps its old text).
 // NOTE: written by an AI assistant: have a native Burmese speaker review the wording before launch.
 export const ADMIN_MY = {
+  // Plans (2026-12-03, AI-written)
+  "Plan": "Plan",
+  "Free": "အခမဲ့",
+  "Plus": "Plus",
+  "Pro": "Pro",
+  "Free: Standard voice only, {s} of video per device, no editor. Any number of devices; nobody is signed out. Meant for ONE shared login.": "အခမဲ့: Standard အသံသာ၊ စက်တစ်လုံးလျှင် ဗီဒီယို {s}၊ Editor မပါ။ စက်အရေအတွက် အကန့်အသတ်မရှိ၊ မည်သူ့ကိုမျှ logout မလုပ်ပါ။ မျှဝေသုံးသော login တစ်ခုအတွက်သာ ရည်ရွယ်သည်။",
+  "Plus: Standard + natural voices, editor, the minutes below.": "Plus: Standard + သဘာဝ အသံများ၊ Editor၊ အောက်ပါ မိနစ်များ။",
+  "Pro: every voice (also High quality with emotion), editor, the minutes below.": "Pro: အသံအားလုံး (ခံစားချက်ပါ High quality အပါအဝင်)၊ Editor၊ အောက်ပါ မိနစ်များ။",
+  "Free time used: {u} of {t} s": "အခမဲ့ အချိန် သုံးပြီး: {t} စက္ကန့်မှ {u}",
+  "Reset": "ပြန်စရန်",
+  "Plus plan, Kyat per month": "Plus plan (တစ်လ ကျပ်)",
+  "Pro plan, Kyat per month": "Pro plan (တစ်လ ကျပ်)",
+  "Shown to users on their Profile page (website only, not in the phone app). Payment stays manual: set the plan and months in Users -> Manage. The marketing website has its own copy of these prices (site.config.js).": "အသုံးပြုသူ၏ Profile စာမျက်နှာတွင် ပြသည် (ဝက်ဘ်ဆိုက်တွင်သာ၊ ဖုန်းအက်ပ်တွင် မပြ)။ ငွေပေးချေမှုကို လက်ဖြင့် စစ်ဆေးသည်: Users -> Manage တွင် plan နှင့် လ သတ်မှတ်ပါ။ ဈေးကွက်ဝက်ဘ်ဆိုက်တွင် ဤဈေးနှုန်းများ၏ မိတ္တူ သီးခြားရှိသည် (site.config.js)။",
   "Voice check (heard back)": "အသံ ပြန်နားထောင် စစ်ဆေးချက်",
   "{n} lines below {t}%": "{t}% အောက် စာကြောင်း {n} ကြောင်း",
   "Voice on our CPU (Nara)": "ကိုယ်ပိုင် CPU ပေါ်ရှိ အသံ (Nara)",

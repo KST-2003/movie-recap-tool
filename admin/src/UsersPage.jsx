@@ -96,6 +96,36 @@ function TypePicker({ value, onChange, disabled }) {
   );
 }
 
+// Plans (2026-12-03, backend plans.py): free = Standard voice only, 2 min per DEVICE (the shared free login: any number of devices,
+// nobody signed out); plus = Standard + the natural (GPU) voices; pro = everything. Paid plans: 100 min a day, 2000 a month by default.
+const PLAN_HELP = {
+  free: 'Free: Standard voice only, {s} of video per device, no editor. Any number of devices; nobody is signed out. Meant for ONE shared login.',
+  plus: 'Plus: Standard + natural voices, editor, the minutes below.',
+  pro: 'Pro: every voice (also High quality with emotion), editor, the minutes below.',
+};
+export function PlanTag({ plan }) {
+  const { tr } = useI18n();
+  if (!plan) return null;
+  const tone = plan === 'pro' ? 'bg-violet-500 text-white' : plan === 'plus' ? 'bg-violet-500/15 text-violet-700' : 'bg-slate-500/10 text-ink-soft';
+  return <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${tone}`}>{tr(plan === 'free' ? 'Free' : plan === 'plus' ? 'Plus' : 'Pro')}</span>;
+}
+
+function PlanPicker({ value, onChange, disabled }) {
+  const { tr } = useI18n();
+  return (
+    <div>
+      <p className="mb-1.5 text-xs text-ink-soft">{tr('Plan')}</p>
+      <div className="grid grid-cols-3 gap-2">
+        {['free', 'plus', 'pro'].map((p) => (
+          <button type="button" key={p} disabled={disabled} onClick={() => onChange(p)}
+            className={`rounded-2xl border px-2 py-2 text-sm disabled:opacity-50 ${value === p ? 'border-violet-400 bg-violet-500/30 text-ink' : 'border-violet-200 text-ink-soft hover:bg-violet-50'}`}>{tr(p === 'free' ? 'Free' : p === 'plus' ? 'Plus' : 'Pro')}</button>
+        ))}
+      </div>
+      <p className="mt-1.5 text-xs text-ink-faint">{tr(PLAN_HELP[value] || PLAN_HELP.pro, { s: '2:00' })}</p>
+    </div>
+  );
+}
+
 function RolePicker({ value, onChange, disabled, note }) {
   const { tr } = useI18n();
   return (
@@ -122,13 +152,15 @@ function CreateForm({ defaultMinutes, defaultMonthly, superadmin, onClose, onCre
   const [role, setRole] = useState('user');
   const [months, setMonths] = useState(1);
   const [trial, setTrial] = useState(false);
+  const [plan, setPlan] = useState('pro');
   const [referral, setReferral] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const freePlan = role !== 'admin' && plan === 'free';
   const save = async (e) => {
     e.preventDefault(); setBusy(true); setError('');
     try {
-      const { data } = await axios.post('/api/admin/users', { username: username.trim() || null, password: password || null, daily_minutes: Number(minutes), monthly_minutes: Number(monthly), device_limit: devices, role, months: role === 'admin' ? 0 : months, trial: role !== 'admin' && trial, referral_code: role !== 'admin' && referral.trim() ? referral.trim() : null });
+      const { data } = await axios.post('/api/admin/users', { username: username.trim() || null, password: password || null, daily_minutes: Number(minutes), monthly_minutes: Number(monthly), device_limit: devices, role, months: role === 'admin' ? 0 : months, trial: role !== 'admin' && trial, plan: role === 'admin' ? null : plan, referral_code: role !== 'admin' && referral.trim() ? referral.trim() : null });
       onCreated(data);
     } catch (err) { setError(errText(err)); setBusy(false); }
   };
@@ -145,13 +177,14 @@ function CreateForm({ defaultMinutes, defaultMonthly, superadmin, onClose, onCre
           </div>
         )}
         {role !== 'admin' && <TypePicker value={trial} onChange={setTrial} />}
+        {role !== 'admin' && !trial && <PlanPicker value={plan} onChange={setPlan} />}
         {role !== 'admin' && (
           <label className="block text-xs text-ink-soft">{tr('Referral code (optional)')}
             <input className={`${field} mt-1 uppercase`} type="text" autoCapitalize="characters" spellCheck={false} placeholder="RC-XXXXXXXX" value={referral} onChange={(e) => setReferral(e.target.value)} maxLength={40} />
             <span className="mt-1 block text-[11px] text-ink-faint">{tr('The code the user was given by an admin. It records which admin brought this user in.')}</span>
           </label>
         )}
-        {!trial && <>
+        {!trial && !freePlan && <>
         <DevicePolicy value={devices} onChange={setDevices} />
         <label className="block text-xs text-ink-soft">{tr('Daily minutes')}<input className={`${field} mt-1`} type="number" min="0" value={minutes} onChange={(e) => setMinutes(e.target.value)} required /></label>
         <label className="block text-xs text-ink-soft">{tr('Monthly minutes')}<input className={`${field} mt-1`} type="number" min="0" value={monthly} onChange={(e) => setMonthly(e.target.value)} required /></label>
@@ -167,7 +200,7 @@ function CreateForm({ defaultMinutes, defaultMonthly, superadmin, onClose, onCre
   );
 }
 
-function EditSheet({ user, me, superadmin, onClose, onSaved, onCredentials }) {
+function EditSheet({ user, me, superadmin, onClose, onSaved, onCredentials, defaultMinutes, defaultMonthly }) {
   const { tr, trs } = useI18n();
   const self = user.id === me;
   const [minutes, setMinutes] = useState(user.daily_minutes);
@@ -176,6 +209,12 @@ function EditSheet({ user, me, superadmin, onClose, onSaved, onCredentials }) {
   const [reason, setReason] = useState(user.status_reason || '');
   const [devices, setDevices] = useState(user.device_limit);
   const [trial, setTrial] = useState(!!user.is_trial);
+  const [plan, setPlan] = useState(user.plan || 'pro');
+  const freePlan = !user.is_admin && plan === 'free';
+  const pickPlan = (p) => {   // leaving the free plan: start from the paid plan's limits (the free account's are huge on purpose)
+    if (p !== 'free' && plan === 'free') { setMinutes(defaultMinutes ?? 100); setMonthly(defaultMonthly ?? 2000); setDevices(1); }
+    setPlan(p);
+  };
   const [role, setRole] = useState(user.is_admin ? 'admin' : 'user');
   const locked = !superadmin && user.is_superadmin && !self;   // only the owner can change the owner account
   const [list, setList] = useState(null);
@@ -194,7 +233,7 @@ function EditSheet({ user, me, superadmin, onClose, onSaved, onCredentials }) {
 
   const run = async (fn) => { setBusy(true); setError(''); try { await fn(); } catch (err) { setError(errText(err)); } finally { setBusy(false); } };
   const save = (e) => { e.preventDefault(); run(async () => {
-    await axios.patch(`/api/admin/users/${user.id}`, { daily_minutes: Number(minutes), monthly_minutes: Number(monthly), status, status_reason: status === 'active' ? '' : reason, device_limit: devices, ...(user.is_admin ? {} : { is_trial: trial }), ...(superadmin && !user.is_superadmin ? { role } : {}) });
+    await axios.patch(`/api/admin/users/${user.id}`, { ...(freePlan ? {} : { daily_minutes: Number(minutes), monthly_minutes: Number(monthly), device_limit: devices }), status, status_reason: status === 'active' ? '' : reason, ...(user.is_admin ? {} : { is_trial: trial, plan }), ...(superadmin && !user.is_superadmin ? { role } : {}) });
     onSaved();
   }); };
   const regenerate = () => { if (!window.confirm(tr('Make a new password? The old one stops working and the user is signed out everywhere.'))) return; run(async () => {
@@ -205,6 +244,7 @@ function EditSheet({ user, me, superadmin, onClose, onSaved, onCredentials }) {
   const canDelete = !self && !user.is_superadmin && (superadmin || !user.is_admin);
   const remove = () => { if (!window.confirm(tr('Delete the account "{u}" for good? Its videos, top-up requests and devices are deleted too. This cannot be undone.', { u: user.email }))) return; run(async () => { await axios.delete(`/api/admin/users/${user.id}`); onSaved(); }); };
   const removeDevice = (d) => run(async () => { await axios.delete(`/api/admin/users/${user.id}/devices/${d.id}`); await loadDevices(); });
+  const resetFree = (d) => run(async () => { await axios.post(`/api/admin/users/${user.id}/devices/${d.id}/reset-free`); await loadDevices(); });
   const removeAll = () => { if (!window.confirm(tr('Sign this login out of all devices?'))) return; run(async () => { await axios.delete(`/api/admin/users/${user.id}/devices`); await loadDevices(); }); };
 
   return (
@@ -222,9 +262,12 @@ function EditSheet({ user, me, superadmin, onClose, onSaved, onCredentials }) {
           {status !== 'active' && <input className={`${field} mt-2`} placeholder={tr('Reason (only you see it)')} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />}
         </div>
         {!user.is_admin && <TypePicker value={trial} onChange={setTrial} disabled={locked} />}
-        {!trial && <DevicePolicy value={devices} onChange={setDevices} />}
+        {!user.is_admin && !trial && <PlanPicker value={plan} onChange={pickPlan} disabled={locked} />}
+        {!trial && !freePlan && <DevicePolicy value={devices} onChange={setDevices} />}
+        {!freePlan && <>
         <label className="block text-xs text-ink-soft">{tr('Daily minutes')}<input className={`${field} mt-1`} type="number" min="0" value={minutes} onChange={(e) => setMinutes(e.target.value)} required /></label>
         <label className="block text-xs text-ink-soft">{tr('Monthly minutes')}<input className={`${field} mt-1`} type="number" min="0" value={monthly} onChange={(e) => setMonthly(e.target.value)} required /></label>
+        </>}
         {user.is_superadmin
           ? <p className="rounded-2xl bg-violet-500/10 px-3 py-2 text-xs text-violet-600">{tr('Superadmin (owner): sees everything, including Settings.')}</p>
           : superadmin && <RolePicker value={role} onChange={setRole} disabled={self} />}
@@ -241,7 +284,9 @@ function EditSheet({ user, me, superadmin, onClose, onSaved, onCredentials }) {
             {(list || []).map((d) => (
               <li key={d.id} className="flex items-start justify-between gap-2 py-2 text-xs">
                 <div className="min-w-0"><p className="flex items-center gap-1.5 text-ink"><Monitor size={13} />{d.name || tr('Unknown device')}</p>
-                  <p className="mt-0.5 text-ink-soft">{d.ip || '–'} · {tr('first')} {fmtTime(d.first_seen)} · {tr('last')} {fmtTime(d.last_seen)}</p></div>
+                  <p className="mt-0.5 text-ink-soft">{d.ip || '–'} · {tr('first')} {fmtTime(d.first_seen)} · {tr('last')} {fmtTime(d.last_seen)}</p>
+                  {(user.plan === 'free' || d.free_used_seconds > 0) && <p className="mt-0.5 text-ink-soft">{tr('Free time used: {u} of {t} s', { u: Math.round(d.free_used_seconds || 0), t: Math.round(d.free_total_seconds || 120) })}
+                    {d.free_used_seconds > 0 && <button type="button" className="ml-2 font-medium text-violet-600 hover:underline" onClick={() => resetFree(d)} disabled={busy}>{tr('Reset')}</button>}</p>}</div>
                 <button type="button" className="shrink-0 text-ink-soft hover:text-rose-600" aria-label={tr('Remove')} onClick={() => removeDevice(d)} disabled={busy}><Trash2 size={14} /></button>
               </li>
             ))}
@@ -328,6 +373,7 @@ export default function UsersPage({ me, superadmin, openJobsFor }) {
   const Tags = ({ u }) => (<>
     {u.is_admin && <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/15 px-2 py-0.5 text-[11px] text-violet-600"><ShieldCheck size={11} />{tr(u.is_superadmin ? 'superadmin' : 'admin')}</span>}
     {u.is_trial && <span className="inline-block rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] text-amber-700">{tr('Trial')}</span>}
+    {!u.is_admin && !u.is_trial && <PlanTag plan={u.plan} />}
     {u.referral && <span className="inline-flex items-center gap-1 rounded-full bg-pink-500/10 px-2 py-0.5 text-[11px] text-pink-600" title={u.referral.code}><Gift size={11} />{superadmin ? u.referral.admin_label : u.referral.code}</span>}
     {u.status !== 'active' && <StatusChip status={u.status} />}
     {u.expired ? <span className="inline-block rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] text-rose-600">{tr('suspended · ended {d}', { d: fmtDay(u.expires_at) })}</span>
@@ -396,7 +442,7 @@ export default function UsersPage({ me, superadmin, openJobsFor }) {
       {data && <Pager page={data.page} perPage={data.per_page} total={data.total} onPage={setPage} />}
       {editing === null && <CreateForm superadmin={superadmin} defaultMinutes={data?.default_daily_minutes} defaultMonthly={data?.default_monthly_minutes} onClose={() => setEditing(undefined)}
         onCreated={(u) => { setEditing(undefined); setCreds({ username: u.email, password: u.password, expires: u.expires_at }); reload(); }} />}
-      {editing && <EditSheet key={editing.id} user={editing} me={me} superadmin={superadmin} onClose={() => { setEditing(undefined); reload(); }} onSaved={() => { setEditing(undefined); reload(); }}
+      {editing && <EditSheet key={editing.id} user={editing} me={me} superadmin={superadmin} defaultMinutes={data?.default_daily_minutes} defaultMonthly={data?.default_monthly_minutes} onClose={() => { setEditing(undefined); reload(); }} onSaved={() => { setEditing(undefined); reload(); }}
         onCredentials={(c) => { setEditing(undefined); setCreds(c); reload(); }} />}
       {creds && <Credentials username={creds.username} password={creds.password} expires={creds.expires} onClose={() => setCreds(null)} />}
     </div>

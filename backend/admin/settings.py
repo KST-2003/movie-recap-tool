@@ -91,6 +91,14 @@ def topup_packs() -> list[int]:
     return [int(m) for m in value] if isinstance(value, list) and value else list(DEFAULT_PACKS)
 
 
+PLAN_PRICES_KS = {"plus": 250000, "pro": 350000}   # Myanmar Kyat per month (owner, 2026-12-03); editable in Settings -> Pricing
+
+
+def plan_price_ks(plan: str) -> int:
+    value = _load().get(f"{plan}_price_ks")
+    return int(value) if value is not None else PLAN_PRICES_KS.get(plan, 0)
+
+
 def payment_note() -> str:
     return str(_load().get("payment_note") or "")
 
@@ -133,4 +141,5 @@ def view() -> dict:
             "budget_thb": _load().get("budget_thb"), "budget_set_at": budget_set_at(), "cost_per_minute_thb": cost_per_minute_thb(), "cost_per_minute_standard_thb": cost_per_minute_standard_thb(),
             "min_free_minutes": min_free_minutes(), "usd_thb": usd_thb(),
             "keep_result_days": keep_result_days(), "keep_source_days": keep_source_days(), "video_crf": video_crf(),
-            "price_per_minute_thb": price_per_minute_thb(), "topup_packs": topup_packs(), "payment_note": payment_note(), "payment_qr_file": payment_qr_file()}
+            "price_per_minute_thb": price_per_minute_thb(), "topup_packs": topup_packs(), "payment_note": payment_note(), "payment_qr_file": payment_qr_file(),
+            "plus_price_ks": plan_price_ks("plus"), "pro_price_ks": plan_price_ks("pro")}

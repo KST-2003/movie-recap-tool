@@ -13,15 +13,18 @@ export default function PricingCard({ settings, onSaved }) {
   const [price, setPrice] = useState('');
   const [packs, setPacks] = useState('');
   const [note, setNote] = useState('');
+  const [plusKs, setPlusKs] = useState('');
+  const [proKs, setProKs] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const fileRef = useRef(null);
-  useEffect(() => { if (settings) { setPrice(String(settings.price_per_minute_thb)); setPacks(settings.topup_packs.join(', ')); setNote(settings.payment_note || ''); } }, [settings]);
+  useEffect(() => { if (settings) { setPrice(String(settings.price_per_minute_thb)); setPacks(settings.topup_packs.join(', ')); setNote(settings.payment_note || ''); setPlusKs(String(settings.plus_price_ks ?? 250000)); setProKs(String(settings.pro_price_ks ?? 350000)); } }, [settings]);
   if (!data) return null;
 
   const run = async (fn, ok) => { setBusy(true); setMsg(''); try { await fn(); await reload(); onSaved?.(); setMsg(ok); } catch (e) { setMsg(trs(errText(e))); } finally { setBusy(false); } };
   const save = () => run(() => axios.put('/api/admin/settings', {
     price_per_minute_thb: Number(price), topup_packs: packs.split(/[ ,]+/).filter(Boolean).map(Number), payment_note: note,
+    plus_price_ks: Math.round(Number(plusKs) || 0), pro_price_ks: Math.round(Number(proKs) || 0),
   }), tr('Pricing saved.'));
   const upload = (e) => {
     const f = e.target.files?.[0]; e.target.value = '';
@@ -39,6 +42,11 @@ export default function PricingCard({ settings, onSaved }) {
         <label className="block text-xs text-ink-soft">{tr('Price per video minute (THB)')}<input className={`${field} mt-1`} type="number" min="0.01" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
         <label className="block text-xs text-ink-soft">{tr('Minute packs (comma separated)')}<input className={`${field} mt-1`} value={packs} onChange={(e) => setPacks(e.target.value)} placeholder="30, 60, 100, 200" /></label>
       </div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <label className="block text-xs text-ink-soft">{tr('Plus plan, Kyat per month')}<input className={`${field} mt-1`} type="number" min="0" step="1000" value={plusKs} onChange={(e) => setPlusKs(e.target.value)} /></label>
+        <label className="block text-xs text-ink-soft">{tr('Pro plan, Kyat per month')}<input className={`${field} mt-1`} type="number" min="0" step="1000" value={proKs} onChange={(e) => setProKs(e.target.value)} /></label>
+      </div>
+      <p className="mt-1 text-[11px] text-ink-faint">{tr('Shown to users on their Profile page (website only, not in the phone app). Payment stays manual: set the plan and months in Users -> Manage. The marketing website has its own copy of these prices (site.config.js).')}</p>
       <label className="mt-3 block text-xs text-ink-soft">{tr('Note shown next to the QR (account name, what to write on the transfer...)')}
         <textarea className={`${field} mt-1`} rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></label>
 
