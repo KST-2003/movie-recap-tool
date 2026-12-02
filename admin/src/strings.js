@@ -4,6 +4,7 @@
 export const ADMIN_MY = {
   // Plans (2026-12-03, AI-written)
   "Plan": "Plan",
+  "ended · Free until {d}, then suspended": "သက်တမ်းကုန် · {d} အထိ Free၊ ထို့နောက် ရပ်ဆိုင်း",
   "{plan} plan, {n} months at once (MMK, 0 = not offered)": "{plan} plan၊ {n} လ တစ်ခါတည်း (MMK၊ 0 = မရောင်း)",
   "Save {n}%": "{n}% သက်သာ",
   "Shown to users on their Profile page (website and phone app). Payment stays manual: set the plan and months in Users -> Manage. The marketing website has its own copy of these prices (site.config.js).": "အသုံးပြုသူများ၏ Profile စာမျက်နှာတွင် ပြသည် (website နှင့် ဖုန်း app)။ ငွေပေးချေမှုကို လူကိုယ်တိုင် စစ်ဆေးသည်: Users -> Manage တွင် plan နှင့် လ ကို သတ်မှတ်ပါ။ Marketing website တွင် ဤဈေးနှုန်းများ၏ မိတ္တူ သီးသန့်ရှိသည် (site.config.js)။",

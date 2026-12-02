@@ -221,6 +221,8 @@ const MY = {
   'Your account already has a referral code.': 'သင့်အကောင့်တွင် ရည်ညွှန်းကုဒ် ရှိပြီးသားဖြစ်သည်။',
   // Plans (2026-12-03, AI-written Burmese: needs a native read)
   'Profile': 'ပရိုဖိုင်',
+  'After this date you are on the Free plan for 7 days. If the account is not renewed within those 7 days, it is suspended and all its videos, data and bought minutes will be lost. Contact the admin to renew it.': 'ဤရက်နောက်ပိုင်း ၇ ရက်ကြာ Free plan ဖြင့်သာ သုံးနိုင်ပါမည်။ ထို ၇ ရက်အတွင်း သက်တမ်းမတိုးပါက အကောင့်ကို ရပ်ဆိုင်းမည်ဖြစ်ပြီး ဗီဒီယိုများ၊ ဒေတာများ နှင့် ဝယ်ထားသော မိနစ်များ အားလုံး ဆုံးရှုံးပါမည်။ သက်တမ်းတိုးရန် admin ကို ဆက်သွယ်ပါ။',
+  'Free plan until': 'Free plan ဖြင့် နောက်ဆုံးရက်',
   'Ended': 'သက်တမ်းကုန်ပြီ',
   'Trial: {t} of video left on this device.': 'စမ်းသပ်: ဤစက်တွင် ဗီဒီယို {t} ကျန်ပါသည်။',
   'Trial · {t} left': 'စမ်းသပ် · {t} ကျန်',
@@ -544,6 +546,7 @@ const SERVER = [
   [/^Unknown voice quality\.$/, "မသိသော အသံအရည်အသွေး။"],
   [/^Wrong username or password\.$/, "အသုံးပြုသူအမည် သို့မဟုတ် စကားဝှက် မှားနေပါသည်။"],
   [/^Your account is suspended because its time has ended\. Please contact the admin to renew it\.$/, "သင့်အကောင့်သက်တမ်း ကုန်ဆုံးသဖြင့် ဆိုင်းငံ့ထားပါသည်။ သက်တမ်းတိုးရန် အက်မင်ကို ဆက်သွယ်ပါ။"],
+  [/^Your account is suspended: its plan ended and was not renewed within 7 days\. Its videos and data may be deleted\. Please contact the admin to renew it\.$/, 'သင့် plan သက်တမ်းကုန်ပြီး ၇ ရက်အတွင်း သက်တမ်းမတိုးသောကြောင့် အကောင့်ကို ရပ်ဆိုင်းထားပါသည်။ ဗီဒီယိုများနှင့် ဒေတာများကို ဖျက်နိုင်ပါသည်။ သက်တမ်းတိုးရန် admin ကို ဆက်သွယ်ပါ။'],
   [/^Your account is suspended\. Please contact the admin\.$/, "သင့်အကောင့်ကို ဆိုင်းငံ့ထားပါသည်။ အက်မင်ကို ဆက်သွယ်ပါ။"],
   [/^Too many videos failed or were cancelled recently\. You can start a new video in about (\d+) h (\d+) min\.(?: You can also ask the admin to review it\.)?$/, "မကြာသေးမီက ဗီဒီယိုများ အောင်မြင်မှုမရှိခဲ့ပါ။ ခန့်မှန်း $1 နာရီ $2 မိနစ်အကြာတွင် ဗီဒီယိုအသစ် စတင်နိုင်ပါမည်။ အက်မင်ကို စစ်ဆေးခိုင်းလည်း ရပါသည်။"],
   [/^Too many videos failed or were cancelled recently\. You can start a new video in about (\d+) min\.(?: You can also ask the admin to review it\.)?$/, "မကြာသေးမီက ဗီဒီယိုများ အောင်မြင်မှုမရှိခဲ့ပါ။ ခန့်မှန်း $1 မိနစ်အကြာတွင် ဗီဒီယိုအသစ် စတင်နိုင်ပါမည်။ အက်မင်ကို စစ်ဆေးခိုင်းလည်း ရပါသည်။"],

@@ -59,11 +59,21 @@ def set_end(uid, when):
         s.commit()
 
 
+# ---- grace: 7 days on the Free plan after the end date (owner, 2026-12-03) ----
 set_end(amy, utcnow() - timedelta(minutes=1))
 r = c.get("/api/auth/me", headers=H)
-ok(r.status_code == 401 and "its time has ended" in r.json()["detail"], "after the end date an open session is stopped with a clear text")
+me = r.json()
+ok(r.status_code == 200 and me["plan"] == "free" and me.get("plan_ended") is True and me.get("paid_plan") == "pro", "just after the end date the account still works, on the Free plan")
+ok(6.9 <= days_left(me["grace_until"]) <= 7.01 and me["daily_minutes"] == 10 and me["monthly_minutes"] == 10, "for 7 days, with the Free plan's minutes")
+ok(login("amy", pw).status_code == 200, "logging in still works during the grace days")
+row = [u for u in c.get("/api/admin/users?q=amy", headers=B).json()["items"] if u["email"] == "amy"][0]
+ok(row["in_grace"] is True and row["expired"] is False and row["plan"] == "pro", "admin list: in grace, not suspended, the STORED plan is still shown")
+ok(c.delete(f"/api/admin/users/{amy}", headers=B).status_code == 400, "an account in its grace days cannot be deleted yet")
+set_end(amy, utcnow() - timedelta(days=7, minutes=1))
+r = c.get("/api/auth/me", headers=H)
+ok(r.status_code == 401 and "not renewed within 7 days" in r.json()["detail"], "after the 7 grace days an open session is stopped with a clear text")
 r = login("amy", pw)
-ok(r.status_code == 403 and "its time has ended" in r.json()["detail"], "and a new login is refused with the same text")
+ok(r.status_code == 403 and "suspended" in r.json()["detail"], "and a new login is refused (suspended)")
 ok(login("amy", "wrong-password").status_code == 401 and "Wrong" in login("amy", "wrong-password").json()["detail"], "a wrong password still only says wrong password")
 row = [u for u in c.get("/api/admin/users?q=amy", headers=B).json()["items"] if u["email"] == "amy"][0]
 ok(row["expired"] is True, "the admin list marks the account as expired")
@@ -112,7 +122,7 @@ ok(not os.path.exists(f"{tmp}/data/slips/slip_amy.png") and not os.path.exists(f
 ok(log.target_label == "amy" and log.details["videos"] == 1 and log.details["topups"] == 1, "the audit log keeps who was deleted and what went with it")
 ok(login("amy", pw).status_code == 401, "the deleted login no longer exists")
 ok(c.post("/api/admin/users", headers=B, json={"username": "amy"}).status_code == 200, "the username is free again")
-set_end(r0["id"], utcnow() - timedelta(days=1))
+set_end(r0["id"], utcnow() - timedelta(days=8))
 ok(c.delete(f"/api/admin/users/{r0['id']}", headers=B).status_code == 200, "an account whose time has ended counts as suspended: it can be deleted")
 c.patch(f"/api/admin/users/{ra['id']}", headers=B, json={"status": "paused"})
 with Session() as s:

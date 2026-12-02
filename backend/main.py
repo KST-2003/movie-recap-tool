@@ -38,6 +38,7 @@ import reviews
 import unlock
 from common import media_duration, real_media_duration, tts_provider
 from guard import RequestGuard
+from db import ended as db_ended, grace_until as db_grace_until
 from db import Job, PreviewRequest, Session, User, admission_session, active_jobs, failure_wait_seconds, keeps_minutes, month_start, refund_credit, user_role, used_seconds_month, used_seconds_today, utcnow
 from voices import VOICES, VOICE_NAMES
 
@@ -152,12 +153,13 @@ def _quota(user: User) -> dict:
         month_used = used_seconds_month(s, user.id)
         blocked = failure_wait_seconds(s, user.id)
         unlock_state = unlock.state_for(s, user)
-    day_left = max(0, user.daily_minutes * 60 - used)
-    month_left = max(0, user.monthly_minutes * 60 - month_used)
+    daily_min, monthly_min = plans.allowance_minutes(user)   # Free plan's minutes during the grace days after the end date
+    day_left = max(0, daily_min * 60 - used)
+    month_left = max(0, monthly_min * 60 - month_used)
     credit = max(0.0, user.credit_seconds or 0.0)
-    return {"daily_minutes": user.daily_minutes, "used_seconds": round(used), "remaining_seconds": round(min(day_left, month_left) + credit),
+    return {"daily_minutes": daily_min, "used_seconds": round(used), "remaining_seconds": round(min(day_left, month_left) + credit),
             "allowance_remaining_seconds": round(min(day_left, month_left)), "credit_seconds": round(credit),
-            "monthly_minutes": user.monthly_minutes, "month_used_seconds": round(month_used),
+            "monthly_minutes": monthly_min, "month_used_seconds": round(month_used),
             "month_remaining_seconds": round(month_left), "day_remaining_seconds": round(day_left),
             "upload_blocked_seconds": 0 if user.is_admin else round(blocked),
             "max_upload_mb": MAX_UPLOAD_MB, "max_video_seconds": MAX_VIDEO_MINUTES * 60,   # the app trims / shrinks a video to these before uploading
@@ -236,6 +238,8 @@ def _plan_view(user: User, device_id: str | None, ip: str) -> dict:
     """The user's plan and, on a trial (shared) account, the seconds left on THIS device (and on this network today)."""
     plan = plans.plan_of(user)
     out = {"plan": plan}
+    if db_ended(user):   # the paid plan ended: Free until grace_until, then suspended (owner, 2026-12-03)
+        out.update({"plan_ended": True, "paid_plan": user.plan or "pro", "grace_until": plans.iso(db_grace_until(user))})
     if plans.is_shared(user):   # trial (shared) login: seconds per device ("free" = the device's time left)
         with Session() as s:
             out["free"] = plans.free_left(s, user, device_id, ip)
@@ -719,7 +723,8 @@ def create_job(
                     extra["trimmed_from"] = params["trimmed_from"]   # the length the user uploaded, also when the 10-minute cut came first
                 params = {**params, **extra}
             month_used, used = used_seconds_month(s, user.id), used_seconds_today(s, user.id)
-            free = max(0.0, min(user.daily_minutes * 60 - used, user.monthly_minutes * 60 - month_used))   # allowance left right now
+            daily_min, monthly_min = plans.allowance_minutes(user)
+            free = max(0.0, min(daily_min * 60 - used, monthly_min * 60 - month_used))   # allowance left right now
             credit_part = max(0.0, seconds - free)   # what the allowance cannot cover is paid with bought minutes
             if credit_part > 0:
                 have = max(0.0, s.get(User, user.id).credit_seconds or 0.0)
@@ -1247,7 +1252,8 @@ def rerender(job_id: str, body: RerenderBody, user: User = Depends(auth.current_
         charged = credit_part = 0.0
         if cost > 0:   # after the free re-renders: allowance first, then bought minutes (same order as a new video)
             used, month_used = used_seconds_today(s, user.id), used_seconds_month(s, user.id)
-            free = max(0.0, min(user.daily_minutes * 60 - used, user.monthly_minutes * 60 - month_used))
+            daily_min, monthly_min = plans.allowance_minutes(user)
+            free = max(0.0, min(daily_min * 60 - used, monthly_min * 60 - month_used))
             credit_part = max(0.0, cost - free)
             charged = cost - credit_part
             if credit_part > 0:

@@ -399,7 +399,8 @@ export default function UsersPage({ me, superadmin, openJobsFor }) {
     {!u.is_admin && !u.is_trial && <PlanTag plan={u.plan} />}
     {u.referral && <span className="inline-flex items-center gap-1 rounded-full bg-pink-500/10 px-2 py-0.5 text-[11px] text-pink-600" title={u.referral.code}><Gift size={11} />{superadmin ? u.referral.admin_label : u.referral.code}</span>}
     {u.status !== 'active' && <StatusChip status={u.status} />}
-    {u.expired ? <span className="inline-block rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] text-rose-600">{tr('suspended · ended {d}', { d: fmtDay(u.expires_at) })}</span>
+    {u.in_grace ? <span className="inline-block rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] text-amber-700">{tr('ended · Free until {d}, then suspended', { d: fmtDay(u.grace_until) })}</span>
+     : u.expired ? <span className="inline-block rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] text-rose-600">{tr('suspended · ended {d}', { d: fmtDay(u.expires_at) })}</span>
       : u.expires_at && !u.is_admin ? <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] ${daysLeft(u.expires_at) <= 7 ? 'bg-amber-500/15 text-amber-700' : 'bg-violet-50 text-ink-soft'}`}>{tr('until {d}', { d: fmtDay(u.expires_at) })}</span> : null}
   </>);
 

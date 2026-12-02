@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import PlanEndNotice from './PlanEndNotice.jsx';
 import axios from 'axios';
 import { LangSwitch, useI18n } from './i18n.jsx';
 import { isNative, nativeVersionLabel } from './native.js';
@@ -40,6 +41,8 @@ const POLICY = [
     'Free plan တွင် Standard အသံ လှလှ၊ နွယ်နွယ်၊ ဇေယျာ၊ ကောင်း ကိုသာ သုံးနိုင်ပါသည်။ မိုးမိုး၊ ကိုကို နှင့် အခြားအသံများသည် Plus နှင့် Pro တွင် ပါဝင်ပါသည်။'],
   ['Trial logins are limited per device. Trying to get around the limit (clearing the app, many devices) can get the device or network blocked.',
     'စမ်းသပ် login များကို စက်တစ်လုံးချင်းစီအလိုက် ကန့်သတ်ထားပါသည်။ ကန့်သတ်ချက်ကို ရှောင်ရန် ကြိုးစားခြင်း (app ကို ရှင်းခြင်း၊ စက်များစွာ သုံးခြင်း) သည် စက် သို့မဟုတ် ကွန်ရက်ကို ပိတ်ခံရနိုင်ပါသည်။'],
+  ['When your plan ends, your account moves to the Free plan for 7 days. If you do not renew within those 7 days, the account is suspended and all its videos, data and bought minutes will be lost. A yellow notice warns you 7 days before the end.',
+    'Plan သက်တမ်းကုန်လျှင် အကောင့်သည် ၇ ရက်ကြာ Free plan သို့ ပြောင်းသွားပါမည်။ ထို ၇ ရက်အတွင်း သက်တမ်းမတိုးပါက အကောင့်ကို ရပ်ဆိုင်းမည်ဖြစ်ပြီး ဗီဒီယိုများ၊ ဒေတာများ နှင့် ဝယ်ထားသော မိနစ်များ အားလုံး ဆုံးရှုံးပါမည်။ သက်တမ်းမကုန်မီ ၇ ရက်အလိုတွင် အဝါရောင် သတိပေးချက် ပြပါမည်။'],
   ['Fake or repeated payment slips are refused and the account can be suspended.',
     'အတု သို့မဟုတ် ထပ်ခါတင်သော ငွေလွှဲပြေစာများကို ငြင်းပယ်ပြီး အကောင့်ကို ရပ်ဆိုင်းနိုင်ပါသည်။'],
 ];
@@ -119,7 +122,8 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
   const free = account?.free;
   const trial = !!account?.is_trial;
   const minutes = (s) => (s || 0) / 60;
-  const expires = account?.expires_at ? new Date(account.expires_at) : null;
+  const graceEnd = account?.plan_ended && account?.grace_until ? new Date(account.grace_until) : null;   // plan ended: Free until this date
+  const expires = graceEnd || (account?.expires_at ? new Date(account.expires_at) : null);
   const daysLeft = expires ? Math.ceil((expires - Date.now()) / 86400000) : null;
   const ks = (n) => `${Number(n).toLocaleString('en-US')} ${'MMK'}`;
 
@@ -133,11 +137,13 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
             <p className="truncate text-lg font-semibold">{account?.email}</p>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-white/90">
               {trial ? <span className="rounded-full bg-amber-100 px-2.5 py-0.5 font-semibold text-amber-700">{tr('Trial User')}</span> : <PlanBadge plan={plan} className="!bg-white/95 !text-violet-700" />}
-              {expires && <span>{L('Valid until', 'သက်တမ်းကုန်ရက်')} {expires.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })} · <b className={daysLeft <= 7 ? 'text-rose-600' : 'text-violet-700'} data-testid="days-left">{daysLeft > 0 ? tr('{n} days left', { n: daysLeft }) : tr('Ended')}</b></span>}
+              {expires && <span>{graceEnd ? L('Free plan until', 'Free plan ဖြင့် နောက်ဆုံးရက်') : L('Valid until', 'သက်တမ်းကုန်ရက်')} {expires.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })} · <b className={daysLeft <= 7 ? 'text-rose-600' : 'text-violet-700'} data-testid="days-left">{daysLeft > 0 ? tr('{n} days left', { n: daysLeft }) : tr('Ended')}</b></span>}
             </div>
           </div>
         </div>
       </section>
+
+      <PlanEndNotice account={account} />
 
       {account && !account.is_admin && account.plan !== 'free' && !account.is_trial && onInvite && <InviteCard invite={account.my_invite} onInvite={onInvite} L={L} />}
 

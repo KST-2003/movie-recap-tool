@@ -16,6 +16,7 @@ import Shell, { ReferralBox } from './Shell.jsx';
 import ProfilePage from './ProfilePage.jsx';
 import TrimPanel from './TrimPanel.jsx';
 import UsageDashboard from './UsageDashboard.jsx';
+import PlanEndNotice from './PlanEndNotice.jsx';
 import HistoryPage from './HistoryPage.jsx';
 import TopUpPage from './TopUpPage.jsx';
 import PresetsPage from './PresetsPage.jsx';
@@ -1082,6 +1083,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       <div ref={createPageRef} className={view === 'create' && !maintenance ? '' : 'hidden'}>
       {/* top banner: our own "What are we recapping today?" card first, then the pictures the admin posted (Posts), swiped sideways.
           Every slide is 16:9, the shape the admin uploads. */}
+      <PlanEndNotice account={account} className="max-w-3xl mx-auto mb-4" />
       <PostBanner apiBase={API_BASE} className={`max-w-3xl mx-auto mb-5 ${step > 1 ? 'hidden' : ''}`}>
         <div className="relative flex h-full w-full flex-col justify-center overflow-hidden bg-gradient-to-br from-violet-500 via-purple-400 to-pink-300 p-5 pr-32 sm:p-10 sm:pr-64 text-white">
           <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-16 h-56 w-56 sm:h-96 sm:w-96 rounded-full border border-white/20" />

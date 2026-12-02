@@ -964,8 +964,17 @@ then a full-pipeline test like the budget plan.
 - Policy (Profile) + FAQ + website texts updated. Live account `freeuser` was made under the old rule (plan Free, any devices, huge minutes): switch it to Trial in Manage if it is the shared login.
 Tests: `test_plans.py` (Free Azure refused / Nara allowed / full movie Nara / one device; trial per-device time, privacy between phones, admin minutes per device), `test_trial.py`, `profile.test.jsx`.
 
+### Plan end: yellow warning 7 days before, 7 grace days on the Free plan, then suspended (2026-12-03, owner)
+- **Warning:** when 7 days or less are left (`expires_at`), a yellow box (`frontend/src/PlanEndNotice.jsx`) shows on the Create page and the Profile page: "Your plan ends in N days ... After that you are on the Free plan for 7 days. If you do not renew within those 7 days, your account is suspended and all your videos and data will be lost. Contact the admin to renew." Profile header and the account box always show the days left (amber in the last 7). Usage details -> Subscription card says the same.
+- **Grace:** `db.GRACE_DAYS` (env `EXPIRY_GRACE_DAYS`, 7). `db.ended` = past the end date; `db.in_grace` = ended but before `grace_until` = end + 7 days; `db.expired` = after `grace_until` (= the old "suspended": 401 on open sessions, 403 on login, new text "...was not renewed within 7 days. Its videos and data may be deleted..."). During grace `plans.plan_of` returns **free** (Free voices, no editor) and `plans.allowance_minutes` gives the Free plan's 10 / 10 minutes (trial keeps its per-device rule); the stored `users.plan` is NOT changed, so renewing (Manage -> add months, counted from today) brings the paid plan back at once. `/api/auth/me` adds `plan_ended`, `paid_plan`, `grace_until`; the box then says "Your Plus plan has ended. You are on the Free plan until <date>...".
+- **Admin:** Users list chip "ended · Free until <date>, then suspended" (`in_grace`, `grace_until` on user rows; the row's `plan` is the STORED plan, so Manage never saves Free by accident). Delete stays possible only once suspended (after the grace days) or with a non-active status.
+- **"All data will be lost" is a warning, not an automatic job:** nothing deletes accounts by itself; the admin deletes a suspended account by hand (Manage -> Delete account). Build an automatic clean-up only if the owner asks.
+- Policy (Profile), FAQ ("My account says it is suspended...") and the website Terms say the same. Tests: `test_expiry.py` (grace on Free, 10/10 minutes, stored plan kept, not deletable in grace, suspended after 7 days), `src/planEndNotice.test.jsx`.
+
 ## 8. Changelog
 
+- 2026-12-03: plan end: yellow warning 7 days before, then 7 days on the Free plan, then suspended (data may be deleted); days left always shown; policy, FAQ and website Terms updated.
+- 2026-12-03: Profile and account box always show the days left on the account.
 - 2026-12-03: Free plan = normal account (Nara voices only, 10/10 min), Trial = shared login with admin-set minutes per device and per-device privacy, Plus / Pro 100 min a day, 2- and 3-month prices with save badges.
 - 2026-12-03: trim the chosen part on the device before upload (minutes left / 10-min limit), uploads limited to 200 MB (bigger files shrunk on the device), Cancel stops a running upload, new Standard voice names, invite card hidden on Free, prices shown in the phone app.
 - 2026-12-03: trial accounts make videos within the minutes the admin sets; eye button to show / hide the password on both login pages; plan prices shown in MMK.

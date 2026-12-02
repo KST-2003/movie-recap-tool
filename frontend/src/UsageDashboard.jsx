@@ -107,7 +107,7 @@ function SubscriptionCard({ expiresAt }) {
         {ended ? tr('Ended') : tr('{n} days left', { n: days })}
       </p>
       <p className={`mt-2 text-xs ${ended || soon ? 'text-rose-700' : 'text-ink-soft'}`}>
-        {tr('If your account is not renewed by this date, it is suspended and can then be deleted together with all its videos and bought minutes. Contact the admin to renew it.')}
+        {tr('After this date you are on the Free plan for 7 days. If the account is not renewed within those 7 days, it is suspended and all its videos, data and bought minutes will be lost. Contact the admin to renew it.')}
       </p>
     </div>
   );

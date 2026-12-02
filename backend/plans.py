@@ -23,6 +23,7 @@ from sqlalchemy import select
 from config import (DEFAULT_DAILY_MINUTES, DEFAULT_MONTHLY_MINUTES, FREE_ACCOUNT_DAILY_MINUTES, FREE_ACCOUNT_MONTHLY_MINUTES,
                     FREE_DEVICE_SECONDS, FREE_IP_SECONDS_PER_DAY, FREE_PLAN_DAILY_MINUTES, FREE_PLAN_MONTHLY_MINUTES, PAID_PLAN_DAILY_MINUTES, PAID_PLAN_MONTHLY_MINUTES,
                     PLUS_GEMINI_FALLBACK)
+import db
 from db import Job, User, UserDevice, utcnow
 
 PLANS = ("free", "plus", "pro")
@@ -39,8 +40,17 @@ GPU_DOWN_PLUS = "The voice you chose is not available right now. Please try agai
 def plan_of(user: User | None) -> str:
     if user is None or user.is_admin:
         return "pro"
+    if db.in_grace(user):   # the plan ended: Free for the 7 grace days (db.GRACE_DAYS)
+        return "free"
     p = getattr(user, "plan", None)
     return p if p in PLANS else "pro"
+
+
+def allowance_minutes(user: User) -> tuple[int, int]:
+    """Daily and monthly minutes that apply now: the Free plan's during the grace days (a trial keeps its shared limits)."""
+    if db.in_grace(user) and not is_shared(user):
+        return FREE_PLAN_DAILY_MINUTES, FREE_PLAN_MONTHLY_MINUTES
+    return user.daily_minutes, user.monthly_minutes
 
 
 def limits_for(plan: str) -> tuple[int, int, int]:

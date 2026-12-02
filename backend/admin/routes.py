@@ -19,7 +19,7 @@ import capacity
 import usage as usage_log
 from . import settings as runtime_settings
 import storage
-from db import STATUSES as USER_STATUSES, add_months, expired, AuditLog, ReferralCode, user_role, Job, Session, TopupRequest, UnlockRequest, User, UserDevice, month_start, set_status, update_job, used_seconds_month, used_seconds_today, utcnow
+from db import STATUSES as USER_STATUSES, add_months, expired, in_grace, grace_until, AuditLog, ReferralCode, user_role, Job, Session, TopupRequest, UnlockRequest, User, UserDevice, month_start, set_status, update_job, used_seconds_month, used_seconds_today, utcnow
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 STATUSES = ("queued", "running", "done", "error", "cancelled")
@@ -190,8 +190,8 @@ def _user_row(u: User, used_seconds: float, month_seconds: float = 0.0, devices:
     devices = sorted(devices or [], key=lambda d: d.last_seen or d.first_seen, reverse=True)
     last = devices[0] if devices else None
     return {"id": u.id, "email": u.email, "daily_minutes": u.daily_minutes, "monthly_minutes": u.monthly_minutes,
-            "is_admin": u.is_admin, "is_superadmin": u.is_superadmin, "role": user_role(u), "is_trial": bool(u.is_trial), "trial_device_minutes": round(plans.device_seconds(u) / 60, 2), "plan": plans.plan_of(u), "is_active": u.is_active, "status": u.status, "status_reason": u.status_reason,
-            "expires_at": _iso(u.expires_at), "expired": expired(u),
+            "is_admin": u.is_admin, "is_superadmin": u.is_superadmin, "role": user_role(u), "is_trial": bool(u.is_trial), "trial_device_minutes": round(plans.device_seconds(u) / 60, 2), "plan": "pro" if u.is_admin else (u.plan if u.plan in plans.PLANS else "pro"), "is_active": u.is_active, "status": u.status, "status_reason": u.status_reason,
+            "expires_at": _iso(u.expires_at), "expired": expired(u), "in_grace": in_grace(u), "grace_until": _iso(grace_until(u)),
             "device_limit": u.device_limit, "device_count": len(devices), "credit_minutes": round(max(0.0, u.credit_seconds or 0.0) / 60, 1),
             "last_seen": _iso(last.last_seen) if last else None, "last_ip": last.ip if last else None,
             "last_device": last.name if last else None, "last_browser": last.browser if last else None, "last_os": last.os if last else None,

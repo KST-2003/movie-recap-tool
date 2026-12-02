@@ -88,7 +88,7 @@ const TERMS = [
   </>) },
   { h: 'Accounts', body: (<>
     <ul>
-      <li>Accounts are created by our team for a set number of months. When that time ends, the account is suspended until it is renewed. Your videos and bought minutes are not deleted by suspension.</li>
+      <li>Accounts are created by our team for a set number of months. We show a notice 7 days before the end. When that time ends, the account moves to the Free plan for 7 days. If it is not renewed within those 7 days, the account is suspended and may be deleted together with all its videos, data and bought minutes.</li>
       <li>Keep your login private. One login can be used on one device at a time; signing in on a new device signs out the oldest one.</li>
       <li>You are responsible for what happens under your login. Tell us at once if you think someone else is using it.</li>
       <li>We may suspend or close an account that breaks these terms.</li>

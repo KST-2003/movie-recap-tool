@@ -69,7 +69,7 @@ def user_role(user: "User") -> str:
 
 STATUSES = ("active", "paused", "deactivated", "banned")
 TRIAL_MESSAGE = "This is a trial account, so videos cannot be made with it. Please ask the admin to upgrade your account."
-EXPIRED_MESSAGE = "Your account is suspended because its time has ended. Please contact the admin to renew it."
+EXPIRED_MESSAGE = "Your account is suspended: its plan ended and was not renewed within 7 days. Its videos and data may be deleted. Please contact the admin to renew it."
 
 
 def add_months(start: datetime, months: int) -> datetime:
@@ -80,12 +80,37 @@ def add_months(start: datetime, months: int) -> datetime:
     return start.replace(year=year, month=month, day=min(start.day, calendar.monthrange(year, month)[1]))
 
 
-def expired(user: "User", now: datetime | None = None) -> bool:
-    """The account's paid time is over. Admins never expire; an account without an end date never does."""
+# Owner, 2026-12-03: after the end date an account is on the FREE plan for GRACE_DAYS (7); not renewed by then = suspended
+# (login refused), and the admin may delete it with all its videos and data. Renewing (Manage -> add months) ends it at once.
+GRACE_DAYS = max(0, int(os.getenv("EXPIRY_GRACE_DAYS", "7")))
+
+
+def _end(user: "User") -> datetime | None:
     if user.expires_at is None or user.is_admin:
-        return False
-    end = user.expires_at if user.expires_at.tzinfo else user.expires_at.replace(tzinfo=timezone.utc)
-    return end <= (now or utcnow())
+        return None
+    return user.expires_at if user.expires_at.tzinfo else user.expires_at.replace(tzinfo=timezone.utc)
+
+
+def ended(user: "User", now: datetime | None = None) -> bool:
+    """The paid time is over (grace or after). Admins never expire; an account without an end date never does."""
+    end = _end(user)
+    return end is not None and end <= (now or utcnow())
+
+
+def grace_until(user: "User") -> datetime | None:
+    end = _end(user)
+    return end + timedelta(days=GRACE_DAYS) if end is not None else None
+
+
+def in_grace(user: "User", now: datetime | None = None) -> bool:
+    """Ended, but still inside the 7 days on the Free plan."""
+    return ended(user, now) and not expired(user, now)
+
+
+def expired(user: "User", now: datetime | None = None) -> bool:
+    """Ended AND the grace days are over: the account is suspended (login refused)."""
+    until = grace_until(user)
+    return until is not None and until <= (now or utcnow())
 
 
 def set_status(user: "User", status: str, reason: str | None = None):
