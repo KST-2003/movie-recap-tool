@@ -207,7 +207,7 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
                   )}
                   <ul className="mt-2 space-y-1 text-xs text-ink-soft">
                     <li>• {p.usage === 'key'
-                      ? L("Usage with your own key's limit (no minute limit)", 'ကိုယ်ပိုင် key ၏ ကန့်သတ်ချက်အတိုင်း အသုံးပြုနိုင် (မိနစ်ကန့်သတ်ချက် မရှိ)')
+                      ? L("Usage with your own key's limit", 'ကိုယ်ပိုင် key ၏ ကန့်သတ်ချက်အတိုင်း အသုံးပြုနိုင်')
                       : L(`${p.minutes_day} min a day, ${p.minutes_month} a month`, `တစ်ရက် ${p.minutes_day} မိနစ်၊ တစ်လ ${p.minutes_month} မိနစ်`)}</li>
                     {p.id === 'free'
                       ? <li>• {L('Standard voices: Hla Hla, Nwe Nwe, Zayar, Kaung', 'Standard အသံ: လှလှ၊ နွယ်နွယ်၊ ဇေယျာ၊ ကောင်း')}</li>
