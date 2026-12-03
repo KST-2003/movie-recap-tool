@@ -32,16 +32,16 @@ const VOICE_TEXT = {
 const POLICY = [
   ['Anyone can create a Free account on the login page; Plus and Pro are set up by the admin team. Forgot your password? Ask the admin. Do not share your password or make several accounts to get around the Free limits.',
     'Login စာမျက်နှာမှ Free အကောင့်ကို ကိုယ်တိုင် ဖွင့်နိုင်ပါသည်။ Plus နှင့် Pro ကို Admin အဖွဲ့က ဖွင့်ပေးပါသည်။ စကားဝှက် မေ့လျှင် Admin ထံ မေးပါ။ စကားဝှက်ကို မမျှဝေပါနှင့်။ Free ကန့်သတ်ချက်ကို ရှောင်ရန် အကောင့်များစွာ မဖွင့်ပါနှင့်။'],
-  ['The Free plan needs your own Gemini API key (add it on this page). It is stored encrypted and used only for your videos. Google may use what is sent with a free key. If the key runs out during a video, the video stops and its minutes are not given back.',
-    'Free plan တွင် ကိုယ်ပိုင် Gemini API key လိုပါသည် (ဤစာမျက်နှာတွင် ထည့်ပါ)။ Key ကို စာဝှက်၍ သိမ်းပြီး သင့်ဗီဒီယိုများအတွက်သာ သုံးပါသည်။ အခမဲ့ key ဖြင့် ပို့သော အချက်အလက်ကို Google က သုံးနိုင်ပါသည်။ ဗီဒီယို လုပ်နေစဉ် key ကန့်သတ်ချက် ကုန်သွားလျှင် ဗီဒီယို ရပ်သွားပြီး မိနစ် ပြန်မရပါ။'],
-  ['Each video uses credits for its length: 1 credit a minute with the Standard voices Hla Hla, Nwe Nwe, Zayar and Kaung, 2 with High quality or Moe Moe / Ko Ko, 0.5 for subtitles only. A video that has started keeps its credits even if it fails or is cancelled; a video still waiting in line gives them back.',
-    'ဗီဒီယိုတစ်ခုစီသည် ၎င်း၏ အရှည်အလိုက် ခရက်ဒစ် သုံးပါသည် - Standard အသံ လှလှ၊ နွယ်နွယ်၊ ဇေယျာ၊ ကောင်း ဖြင့် တစ်မိနစ်လျှင် ၁ ခရက်ဒစ်၊ High quality သို့မဟုတ် မိုးမိုး / ကိုကို ဖြင့် ၂ ခရက်ဒစ်၊ စာတန်းထိုးသာ ၀.၅ ခရက်ဒစ်။ စတင်ပြီးသော ဗီဒီယို မအောင်မြင်လျှင် သို့မဟုတ် Cancel လုပ်လျှင် ခရက်ဒစ် ပြန်မရပါ။ တန်းစီနေဆဲ ဗီဒီယိုမှာ ပြန်ရပါသည်။'],
+  ['A new Free account makes nothing until the admin activates it (one-time payment of 500 THB). After that, add your own Gemini API key on this page. Once the key passes its test it is locked: to change or remove it, ask the admin to allow a change. The key is stored encrypted and used only for your videos; Google may use what is sent with a free key.',
+    'Free အကောင့်အသစ်ကို Admin က အသက်မသွင်းမချင်း (တစ်ကြိမ်တည်း ၅၀၀ ဘတ် ပေးချေပြီးနောက်) ဘာမှ မပြုလုပ်နိုင်ပါ။ ထို့နောက် ဤစာမျက်နှာတွင် ကိုယ်ပိုင် Gemini API key ထည့်ပါ။ Key စမ်းသပ်မှု အောင်ပြီးသည်နှင့် သော့ခတ်ပါမည်။ ပြောင်းရန် သို့မဟုတ် ဖယ်ရှားရန် Admin ကို ခွင့်တောင်းပါ။ Key ကို စာဝှက်၍ သိမ်းပြီး သင့်ဗီဒီယိုများအတွက်သာ သုံးပါသည်။ အခမဲ့ key ဖြင့် ပို့သော အချက်အလက်ကို Google က သုံးနိုင်ပါသည်။'],
+  ['On the Free plan every video runs on your own key, up to 10 video minutes a day. If the key fails or runs out, nothing can be made until it works again (a video that stops half way keeps its credits).',
+    'Free plan တွင် ဗီဒီယိုတိုင်းကို သင့်ကိုယ်ပိုင် key ဖြင့် တစ်ရက် ဗီဒီယို ၁၀ မိနစ်အထိ ပြုလုပ်ပါသည်။ Key အလုပ်မလုပ်လျှင် သို့မဟုတ် ကုန်သွားလျှင် ပြန်အလုပ်လုပ်သည်အထိ ဘာမှ မပြုလုပ်နိုင်ပါ (တစ်ဝက်တွင် ရပ်သွားသော ဗီဒီယို၏ ခရက်ဒစ် ပြန်မရပါ)။'],
+  ['Each video uses credits for its length, per minute: 2 with Hla Hla, Nwe Nwe, Zayar or Kaung (0 on the Free plan), 3 with Moe Moe or Ko Ko, 4 with the Natural voices, 8 with High quality, 1 for subtitles only. Plus gives 2,000 credits a month and Pro 2,300 (they reset each month); bought and gift credits do not expire. A video that has started keeps its credits even if it fails or is cancelled; a video still waiting in line gives them back.',
+    'ဗီဒီယိုတစ်ခုစီသည် ၎င်း၏ အရှည်အလိုက် တစ်မိနစ်လျှင် ခရက်ဒစ် သုံးပါသည် - လှလှ၊ နွယ်နွယ်၊ ဇေယျာ၊ ကောင်း ဖြင့် ၂ (Free plan တွင် ၀)၊ မိုးမိုး သို့မဟုတ် ကိုကို ဖြင့် ၃၊ သဘာဝအသံဖြင့် ၄၊ High quality ဖြင့် ၈၊ စာတန်းထိုးသာ ၁။ Plus တွင် တစ်လ ၂,၀၀၀ ခရက်ဒစ်၊ Pro တွင် ၂,၃၀၀ ရပါသည် (လစဉ် ပြန်စပါသည်)။ ဝယ်ထားသော ခရက်ဒစ်နှင့် လက်ဆောင်ခရက်ဒစ် သက်တမ်း မကုန်ပါ။ စတင်ပြီးသော ဗီဒီယို မအောင်မြင်လျှင် သို့မဟုတ် Cancel လုပ်လျှင် ခရက်ဒစ် ပြန်မရပါ။ တန်းစီနေဆဲ ဗီဒီယိုမှာ ပြန်ရပါသည်။'],
   ['Only upload videos you have the right to use. Do not upload content that is illegal, sexual, hateful or harms others.',
     'အသုံးပြုခွင့်ရှိသော ဗီဒီယိုများကိုသာ တင်ပါ။ ဥပဒေနှင့် မညီသော၊ လိင်ပိုင်းဆိုင်ရာ၊ အမုန်းစကား သို့မဟုတ် အခြားသူကို ထိခိုက်စေသော အကြောင်းအရာများ မတင်ပါနှင့်။'],
   ['Finished videos are kept for 14 days. Download the ones you want to keep.',
     'ပြီးသော ဗီဒီယိုများကို ၁၄ ရက် သိမ်းထားပါသည်။ သိမ်းထားလိုသည်များကို Download လုပ်ပါ။'],
-  ['The Free plan uses the Standard voices Hla Hla, Nwe Nwe, Zayar and Kaung only; Moe Moe, Ko Ko and the other voices are part of Plus and Pro.',
-    'Free plan တွင် Standard အသံ လှလှ၊ နွယ်နွယ်၊ ဇေယျာ၊ ကောင်း ကိုသာ သုံးနိုင်ပါသည်။ မိုးမိုး၊ ကိုကို နှင့် အခြားအသံများသည် Plus နှင့် Pro တွင် ပါဝင်ပါသည်။'],
   ['Trial logins are limited per device. Trying to get around the limit (clearing the app, many devices) can get the device or network blocked.',
     'စမ်းသပ် login များကို စက်တစ်လုံးချင်းစီအလိုက် ကန့်သတ်ထားပါသည်။ ကန့်သတ်ချက်ကို ရှောင်ရန် ကြိုးစားခြင်း (app ကို ရှင်းခြင်း၊ စက်များစွာ သုံးခြင်း) သည် စက် သို့မဟုတ် ကွန်ရက်ကို ပိတ်ခံရနိုင်ပါသည်။'],
   ['When a Plus or Pro plan ends, your account moves to the Free plan for good: it is not suspended and your data is not deleted. To keep making videos on Free, add your own Gemini API key. You can renew Plus or Pro at any time.',
@@ -176,10 +176,11 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
       {account && !free && (
         <Card title={L('Limits', 'ကန့်သတ်ချက်များ')}>
           <div className="space-y-3">
-            <Bar label={tr('Today')} used={minutes(account.used_seconds)} limit={account.daily_minutes} unit={tr('credits')} />
-            {!account.usage_by_key && <Bar label={tr('This month')} used={minutes(account.month_used_seconds)} limit={account.monthly_minutes} unit={tr('credits')} />}
+            {account.usage_by_key
+              ? (account.free_video && <Bar label={L('Video minutes today', 'ယနေ့ ဗီဒီယို မိနစ်')} used={account.free_video.daily_minutes - minutes(account.free_video.left_seconds)} limit={account.free_video.daily_minutes} unit={L('min', 'မိနစ်')} />)
+              : <Bar label={tr('This month')} used={minutes(account.month_used_seconds)} limit={account.monthly_minutes} unit={tr('credits')} />}
             {!isNative && <div className="flex justify-between text-xs text-ink-soft"><span>{tr('Bought credits')}</span><span className="font-medium text-ink">{Math.floor(minutes(account.credit_seconds))} {tr('credits')}</span></div>}
-            {!account.usage_by_key && <p className="text-[11px] text-ink-faint">{L('Free editor re-renders: 3 per video, then 40% of the video\'s credits.', 'Editor ဖြင့် ပြန်လုပ်ခြင်း: ဗီဒီယိုတစ်ခုလျှင် ၃ ကြိမ် အခမဲ့၊ ထို့နောက် ဗီဒီယို၏ ခရက်ဒစ် ၄၀% သုံးပါသည်။')}</p>}
+            {<p className="text-[11px] text-ink-faint">{L('Free editor re-renders: 3 per video, then 40% of the video\'s credits.', 'Editor ဖြင့် ပြန်လုပ်ခြင်း: ဗီဒီယိုတစ်ခုလျှင် ၃ ကြိမ် အခမဲ့၊ ထို့နောက် ဗီဒီယို၏ ခရက်ဒစ် ၄၀% သုံးပါသည်။')}</p>}
           </div>
         </Card>
       )}
@@ -208,18 +209,27 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
                     </div>
                   )}
                   <ul className="mt-2 space-y-1 text-xs text-ink-soft">
-                    <li>• {p.usage === 'key'
-                      ? L(`${p.minutes_day} credits a day with your own key; without a key ${p.nokey_day ?? 1} a day, ${p.nokey_month ?? 3} a month`, `ကိုယ်ပိုင် key ဖြင့် တစ်ရက် ${p.minutes_day} ခရက်ဒစ်၊ key မပါလျှင် တစ်ရက် ${p.nokey_day ?? 1}၊ တစ်လ ${p.nokey_month ?? 3} ခရက်ဒစ်`)
-                      : L(`${p.minutes_day} credits a day, ${p.minutes_month} a month`, `တစ်ရက် ${p.minutes_day} ခရက်ဒစ်၊ တစ်လ ${p.minutes_month} ခရက်ဒစ်`)}</li>
-                    {p.id === 'free'
-                      ? <li>• {L('Standard voices: Hla Hla, Nwe Nwe, Zayar, Kaung', 'Standard အသံ: လှလှ၊ နွယ်နွယ်၊ ဇေယျာ၊ ကောင်း')}</li>
-                      : p.voices.map((v) => <li key={v}>• {VOICE_TEXT[v][my ? 1 : 0]}</li>)}
+                    {p.usage === 'key' ? (<>
+                      <li>• {L('Activated by the admin after a one-time payment; uses your own Gemini API key', 'တစ်ကြိမ်ငွေပေးပြီးနောက် Admin က အသက်သွင်းပေးသည်၊ သင့်ကိုယ်ပိုင် Gemini API key ကို သုံးသည်')}</li>
+                      <li>• {L(`Up to ${p.minutes_day} video minutes a day`, `တစ်ရက် ဗီဒီယို ${p.minutes_day} မိနစ်အထိ`)}</li>
+                      <li>• {L('Hla Hla, Nwe Nwe, Zayar, Kaung: no credits', 'လှလှ၊ နွယ်နွယ်၊ ဇေယျာ၊ ကောင်း: ခရက်ဒစ် မသုံးပါ')}</li>
+                      <li>• {L('Every other voice and feature with credits', 'အခြားအသံနှင့် လုပ်ဆောင်ချက်အားလုံး ခရက်ဒစ်ဖြင့်')}</li>
+                    </>) : (<>
+                      <li>• {L(`${p.credits_month} credits a month`, `တစ်လ ${p.credits_month} ခရက်ဒစ်`)}</li>
+                      {p.voices.map((v) => <li key={v}>• {VOICE_TEXT[v][my ? 1 : 0]}</li>)}
+                    </>)}
                     <li>• {p.editor ? L('Editor: change lines, voices, look', 'Editor: စာကြောင်း၊ အသံ၊ ပုံစံ ပြင်နိုင်') : L('No editor', 'Editor မပါ')}</li>
                   </ul>
                 </div>
               );
             })}
           </div>
+          {plans.plans[0]?.rates && (
+            <p className="mt-3 text-xs text-ink-soft" data-testid="credit-rates">
+              {L(`Credits per video minute: Hla Hla, Nwe Nwe, Zayar, Kaung ${plans.plans[1].rates.standard} (Free plan 0) · Moe Moe, Ko Ko ${plans.plans[1].rates.standard_plus} · Natural voices ${plans.plans[1].rates.natural} · High quality ${plans.plans[1].rates.high} · Subtitles only ${plans.plans[1].rates.subtitles}`,
+                `ဗီဒီယို တစ်မိနစ်လျှင် ခရက်ဒစ်: လှလှ၊ နွယ်နွယ်၊ ဇေယျာ၊ ကောင်း ${plans.plans[1].rates.standard} (Free plan တွင် 0) · မိုးမိုး၊ ကိုကို ${plans.plans[1].rates.standard_plus} · သဘာဝအသံ ${plans.plans[1].rates.natural} · High quality ${plans.plans[1].rates.high} · စာတန်းထိုးသာ ${plans.plans[1].rates.subtitles}`)}
+            </p>
+          )}
           <p className="mt-3 text-xs text-ink-soft">{L('To get or renew a plan, contact the admin team. Payment is checked by hand.', 'Plan ရယူရန် သို့မဟုတ် သက်တမ်းတိုးရန် Admin အဖွဲ့ထံ ဆက်သွယ်ပါ။ ငွေပေးချေမှုကို လူကိုယ်တိုင် စစ်ဆေးပါသည်။')}</p>
         </Card>
       )}

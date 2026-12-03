@@ -1055,7 +1055,55 @@ now make accounts; their videos use our server CPU (detection, Nara voice, rende
 - **"All data will be lost" is a warning, not an automatic job:** nothing deletes accounts by itself; the admin deletes a suspended account by hand (Manage -> Delete account). Build an automatic clean-up only if the owner asks.
 - Policy (Profile), FAQ ("My account says it is suspended...") and the website Terms say the same. Tests: `test_expiry.py` (grace on Free, 10/10 minutes, stored plan kept, not deletable in grace, suspended after 7 days), `src/planEndNotice.test.jsx`.
 
+### Credits: the operating price (owner, 2026-12-03; DECIDED, NOT BUILT)
+**CONFLICTS with the BUILT "Credits instead of minutes" section above** (built the same day in another session: rates 1 / 2 / 2 / 0.5, 2.5 THB a credit, packs 60-400, Plus/Pro 100 a day + 2,000 a month). The owner must pick one before either goes live; the numbers below are the later decision in this chat.
+Bought minutes are to become **credits**; each voice mode costs a different number of credits per video minute, so the expensive modes pay for themselves.
+**Plans give CREDITS, at the Large-pack rate (1.25 THB per credit), and the same per-voice rates apply inside them:** Plus 2,500 THB/month = **2,000 credits**
+(1,000 min Nara / 666 Moe Moe-Ko Ko / 500 Natural; no High quality), Pro 3,000 THB/month = **2,400 credits** (1,200 / 800 / 600 / **300 min High quality**).
+Worst-case profit: Plus ~81%, Pro ~81% today and ~65% after 2027 (never a loss). For 2,500 THB Plus gives 2,000 credits vs 1,500 in the Large pack (+33%).
+**Free = a 500 THB ONE-TIME fee** to try the app: own Gemini key, **30 Nara minutes a day** (owner wants Free generous: on the user's key a Nara minute costs us
+only server time; watch server load), plus **400 gift credits valid 30 days that unlock EVERY voice** (200 min Nara / 133 Moe Moe-Ko Ko / 100 Natural / 50 High
+quality). On Free only the voice is ours (~0.19 THB per credit at worst), so the gift costs at most ~76 THB = >= 85% profit on the 500 THB (~140 THB / 72% after 2027). Plan credits are used first,
+gift / bought credits after. The old minute allowance (Plus/Pro 100/day, 2,000/month) goes away.
+Open: whether unused plan credits expire at month end; how existing Plus / Pro customers are moved over (they get less than today's 2,000 any-voice minutes).
+**Credits per video minute:** Standard Hla Hla / Nwe Nwe / Zayar / Kaung (Nara) **2**, Standard Moe Moe / Ko Ko (Azure) **3**, Natural narrator / character voices (GPU) **4**,
+High quality (Gemini, emotion, looks) **8**. Re-renders: first 3 free, then 40% of the video's credits (at least 1 minute's worth), as today.
+**Packs (owner, 2026-12-03: dearer than plans on purpose, so the plans are the better deal):** Starter 150 THB = 75 credits (2.00 THB/credit),
+Medium 750 = 400 (+7%, 1.88), Medium+ 1,000 = 550 (+10%, 1.82), Large 2,500 = 1,500 (+20%, 1.67). Never expire; used after the plan's credits.
+**Why these numbers (measured cost per video minute, few samples):** Nara ~0.1 THB (text only), Azure ~0.7, GPU ~0.9 (+1.5-2.2 THB per cold start), High quality
+~0.85-1.75 (~3.5 after Google's 2027-01-01 price rise). At the plans' 1.25 THB/credit the profit is ~96 / ~81 / ~82 / ~82-91% (High quality ~65% after 2027);
+server rent (~$27/month) not included. Keep pack bonuses <= ~20-25%. Re-check the multipliers against the admin Real cost card before launch and again in January 2027.
+**To build:** convert existing bought minutes 1 minute = 2 credits (= the same Standard minutes); charge `seconds/60 x rate` in `create_job` / `rerender` (credits
+replace `credit_seconds`); rates + packs editable in admin Settings -> Pricing (today `price_per_minute_thb` 5 + `topup_packs`); credits-per-minute tag on each
+voice card and "Generate · uses N credits" on the button; Top up page shows packs + what they buy; website Pricing + FAQ + policy texts updated. Phone app:
+credits are digital goods (store in-app purchase rules), so Top up stays website-only. UI preview (design canvas, private):
+https://claude.ai/artifact/YQ8xyGDsNHewYCvwy5nwiq (Top up packs, Create page with credits per minute, Profile balance + rates, the users' Plans & packs page, and an OWNER-ONLY profit table: price, credits, THB/credit, worst-case cost and profit per plan / pack, cost per voice).
+
+### Free activation, locked key, credit rates 2 / 3 / 4 / 8 (owner, 2026-12-03 evening; BUILT, replaces the no-key allowance and the rates 1 / 2 / 2 / 0.5)
+- **Rates** (`credits.RATES`): Nara voices 2 credits a minute (**0 on the Free plan**, `credits.FREE_RATES`, job `params.plan`), Moe Moe / Ko Ko (Azure) 3,
+  Natural (GPU, `params.gpu_voice`) 4, High quality (Gemini) 8, subtitles only 1. An edit is charged by the engine it is voiced with (`edit.tts_model`), so a
+  Free edit moving a Nara video to Azure pays the Azure rate; a rate of 0 makes a paid re-render 0 too.
+- **Plus 2,000, Pro 2,300 credits a month** (`plans.PLAN_CREDITS`, env `PLUS_MONTHLY_CREDITS` / `PRO_MONTHLY_CREDITS`; `limits_for` gives daily = monthly =
+  that number, so only the calendar month limits). Applied to NEW plan assignments only: **existing Plus / Pro accounts keep their stored 100 / 2,000** until an
+  admin changes them (live data not touched).
+- **Free = sign up, then the admin ACTIVATES** (after the 500 THB entry payment): `users.free_activated_at` (auto-migrated; Free accounts that already had a key
+  were marked activated by the migration), Manage -> "Free plan activation" (`PATCH /api/admin/users/{id}` `{free_activate}`), adds `free_activation_credits`
+  (admin Settings -> Free plan, **default 0**) once. Before activation: no key box, every upload / edit 402 `user_keys.NOT_ACTIVATED`.
+- **Key lock**: a key that passes its test is locked (`user_keys.locked`; PUT / DELETE `/api/gemini-key` = 403 `KEY_LOCKED`) until the admin ticks "Allow the
+  user to change the key" (`users.gemini_key_editable`, `{key_change}`); a new passing key locks it again.
+- **No fallback**: a Free account with no working key makes NOTHING (no allowance on our key any more: `nokey_*` code removed; the old `free_nokey_*` settings are
+  ignored). Every Free video and edit runs on the user's key; credits only pay for the non-Nara voices / subtitles. **10 video minutes a day** for all Free use
+  (`plans.free_video_left`, admin `free_daily_minutes`; counts new videos, not edits); a longer upload is cut to what is left (`trimmed_reason: free_day`).
+- Free may use every voice and the editor (credits). Trial logins and paid plans in their grace days (Free on OUR key) keep the old rule: Nara only, no editor.
+- `/api/auth/me`: `free_video {daily_minutes, left_seconds}`, `gemini_key.activated / locked / can_edit`; `/api/plans` rates as `standard / standard_plus /
+  natural / high / subtitles` (no provider names). Tests: `test_user_keys.py`, `test_plans.py`, `test_credits.py`, `geminiKey.test.jsx`. NOT verified in a browser.
+- Not done: website Pricing page still shows the old minutes model (`site.config.js plans`), plan prices are still in Ks in admin Settings (owner said 2,500 /
+  3,000 THB), pack sizes / price per credit unchanged (2.5 THB, 60-400).
+
 ## 8. Changelog
+
+- 2026-12-03: Free accounts need admin activation (500 THB) and their own locked Gemini key (no fallback to ours, 10 video minutes a day, Nara free, other voices with credits); rates 2 / 3 / 4 / 8, subtitles 1; Plus 2,000 / Pro 2,300 credits a month.
+- 2026-12-03: credits pricing decided (2 / 3 / 4 / 8 credits per minute by voice mode; 2,500 THB = 2,000 credits; Plus 2,000 and Pro 2,400 credits a month; packs 2.00-1.67 THB/credit; Free = 500 THB one time + 30 Nara min/day + 400 gift credits), UI preview made; not built.
 
 - 2026-12-03: Free accounts without their own key can make 1 credit a day, 3 a month on our key (admin Settings).
 

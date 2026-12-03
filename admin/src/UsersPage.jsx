@@ -99,7 +99,7 @@ function TypePicker({ value, onChange, disabled }) {
 // Plans (backend plans.py, changed 2026-12-03): free = a normal account with the Standard voices on our CPU only (Hla Hla, Nwe Nwe,
 // Zayar, Kaung; NOT Moe Moe / Ko Ko), default 10 min a day and a month; plus = Standard + the natural (GPU) voices; pro = everything.
 // Plus / Pro: 100 min a day, 2000 a month by default. Minutes PER DEVICE belong to TRIAL accounts (the shared login), not to Free.
-export const PLAN_LIMITS = { free: [10, 10, 1], plus: [100, 2000, 1], pro: [100, 2000, 1] };
+export const PLAN_LIMITS = { free: [0, 0, 1], plus: [2000, 2000, 1], pro: [2300, 2300, 1] };   // credits a day / a month, devices (Plus / Pro: credits a month; Free: own key, no allowance)
 const PLAN_HELP = {
   free: 'Free: Standard voices Hla Hla, Nwe Nwe, Zayar and Kaung only (not Moe Moe / Ko Ko), no editor, the minutes below.',
   plus: 'Plus: Standard + natural voices, editor, the minutes below.',
@@ -246,6 +246,15 @@ function EditSheet({ user, me, superadmin, onClose, onSaved, onCredentials, defa
   const [referral, setReferral] = useState(user.referral || null);
   const otherCode = !referral && user.has_referral;   // set with another admin's code: this admin may not see whose
   const extend = (body, ask) => { if (ask && !window.confirm(ask)) return; run(async () => { const { data } = await axios.patch(`/api/admin/users/${user.id}`, body); setExpires(data.expires_at || null); }); };
+  const [activated, setActivated] = useState(!!user.free_activated);
+  const [keyChange, setKeyChange] = useState(!!user.key_change);
+  const freeKey = !user.is_admin && !user.is_trial && (user.plan || 'pro') === 'free';
+  const activate = (on) => {
+    if (on && !window.confirm(tr('Activate this Free account? Do this after the 500 THB entry payment. The activation credits from Settings are added once.'))) return;
+    if (!on && !window.confirm(tr('Take back the activation? The user cannot make videos until you activate it again (credits already added stay).'))) return;
+    run(async () => { const { data } = await axios.patch(`/api/admin/users/${user.id}`, { free_activate: on }); setActivated(!!data.free_activated); setKeyChange(!!data.key_change); setCredit(data.credit_minutes || 0); });
+  };
+  const allowKeyChange = (on) => run(async () => { const { data } = await axios.patch(`/api/admin/users/${user.id}`, { key_change: on }); setKeyChange(!!data.key_change); });
   const [addMin, setAddMin] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -316,6 +325,26 @@ function EditSheet({ user, me, superadmin, onClose, onSaved, onCredentials, defa
           </ul>
           <p className="mt-2 text-[11px] text-ink-faint">{tr('A website cannot read the real device name, so the browser and system are shown. When the login is at its device limit, a new login signs out the device used longest ago. Removing a device signs it out.')}</p>
         </div>
+
+        {freeKey && (
+          <div className="rounded-2xl border border-violet-100 p-3" data-testid="free-activation">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-medium">{tr('Free plan activation')}: {activated ? <span className="text-emerald-600">{tr('Activated')}</span> : <span className="text-amber-600">{tr('Not activated')}</span>}</p>
+              <button type="button" className={activated ? btnGhost : btnPrimary} disabled={busy || locked} onClick={() => activate(!activated)}>{activated ? tr('Take back') : tr('Activate')}</button>
+            </div>
+            <p className="mt-1 text-[11px] text-ink-faint">{tr('A new Free account makes nothing until you activate it (after the 500 THB entry payment). Activation opens the Gemini API key box in the app and adds the activation credits set in Settings.')}</p>
+            {activated && (
+              <div className="mt-3 border-t border-violet-100 pt-3">
+                <p className="text-xs text-ink-soft">{tr('Gemini API key')}: {user.gemini_key ? <span className="font-mono text-ink">••••{user.gemini_key.last4}</span> : tr('Not added')}{user.gemini_key && user.gemini_key.status !== 'ok' ? ` · ${tr('Not working')}` : ''}</p>
+                <label className="mt-2 flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={keyChange} disabled={busy || locked} onChange={(e) => allowKeyChange(e.target.checked)} />
+                  {tr('Allow the user to change the key')}
+                </label>
+                <p className="mt-1 text-[11px] text-ink-faint">{tr('A key that passed its test is locked. Allow a change and the user can save one new key (it locks again once it passes) or remove it.')}</p>
+              </div>
+            )}
+          </div>
+        )}
 
         {!user.is_admin && (
           <div className="rounded-2xl border border-violet-100 p-3">

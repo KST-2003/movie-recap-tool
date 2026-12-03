@@ -155,19 +155,18 @@ def _quota(user: User) -> dict:
         month_used = used_seconds_month(s, user.id)
         blocked = failure_wait_seconds(s, user.id)
         unlock_state = unlock.state_for(s, user)
-        nokey = plans.nokey_view(s, user)   # Free plan without a working own key: 1 credit a day, 3 a month on our key
+        free_video = plans.free_video_left(s, user)   # Free plan: video seconds left today (admin Settings, 10 minutes)
     daily_min, monthly_min = plans.allowance_minutes(user)   # Free plan's minutes during the grace days after the end date
     day_left = max(0, daily_min * 60 - used)
     month_left = max(0, monthly_min * 60 - month_used)
-    if nokey:
-        day_left = min(day_left, nokey["left_seconds"])
     credit = max(0.0, user.credit_seconds or 0.0)
     return {"daily_minutes": daily_min, "used_seconds": round(used), "remaining_seconds": round(min(day_left, month_left) + credit),
             "allowance_remaining_seconds": round(min(day_left, month_left)), "credit_seconds": round(credit),
             "monthly_minutes": monthly_min, "month_used_seconds": round(month_used),
             "month_remaining_seconds": round(month_left), "day_remaining_seconds": round(day_left),
             "upload_blocked_seconds": 0 if user.is_admin else round(blocked),
-            "usage_by_key": user_keys.needed(user), "free_nokey": nokey,   # Free plan: no minute limits, only the own key's daily requests (gemini_key)
+            "usage_by_key": user_keys.needed(user),   # Free plan: videos on the own key, credits only from activation / top-ups
+            "free_video": None if free_video is None else {"daily_minutes": _free_day_minutes(), "left_seconds": round(free_video)},
             "max_upload_mb": MAX_UPLOAD_MB, "max_video_seconds": MAX_VIDEO_MINUTES * 60,   # the app trims / shrinks a video to these before uploading
             "referral_code": None if user.is_admin else referrals.code_of(user),
             "my_invite": referrals.my_invite(user),
@@ -281,6 +280,11 @@ def login(body: Credentials, request: Request):
             **_quota(user), **_plan_view(user, device_id, auth.client_ip(request))}
 
 
+def _free_day_minutes() -> float:
+    from admin import settings as S
+    return S.free_daily_minutes()
+
+
 @app.get("/api/auth/me")
 def me(request: Request, user: User = Depends(auth.current_user)):
     return {"id": user.id, "email": user.email, "is_admin": user.is_admin, "is_superadmin": user.is_superadmin, "role": user_role(user), "is_trial": bool(user.is_trial),
@@ -319,6 +323,8 @@ class GeminiKeyBody(BaseModel):
 def _key_user(user: User) -> None:
     if not user_keys.needed(user):
         raise HTTPException(status_code=400, detail="Only the Free plan uses your own Gemini API key.")
+    if not user_keys.activated(user):
+        raise HTTPException(status_code=403, detail=user_keys.NOT_ACTIVATED)
     wait = ratelimit._store.take(f"gemini-key:user:{user.id}", *user_keys.TESTS_PER_USER)
     if wait:
         raise HTTPException(status_code=429, detail="Too many key tests. Please wait a few minutes and try again.", headers={"Retry-After": str(wait)})
@@ -333,6 +339,8 @@ def gemini_key_view(user: User = Depends(auth.current_user)):
 def gemini_key_save(body: GeminiKeyBody, user: User = Depends(auth.current_user)):
     """Test the key with one tiny request; save it (encrypted) only when it works. A key that fails is not saved (the old one stays)."""
     _key_user(user)
+    if user_keys.locked(user):   # a key that passed its test stays until the admin allows a change
+        raise HTTPException(status_code=403, detail=user_keys.KEY_LOCKED)
     key = user_keys.clean(body.key)
     if not key:
         raise HTTPException(status_code=400, detail=user_keys.BAD_FORMAT)
@@ -346,6 +354,7 @@ def gemini_key_save(body: GeminiKeyBody, user: User = Depends(auth.current_user)
         u.gemini_key_status, u.gemini_key_error, u.gemini_key_checked_at = "ok", None, utcnow()
         if changed:   # another key: its own day count (Google counts per key)
             u.gemini_key_day, u.gemini_key_used, u.gemini_key_blocked_day, u.gemini_key_limit = None, 0, None, None
+        u.gemini_key_editable = False   # it passed: locked from now on (the admin can allow one more change)
         s.commit()
         s.refresh(u)
     user_keys.count(user.id)   # the test request
@@ -375,6 +384,8 @@ def gemini_key_test(user: User = Depends(auth.current_user)):
 
 @app.delete("/api/gemini-key")
 def gemini_key_remove(user: User = Depends(auth.current_user)):
+    if user_keys.locked(user):
+        raise HTTPException(status_code=403, detail=user_keys.KEY_LOCKED)
     with Session() as s:
         u = s.get(User, user.id)
         u.gemini_key_enc = u.gemini_key_last4 = u.gemini_key_status = u.gemini_key_error = None
@@ -811,7 +822,7 @@ def create_job(
               "caption_style": _clean_caption_style(caption_style),
               "device_render": device_render, "resolution": resolution, "aspect": aspect, "fit_mode": fit_mode, "pan_x": pan_x, "pan_y": pan_y,
               "filename": (os.path.basename(video_file.filename or "") if video_file else (link_title.strip() or "Video from a link"))[:120],
-              "from_link": bool(linked and not video_file), "plan": plan}   # shown in "My videos"
+              "from_link": bool(linked and not video_file), "plan": plan, "gpu_voice": bool(use_gpu_voice)}   # shown in "My videos"
     if plan == "free" and mode == "full" and voice_quality == "standard" and output == "dub":
         params["nara_full"] = True   # Free plan: a full movie is voiced on our CPU (Nara) too, never with Moe Moe / Ko Ko
     device_id, ip = getattr(request.state, "device_id", None), auth.client_ip(request)
@@ -827,12 +838,10 @@ def create_job(
         if active_jobs(s, user.id) >= MAX_ACTIVE_JOBS_PER_USER:
             raise HTTPException(status_code=429, detail="You already have videos processing. Wait for one to finish.")
         fresh = s.get(User, user.id)
-        if user_keys.needed(fresh) and user_keys.working(fresh):   # Free plan: say it before the whole file is uploaded (checked again with the real length below)
+        if user_keys.needed(fresh):   # Free plan: activated + a working own key, and video minutes left today (checked again below)
             user_keys.check_admission(s, fresh, 1.0, mode)
-        elif user_keys.needed(fresh) and (plans.nokey_left(s, fresh) or 0) < 1 and (fresh.credit_seconds or 0) < 1:   # no key and today's / this month's no-key credit is used
-            from admin import settings as S
-            raise HTTPException(status_code=402, detail=user_keys.NOKEY_USED_UP.format(
-                d=S.free_nokey_daily_minutes(), m=S.free_nokey_monthly_minutes(), k=S.free_daily_minutes()))
+            if (plans.free_video_left(s, fresh) or 0) < 1:
+                raise HTTPException(status_code=402, detail=plans.FREE_DAY_USED.format(m=_free_day_minutes()))
 
     if video_file:
         video_path = save_upload(video_file, UPLOAD_DIR, MAX_UPLOAD_MB)
@@ -866,23 +875,23 @@ def create_job(
                 if params.get("trimmed_from") and extra.get("trimmed_from"):
                     extra["trimmed_from"] = params["trimmed_from"]   # the length the user uploaded, also when the 10-minute cut came first
                 params = {**params, **extra}
-            if user_keys.needed(user) and user_keys.working(user):   # Free plan: the user's own Gemini key must cover this video's text requests today
+            if user_keys.needed(user):   # Free plan: every video runs on the user's own Gemini key (never ours) and at most N video minutes a day
+                left = plans.free_video_left(s, user) or 0.0
+                if left < 1:
+                    raise HTTPException(status_code=402, detail=plans.FREE_DAY_USED.format(m=_free_day_minutes()))
+                if seconds > left + 1:   # cut to what is left today (the result says so), like the 10-minute cut
+                    full = params.get("trimmed_from") or seconds
+                    seconds = keep_first_seconds(video_path, left)
+                    params = {**params, "trimmed_from": round(full, 1), "trimmed_to": round(seconds, 1), "trimmed_reason": "free_day"}
                 params = {**params, "user_key": True, "user_key_requests": user_keys.check_admission(s, user, seconds, mode)}
-            nokey = plans.nokey_left(s, user)   # Free plan without a working key: a small allowance on OUR key (1 a day, 3 a month)
             month_used, used = used_seconds_month(s, user.id), used_seconds_today(s, user.id)
             daily_min, monthly_min = plans.allowance_minutes(user)   # credits a day / a month (credits.py)
             cost = credits.units(seconds, params)   # credit-seconds: length x the credits per minute of this voice
             params = {**params, "video_seconds": round(seconds, 2), "credit_rate": credits.rate(params)}
             free = max(0.0, min(daily_min * 60 - used, monthly_min * 60 - month_used))   # allowance left right now
-            if nokey is not None:
-                free = min(free, nokey)
             credit_part = max(0.0, cost - free)   # what the allowance cannot cover is paid with bought credits
             if credit_part > 0:
                 have = max(0.0, s.get(User, user.id).credit_seconds or 0.0)
-                if nokey is not None and have + 1e-6 < credit_part:
-                    from admin import settings as S
-                    raise HTTPException(status_code=402, detail=user_keys.NOKEY_USED_UP.format(
-                        d=S.free_nokey_daily_minutes(), m=S.free_nokey_monthly_minutes(), k=S.free_daily_minutes()))
                 if have + 1e-6 < credit_part:
                     raise HTTPException(status_code=402, detail=(
                         "Your available credits are not enough for this video. Please top up credits to make it."))
@@ -1266,7 +1275,7 @@ class RerenderBody(BaseModel):
     fallback: bool = False                           # the app re-renders on the server because the user's device failed: always free, not counted
 
 
-def rerender_quote(s, user_id: int, job: Job, project: dict) -> dict:
+def rerender_quote(s, user_id: int, job: Job, project: dict, params: dict | None = None) -> dict:
     """What the next editor re-render of this video costs: the first FREE_RERENDERS are free, then RERENDER_PERCENT % of the video's minutes
     (rounded up, at least 1 minute). Counted per source video; the server fallback of a failed device render is not counted."""
     import math
@@ -1275,7 +1284,8 @@ def rerender_quote(s, user_id: int, job: Job, project: dict) -> dict:
                and (j.status in ("queued", "running", "done") or (j.data or {}).get("started_at")))
     free_left = max(0, FREE_RERENDERS - used)
     minutes = float(project.get("source_duration") or 0) / 60.0
-    cost_cr = 0 if free_left > 0 else max(1, math.ceil(RERENDER_PERCENT / 100.0 * minutes * credits.rate(job.params) - 1e-9))   # credits
+    rate = credits.rate(params if params is not None else job.params)   # params = the edit (it may switch the voice engine)
+    cost_cr = 0 if (free_left > 0 or rate <= 0) else max(1, math.ceil(RERENDER_PERCENT / 100.0 * minutes * rate - 1e-9))   # credits
     return {"used": used, "free_total": FREE_RERENDERS, "free_left": free_left, "cost_seconds": cost_cr * 60, "cost_credits": cost_cr,
             "cost_minutes": cost_cr, "percent": RERENDER_PERCENT}
 
@@ -1410,7 +1420,7 @@ def rerender(job_id: str, body: RerenderBody, user: User = Depends(auth.current_
             previous = s.execute(select(Job.params).where(Job.user_id == user.id, Job.input_key == job.input_key)).scalars()
             if any((p or {}).get("fallback_source") == job_id for p in previous):
                 raise HTTPException(status_code=409, detail="The free fallback for this video has already been used.")
-        cost = 0.0 if body.fallback else float(rerender_quote(s, user.id, job, project)["cost_seconds"])
+        cost = 0.0 if body.fallback else float(rerender_quote(s, user.id, job, project, params)["cost_seconds"])
         charged = credit_part = 0.0
         if cost > 0:   # after the free re-renders: allowance first, then bought minutes (same order as a new video)
             used, month_used = used_seconds_today(s, user.id), used_seconds_month(s, user.id)

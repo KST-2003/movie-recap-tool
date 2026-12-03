@@ -1,38 +1,52 @@
-"""Credits instead of minutes (owner, 2026-12-03; costs in docs/Recat_Credits_and_Costs.pdf).
+"""Credits instead of minutes (owner, 2026-12-03; operating price in CLAUDE.md, "Credits: the operating price").
 
 A video costs (its length in minutes) x (the credits per minute of its voice):
-  Standard, Nara voices (our CPU)            1
-  Standard, Azure voices (Moe Moe, Ko Ko)    2
-  High quality (Gemini or GPU voices)        2
-  Subtitles only                             0.5
-Charged by the second. Allowances keep their numbers but count credits: Plus / Pro 100 a day and 2000 a month, Free 10 a day.
+  Standard, Nara voices (our CPU)            2   (0 on the Free plan: the user's own key pays the text, the voice is ours)
+  Standard, Azure voices (Moe Moe, Ko Ko)    3
+  Natural voices (GPU narrators / looks)     4
+  High quality (Gemini voices)               8
+  Subtitles only                             1
+Charged by the second. Plus = 2,000 credits a month, Pro = 2,300 (plans.limits_for); Free has no allowance: its credits come from the
+activation (admin Settings -> Free plan) and top-ups, plus 10 VIDEO minutes a day (plans.free_video_left).
 
 Storage: the existing "seconds" columns hold CREDIT-SECONDS (60 = 1 credit): users.daily_minutes / monthly_minutes are credits,
 jobs.charged_seconds / credit_seconds and users.credit_seconds are credits x 60. So all the old allowance arithmetic stays the same; only
 what a video is charged changes (seconds x rate). The video's real length is kept in params.video_seconds (ETA, cost per video minute,
 reviews); older videos have none and were charged 1 credit per minute, so their charge IS their length."""
 
-RATES = {"nara": 1.0, "azure": 2.0, "high": 2.0, "subtitles": 0.5}
+RATES = {"nara": 2.0, "azure": 3.0, "gpu": 4.0, "high": 8.0, "subtitles": 1.0}
+FREE_RATES = {**RATES, "nara": 0.0}   # Free plan: Nara voices use no credits (owner, 2026-12-03)
 
 
 def kind_of(params: dict | None) -> str:
     import nara_tts
+    import voxcpm_tts
     p = params or {}
     if p.get("output") == "subtitles":
         return "subtitles"
+    model = str((p.get("edit") or {}).get("tts_model") or "")
+    if model:   # an editor re-render: the engine the edit is voiced with (a Standard video may switch Nara <-> Azure)
+        if nara_tts.is_nara(model):
+            return "nara"
+        if model.startswith("azure/"):
+            return "azure"
+        return "gpu" if voxcpm_tts.is_vox(model) else ("azure" if p.get("voice_quality") == "standard" else "high")
     if nara_tts.job_uses_nara(p) or p.get("nara_full"):
         return "nara"
     if p.get("voice_quality") == "standard":
         return "azure"
-    edit = p.get("edit") or {}
-    if edit and str(edit.get("tts_model") or "").startswith("azure/"):
-        return "azure"
+    if p.get("gpu_voice") or voxcpm_tts.is_vox(p.get("reserved_model")):
+        return "gpu"
     return "high"
 
 
+def rates_for(plan: str | None) -> dict:
+    return dict(FREE_RATES if plan == "free" else RATES)
+
+
 def rate(params: dict | None) -> float:
-    """Credits per minute of video for a job with these params."""
-    return RATES[kind_of(params)]
+    """Credits per minute of video for a job with these params (params.plan = the plan when the job was made)."""
+    return rates_for((params or {}).get("plan"))[kind_of(params)]
 
 
 def units(seconds: float, params: dict | None) -> float:

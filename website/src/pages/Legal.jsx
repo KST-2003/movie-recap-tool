@@ -17,7 +17,7 @@ const PRIVACY = [
   </>) },
   { h: 'What we collect', body: (<>
     <ul>
-      <li><strong>Account details.</strong> Your login name or email, and your password in scrambled (hashed) form. We cannot read your password. Our team creates accounts for a set number of months, so we also keep the end date.</li>
+      <li><strong>Account details.</strong> Your login name or email, and your password in scrambled (hashed) form. We cannot read your password. You can create a Free account yourself; paid plans (Plus, Pro) run for a set number of months, so we also keep the plan and its end date. If you use the Free plan, we also keep your own Gemini API key, encrypted; only its last 4 characters are ever shown, and you can remove it at any time.</li>
       <li><strong>Your videos and what we make from them.</strong> The clip you upload (or the video our server fetches when you paste a RedNote or YouTube link), the speech we transcribe from it, the Burmese translation, the generated voice clips, the finished video, and the edits you make.</li>
       <li><strong>Choices you make.</strong> Voice, format, subtitle style, blur and logo settings, and the logo image you upload.</li>
       <li><strong>Usage records.</strong> The minutes each video used, when it ran, whether it finished or failed, and technical logs and error messages we need to fix problems.</li>
@@ -40,8 +40,8 @@ const PRIVACY = [
   { h: 'Who we share it with', body: (<>
     <p>We use outside providers to run parts of the service. They receive only what is needed for that step:</p>
     <ul>
-      <li><strong>AI providers (Google).</strong> The audio of your video and its text are sent to Google’s Gemini models to transcribe, translate and speak, and sometimes to Google Cloud Text-to-Speech. We use Google’s paid API. According to Google’s published terms, data sent through the paid API is not used to improve Google’s products.</li>
-      <li><strong>Voice provider (Microsoft Azure).</strong> If you choose the Standard voice, the Burmese script text is sent to Microsoft Azure Speech to produce the audio.</li>
+      <li><strong>AI providers (Google).</strong> The audio of your video and its text are sent to Google’s Gemini models to transcribe and translate, and for High quality voices to Gemini or Google Cloud Text-to-Speech to speak. On paid plans we use Google’s paid API; according to Google’s published terms, data sent through the paid API is not used to improve Google’s products. <strong>On the Free plan this is done with your own API key</strong>: Google’s terms for your key apply, and with a free key Google may use what is sent to improve its products.</li>
+      <li><strong>Voices.</strong> The Standard voices Hla Hla, Nwe Nwe, Zayar and Kaung are made on our own server; nothing is sent out for them. For Moe Moe and Ko Ko the Burmese text is sent to Microsoft Azure Speech. For the natural narrator and character voices the text is sent to a cloud GPU service we rent.</li>
       <li><strong>Video sites.</strong> When you paste a link, our server downloads that video from the site (for example RedNote or YouTube). Nothing about your account is sent to them.</li>
       <li><strong>Hosting.</strong> Our servers are rented from a hosting company and are located in Japan.</li>
     </ul>
@@ -71,7 +71,7 @@ const PRIVACY = [
     <p>Connections use HTTPS. Passwords are stored hashed. Payment slips and finished videos are served only through private links that expire. Access to our admin tools is limited to our team. No system is perfectly secure, so please use a strong password and do not share your login.</p>
   </>) },
   { h: 'Children', body: (<>
-    <p>Recat Studio is not meant for children. Accounts are created by our team for adults and for creators who are old enough to agree to our Terms where they live.</p>
+    <p>Recat Studio is not meant for children. It is for adults and for creators who are old enough to agree to our Terms where they live.</p>
   </>) },
   { h: 'Changes to this policy', body: (<>
     <p>If we change how we handle data, we will update this page and the date at the top. For big changes we will tell account holders.</p>
@@ -88,7 +88,9 @@ const TERMS = [
   </>) },
   { h: 'Accounts', body: (<>
     <ul>
-      <li>Accounts are created by our team for a set number of months. We show a notice 7 days before the end. When that time ends, the account moves to the Free plan for 7 days. If it is not renewed within those 7 days, the account is suspended and may be deleted together with all its videos, data and bought minutes.</li>
+      <li>You can create a Free account yourself on the login page. Do not create several accounts to get around the Free plan’s limits. If you forget your password, ask us for a new one.</li>
+      <li>A new Free account can make videos only after our team activates it, after a one-time entry payment (500 THB). It then makes videos only with your own Gemini API key, up to 10 video minutes a day. You are responsible for that key and for following Google’s terms for it; its limits and any cost are between you and Google. Once the key passes our test it is locked; to change or remove it, ask us. If the key fails or runs out, no video can be made until it works again; if it fails while a video is being made, the video stops and the credits it used are not given back. We never use our own key in its place.</li>
+      <li>Paid plans (Plus, Pro) are set up by our team for a set number of months. We show a notice 7 days before the end. When a paid plan ends, the account moves to the Free plan for good: it is not suspended and its data and bought minutes are not deleted (finished videos are still kept for the usual number of days). To keep making videos on the Free plan you need your own Gemini API key. You can renew a paid plan at any time.</li>
       <li>Keep your login private. One login can be used on one device at a time; signing in on a new device signs out the oldest one.</li>
       <li>You are responsible for what happens under your login. Tell us at once if you think someone else is using it.</li>
       <li>We may suspend or close an account that breaks these terms.</li>
@@ -110,12 +112,13 @@ const TERMS = [
       <li>Do not try to break, overload or get around the limits of the service, or resell access without our written permission.</li>
     </ul>
   </>) },
-  { h: 'Minutes and payments', body: (<>
+  { h: 'Credits and payments', body: (<>
     <ul>
-      <li>Videos use minutes. Every account has a daily and monthly allowance. You can buy more minutes by top-up; bought minutes do not expire.</li>
-      <li>Top-ups are paid by bank QR code. You upload the payment slip and our team adds the minutes after checking it. The price is shown in the app before you pay and can change; a change does not alter minutes you already own.</li>
-      <li>A video’s minutes are used when it starts processing. If you cancel or it fails after it has started, the minutes are still used, because the processing already cost us money. A video that has not started can be cancelled at no cost. If something went wrong on our side, contact us and we will look at it; we may give minutes back.</li>
-      <li>Editing a finished video does not use new minutes.</li>
+      <li>Videos use credits: per minute of video, 2 with the voices Hla Hla, Nwe Nwe, Zayar and Kaung (none on the Free plan), 3 with Moe Moe and Ko Ko, 4 with the natural voices, 8 with High quality, 1 for subtitles only. Plus gives 2,000 credits a month and Pro 2,300; plan credits reset each month and do not carry over. You can buy more credits by top-up; bought and gift credits do not expire. The rates can change; a change does not alter credits you already own.</li>
+      <li>Top-ups are paid by bank QR code. You upload the payment slip and our team adds the credits after checking it. The price is shown in the app before you pay and can change.</li>
+      <li>A video’s credits are used when it starts processing. If you cancel or it fails after it has started, the credits are still used, because the processing already cost us money. A video that has not started can be cancelled at no cost. If something went wrong on our side, contact us and we will look at it; we may give credits back.</li>
+      <li>The first 3 re-renders of a video in the editor are free; after that each one uses 40% of the video’s credits (at least 1 credit).</li>
+      <li>The Free plan’s entry payment pays for activation and is not refunded.</li>
       <li>If we notice repeated failed or cancelled videos, uploads may be paused for a few hours.</li>
     </ul>
   </>) },

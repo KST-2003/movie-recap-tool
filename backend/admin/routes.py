@@ -191,7 +191,9 @@ def _user_row(u: User, used_seconds: float, month_seconds: float = 0.0, devices:
     devices = sorted(devices or [], key=lambda d: d.last_seen or d.first_seen, reverse=True)
     last = devices[0] if devices else None
     return {"id": u.id, "email": u.email, "daily_minutes": u.daily_minutes, "monthly_minutes": u.monthly_minutes,
-            "is_admin": u.is_admin, "is_superadmin": u.is_superadmin, "role": user_role(u), "is_trial": bool(u.is_trial), "trial_device_minutes": round(plans.device_seconds(u) / 60, 2), "plan": "pro" if u.is_admin else (u.plan if u.plan in plans.PLANS else "pro"), "is_active": u.is_active, "status": u.status, "status_reason": u.status_reason,
+            "is_admin": u.is_admin, "is_superadmin": u.is_superadmin, "role": user_role(u), "is_trial": bool(u.is_trial), "trial_device_minutes": round(plans.device_seconds(u) / 60, 2),
+            "free_activated": u.free_activated_at is not None, "free_activated_at": _iso(u.free_activated_at), "key_change": bool(u.gemini_key_editable),
+            "gemini_key": ({"set": True, "last4": u.gemini_key_last4, "status": u.gemini_key_status} if u.gemini_key_enc else None), "plan": "pro" if u.is_admin else (u.plan if u.plan in plans.PLANS else "pro"), "is_active": u.is_active, "status": u.status, "status_reason": u.status_reason,
             "expires_at": _iso(u.expires_at), "expired": expired(u), "in_grace": in_grace(u), "grace_until": _iso(grace_until(u)),
             "device_limit": u.device_limit, "device_count": len(devices), "credit_minutes": round(max(0.0, u.credit_seconds or 0.0) / 60, 1),
             "last_seen": _iso(last.last_seen) if last else None, "last_ip": last.ip if last else None,
@@ -331,6 +333,8 @@ class UserPatch(BaseModel):
     no_expiry: bool | None = None            # true = remove the end date (the login never ends)
     referral_code: str | None = Field(None, max_length=40)   # attach a code; "" = remove it. Admins may only add one to an account that has none; the owner may change / remove
     plan: str | None = None                  # free | plus | pro: a plan change sets that plan's default limits unless the admin sent others
+    free_activate: bool | None = None        # Free plan: true = activate (after the 500 THB entry payment: opens the key box, adds the activation credits); false = take it back
+    key_change: bool | None = None           # Free plan: true = the user may save a new Gemini key once (a key that passed its test is locked otherwise)
 
 
 @router.patch("/users/{user_id}")
@@ -423,6 +427,22 @@ def patch_user(user_id: int, body: UserPatch, admin: User = Depends(require_admi
                 else:
                     user.referral_code_id, user.referred_at = None, None
                 changes["referral_code"] = {"from": old_ref.code if old_ref else None, "to": wanted or None}
+        if body.free_activate is not None:
+            if user.is_admin or user.is_trial:
+                raise HTTPException(status_code=400, detail="Only a Free plan account is activated.")
+            if body.free_activate and user.free_activated_at is None:
+                user.free_activated_at = utcnow()
+                user.gemini_key_editable = not bool(user.gemini_key_enc)   # first key: the user may save it; an existing key stays locked
+                add = round(max(0.0, runtime_settings.free_activation_credits()) * 60, 3)   # credit-seconds (credits.py)
+                if add:
+                    user.credit_seconds = max(0.0, user.credit_seconds or 0.0) + add
+                changes["free_activated"] = {"from": False, "to": True, **({"credits_added": add / 60} if add else {})}
+            elif body.free_activate is False and user.free_activated_at is not None:
+                user.free_activated_at = None
+                changes["free_activated"] = {"from": True, "to": False}
+        if body.key_change is not None and bool(body.key_change) != bool(user.gemini_key_editable):
+            changes["key_change"] = {"from": bool(user.gemini_key_editable), "to": bool(body.key_change)}
+            user.gemini_key_editable = bool(body.key_change)
         if body.password is not None:
             user.password_hash = auth.hash_password(body.password)
             changes["password_reset"] = True   # the password itself is never stored in the log
@@ -861,6 +881,7 @@ class SettingsPatch(BaseModel):
     keep_result_days: float | None = Field(None, ge=1, le=3650)   # how long finished videos are kept
     free_daily_minutes: float | None = Field(None, ge=0, le=1440)   # Free plan (own key): video minutes a day
     user_key_daily_requests: int | None = Field(None, ge=1, le=100000)   # Free plan: requests a day we let one own key send
+    free_activation_credits: float | None = Field(None, ge=0, le=100000)   # Free plan: credits added when the admin activates an account
     free_nokey_daily_minutes: float | None = Field(None, ge=0, le=1440)    # Free plan without own key: credits a day on our key
     free_nokey_monthly_minutes: float | None = Field(None, ge=0, le=44640)  # ... and a month
     keep_source_days: float | None = Field(None, ge=1, le=3650)   # how long uploaded sources / voice clips are kept (editing needs them)

@@ -72,6 +72,9 @@ NEED_KEY = "On the Free plan, videos are made with your own Gemini API key. Plea
 KEY_FAILED = "Your Gemini API key did not work the last time it was tested. Please test it again or add a new one in Profile."
 KEY_USED_UP = "Your Gemini API key has used today's free requests. Please try again after it resets."
 NOT_ENOUGH = "Your Gemini API key does not have enough free requests left today for this video. Please choose a shorter part, or try again after it resets."
+NOT_ACTIVATED = ("Your Free account is not activated yet. Please contact the admin to activate it; then add your own Gemini API key in Profile "
+                 "to start making videos.")
+KEY_LOCKED = "Your Gemini API key is locked. To change or remove it, please ask the admin to allow a key change."
 KEY_GONE = "Your Gemini API key was removed or changed while this video was waiting. Please add it in Profile and try again."
 BAD_FORMAT = "That does not look like a Gemini API key. Copy the whole key from Google AI Studio."
 ERR_INVALID = "Google says this key is not valid. Check that you copied the whole key."
@@ -86,6 +89,16 @@ class KeyFailed(RuntimeError):
 
 
 # ---------- who needs a key ----------
+
+def activated(user: User | None) -> bool:
+    """A Free account the admin activated (after the 500 THB entry payment): only then can it add a key and make videos."""
+    return bool(user is not None and getattr(user, "free_activated_at", None))
+
+
+def locked(user: User) -> bool:
+    """A saved key that passed its test cannot be changed or removed by the user until the admin allows one change."""
+    return bool(user.gemini_key_enc) and user.gemini_key_status == "ok" and not bool(getattr(user, "gemini_key_editable", False))
+
 
 def needed(user: User | None) -> bool:
     if user is None or user.is_admin or user.is_trial:
@@ -174,7 +187,7 @@ def blocked(user: User) -> bool:
 
 
 def working(user: User) -> bool:
-    """A saved key that passed its last test and is not used up today (otherwise a Free video runs on OUR key, small allowance: plans.nokey_left)."""
+    """A saved key that passed its last test and is not used up today (a Free account whose key fails cannot make anything)."""
     return bool(user.gemini_key_enc) and user.gemini_key_status == "ok" and not blocked(user)
 
 
@@ -226,6 +239,8 @@ def estimate(seconds: float, mode: str | None = None) -> int:
 def check_admission(s, user: User, seconds: float, mode: str | None) -> int:
     """Raise 402 (user text) unless the key is saved, works and has enough requests left today; returns the video's estimate."""
     from fastapi import HTTPException
+    if not activated(user):
+        raise HTTPException(status_code=402, detail=NOT_ACTIVATED)
     if not user.gemini_key_enc:
         raise HTTPException(status_code=402, detail=NEED_KEY)
     if user.gemini_key_status != "ok":
@@ -330,7 +345,8 @@ def view(user: User) -> dict:
     with Session() as s:
         res = reserved(s, user.id)
     used = used_today(user)
-    return {"needed": needed(user), "set": bool(user.gemini_key_enc), "last4": user.gemini_key_last4,
+    return {"needed": needed(user), "activated": activated(user), "locked": locked(user),
+            "can_edit": activated(user) and not locked(user), "set": bool(user.gemini_key_enc), "last4": user.gemini_key_last4,
             "status": user.gemini_key_status, "error": user.gemini_key_error,
             "checked_at": user.gemini_key_checked_at.isoformat() if user.gemini_key_checked_at else None,
             "used_today": used, "reserved": res, "limit": limit_for(user), "google_limit": getattr(user, "gemini_key_limit", None),

@@ -1,14 +1,16 @@
 """Subscription plans (owner, 2026-12-03): free | plus | pro, stored in users.plan.
 
 Voices per plan (enforced HERE for create_job, /rerender and /preview-line; the apps only show it):
-  free = Standard voices on OUR CPU only (Nara: Hla Hla, Nwe Nwe, Zayar, Kaung); NOT Moe Moe / Ko Ko (Azure: they cost us per character)
+  free = every voice and feature, paid with credits (owner, 2026-12-03); Nara voices cost 0 credits on Free (credits.FREE_RATES)
   plus = Standard + GPU voices (VoxCPM2 narrators NAR-xx and the GPU character looks)
   pro  = everything (also the Gemini voices: set A, the 30 voices and Gemini looks)
 Subtitles-only output uses no voice: allowed on every plan.
 A Plus video whose GPU voice fails is NOT voiced with Gemini (the video fails cleanly) unless PLUS_GEMINI_FALLBACK=1.
 
-Free plan (changed 2026-12-03, owner) = a normal account: daily / monthly minutes and a device limit set by the admin (defaults 10 / 10 / 1).
-No editor re-renders / previews on Free.
+Free plan (owner, 2026-12-03 evening) = anyone may sign up; nothing can be made until the admin ACTIVATES the account (after the 500 THB
+entry payment: user_keys.activated). Videos always run on the user's own Gemini key (a failing key = nothing is made), at most
+free_video_minutes a day (admin Settings, 10) of VIDEO, whatever voice; no credit allowance: credits come from the activation and top-ups.
+Plus = 2,000 credits a month, Pro = 2,300 (PLAN_CREDITS; the calendar month resets them).
 TRIAL account (users.is_trial) = ONE shared login used by many people: the account limits are huge and any number of devices may sign in
 (nobody is signed out); the real limit is per DEVICE: users.trial_device_seconds (set by the admin, default FREE_DEVICE_SECONDS 120) of video
 for the device's whole life, charged inside admission_session so simultaneous uploads cannot pass it, plus a per-IP day cap
@@ -27,13 +29,19 @@ import db
 from db import Job, User, UserDevice, utcnow
 
 PLANS = ("free", "plus", "pro")
-ALLOWED = {"free": {"none", "standard"}, "plus": {"none", "standard", "gpu"}, "pro": {"none", "standard", "gpu", "gemini"}}
+ALLOWED = {"free": {"none", "standard", "gpu", "gemini"}, "plus": {"none", "standard", "gpu"}, "pro": {"none", "standard", "gpu", "gemini"}}
 NEEDS = {"gpu": "plus", "gemini": "pro"}   # the cheapest plan that has this kind of voice
 
 FREE_AZURE = "Moe Moe and Ko Ko are part of the Plus and Pro plans. On the Free plan please choose Hla Hla, Nwe Nwe, Zayar or Kaung."
 NEEDS_PLUS = "This voice is part of the Plus and Pro plans. Please choose a Standard voice, or contact the admin to upgrade your plan."
 NEEDS_PRO = "This voice is part of the Pro plan. Please choose another voice, or contact the admin to upgrade your plan."
 FREE_NO_EDIT = "Editing a video is part of the Plus and Pro plans. Please contact the admin to upgrade your plan."
+NOT_ACTIVATED = ("Your Free account is not activated yet. Please contact the admin to activate it; then add your own Gemini API key in Profile "
+                 "to start making videos.")
+FREE_DAY_USED = "The Free plan's {m:g} video minutes for today are used. Please try again tomorrow, or contact the admin to upgrade your plan."
+
+import os as _os
+PLAN_CREDITS = {"plus": int(_os.getenv("PLUS_MONTHLY_CREDITS", "2000")), "pro": int(_os.getenv("PRO_MONTHLY_CREDITS", "2300"))}   # a month, reset monthly
 GPU_DOWN_PLUS = "The voice you chose is not available right now. Please try again a little later, or choose a Standard voice."
 
 
@@ -46,51 +54,41 @@ def plan_of(user: User | None) -> str:
     return p if p in PLANS else "pro"
 
 
-KEY_PLAN_MINUTES = 1_000_000   # "no minute limit" for a Free account whose videos run on its own key
-
-
 def allowance_minutes(user: User) -> tuple[int, int]:
-    """Daily and monthly minutes that apply now: the Free plan's during the grace days (a trial keeps its shared limits)."""
+    """Daily and monthly CREDITS that apply now. Free plan on the user's own key: none (only credits from the activation / top-ups; the
+    daily cap is in VIDEO minutes: free_video_left). The Free plan's credits during the grace days (a trial keeps its shared limits)."""
     import user_keys
-    if user_keys.needed(user):   # Free plan on the user's own Gemini key: a daily cap set in admin Settings (10), no monthly cap (owner, 2026-12-03)
-        from admin import settings as S
-        return S.free_daily_minutes(), KEY_PLAN_MINUTES
+    if user_keys.needed(user):
+        return 0, 0
     if db.in_grace(user) and not is_shared(user):
         return FREE_PLAN_DAILY_MINUTES, FREE_PLAN_MONTHLY_MINUTES
     return user.daily_minutes, user.monthly_minutes
 
 
-def nokey_left(s, user: User) -> float | None:
-    """Free plan WITHOUT a working own key (owner, 2026-12-03): videos run on OUR key, at most `free_nokey_daily_minutes` (1) credit a day and
-    `free_nokey_monthly_minutes` (3) a month, counting only videos made on our key (params.user_key not set). Credit-seconds left, or None when
-    this rule does not apply (paid plans, trial, admins, or a working own key)."""
+def free_video_left(s, user: User) -> float | None:
+    """Free plan (own key): VIDEO seconds left today (admin Settings -> free_daily_minutes, UTC day). None for other accounts.
+    Counts today's new videos (not editor re-renders); one that failed / was cancelled before it started does not count."""
     import user_keys
     from admin import settings as S
-    if not user_keys.needed(user) or user_keys.working(user):
+    if not user_keys.needed(user):
         return None
     day0 = db.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
-    rows = s.execute(select(Job.created_at, Job.charged_seconds, Job.params).where(Job.user_id == user.id, Job.created_at >= db.month_start())).all()
-    ours = [(c, (ch or 0.0)) for c, ch, p in rows if not (p or {}).get("user_key")]
-    def aware(t):
-        return t if t.tzinfo else t.replace(tzinfo=day0.tzinfo)
-    used_day = sum(ch for c, ch in ours if aware(c) >= day0)
-    used_month = sum(ch for c, ch in ours)
-    return max(0.0, min(S.free_nokey_daily_minutes() * 60 - used_day, S.free_nokey_monthly_minutes() * 60 - used_month))
-
-
-def nokey_view(s, user: User) -> dict | None:
-    from admin import settings as S
-    left = nokey_left(s, user)
-    if left is None:
-        return None
-    return {"daily": S.free_nokey_daily_minutes(), "monthly": S.free_nokey_monthly_minutes(), "left_seconds": round(left)}
+    rows = s.execute(select(Job.status, Job.params, Job.data).where(Job.user_id == user.id, Job.created_at >= day0)).all()
+    used = 0.0
+    for st, p, d in rows:
+        p, d = p or {}, d or {}
+        if p.get("edit") or (st in ("error", "cancelled") and not d.get("started_at")):
+            continue
+        used += float(p.get("video_seconds") or 0)
+    return max(0.0, S.free_daily_minutes() * 60 - used)
 
 
 def limits_for(plan: str) -> tuple[int, int, int]:
     """(daily minutes, monthly minutes, device_limit) an admin's plan choice sets (still editable afterwards)."""
     if plan == "free":
-        return FREE_PLAN_DAILY_MINUTES, FREE_PLAN_MONTHLY_MINUTES, 1
-    return PAID_PLAN_DAILY_MINUTES, PAID_PLAN_MONTHLY_MINUTES, 1
+        return 0, 0, 1   # Free: no credit allowance (credits come from the activation and top-ups)
+    n = PLAN_CREDITS.get(plan, PLAN_CREDITS["plus"])
+    return n, n, 1   # Plus / Pro: credits a month, no separate daily cap
 
 
 def trial_limits() -> tuple[int, int, int]:
@@ -135,20 +133,35 @@ def allows(plan: str, kind: str) -> bool:
 
 
 def check(user: User, kind: str, voice: str | None = None) -> None:
-    """Refuse (403, user text) a voice the user's plan does not include. Free: Standard voices on our CPU (Nara) only."""
+    """Refuse (403, user text) a voice the user's plan does not include. Free on its own key: every voice (paid with credits). Free on OUR
+    key (a trial / shared login, a paid plan in its grace days): Standard voices on our CPU (Nara) only, as before."""
+    import user_keys
     plan = plan_of(user)
+    if plan == "free" and not user_keys.needed(user):
+        if kind not in ("none", "standard"):
+            raise HTTPException(status_code=403, detail=NEEDS_PLUS)
+        if kind == "standard" and voice is not None:
+            import nara_tts
+            if not nara_tts.is_nara_voice(voice):
+                raise HTTPException(status_code=403, detail=FREE_AZURE)
+        return
     if not allows(plan, kind):
         raise HTTPException(status_code=403, detail=NEEDS_PRO if NEEDS.get(kind) == "pro" else NEEDS_PLUS)
-    if plan == "free" and kind == "standard":
-        import nara_tts
-        if not nara_tts.is_nara_voice(voice):
-            raise HTTPException(status_code=403, detail=FREE_AZURE)
 
 
 def check_edit(user: User, kind: str) -> None:
-    """Editor re-renders and line previews: not on the free plan; otherwise the video's voice must be in the plan."""
-    if plan_of(user) == "free":
+    """Editor re-renders and line previews: the video's voice must be in the plan (Free: every voice, paid with credits). A Free account
+    must be activated and have a working own key (if the key fails, nothing can be made)."""
+    import user_keys
+    if plan_of(user) == "free" and not user_keys.needed(user):   # trial / grace days on OUR key: no editing (as before)
         raise HTTPException(status_code=402, detail=FREE_NO_EDIT)
+    if user_keys.needed(user):
+        if not user_keys.activated(user):
+            raise HTTPException(status_code=402, detail=user_keys.NOT_ACTIVATED)
+        if not user.gemini_key_enc:
+            raise HTTPException(status_code=402, detail=user_keys.NEED_KEY)
+        if not user_keys.working(user):
+            raise HTTPException(status_code=402, detail=user_keys.KEY_USED_UP if user_keys.blocked(user) else user_keys.KEY_FAILED)
     check(user, kind)
 
 
@@ -218,16 +231,24 @@ def admit_free(s, user: User, device_id: str | None, ip: str, seconds: float, cu
     return seconds, extra
 
 
+def public_rates(plan: str) -> dict:
+    """Credits per minute by voice group, named for users (no model / provider names): standard = Hla Hla, Nwe Nwe, Zayar, Kaung;
+    standard_plus = Moe Moe, Ko Ko; natural = narrator / character voices; high = High quality; subtitles = subtitles only."""
+    import credits
+    r = credits.rates_for(plan)
+    return {"standard": r["nara"], "standard_plus": r["azure"], "natural": r["gpu"], "high": r["high"], "subtitles": r["subtitles"]}
+
+
 def public_plans() -> list[dict]:
     """What the profile page shows (no model or provider names: CLAUDE.md rule)."""
     from admin import settings as S
     return [
-        {"id": "free", "price_ks": 0, "usage": "key", "nokey_day": S.free_nokey_daily_minutes(), "nokey_month": S.free_nokey_monthly_minutes(), "minutes_day": S.free_daily_minutes(), "minutes_month": None,   # a daily cap + the user's own key
-         "voices": ["standard"], "editor": False},
-        {"id": "plus", "price_ks": S.plan_price_ks("plus"), "options": S.plan_options("plus"), "minutes_day": PAID_PLAN_DAILY_MINUTES, "minutes_month": PAID_PLAN_MONTHLY_MINUTES,
-         "voices": ["standard", "natural"], "editor": True},
-        {"id": "pro", "price_ks": S.plan_price_ks("pro"), "options": S.plan_options("pro"), "minutes_day": PAID_PLAN_DAILY_MINUTES, "minutes_month": PAID_PLAN_MONTHLY_MINUTES,
-         "voices": ["standard", "natural", "high"], "editor": True},
+        {"id": "free", "price_ks": 0, "usage": "key", "minutes_day": S.free_daily_minutes(), "activation_credits": S.free_activation_credits(),
+         "credits_month": 0, "rates": public_rates("free"), "voices": ["standard", "natural", "high"], "editor": True},
+        {"id": "plus", "price_ks": S.plan_price_ks("plus"), "options": S.plan_options("plus"), "credits_month": PLAN_CREDITS["plus"],
+         "rates": public_rates("plus"), "voices": ["standard", "natural"], "editor": True},
+        {"id": "pro", "price_ks": S.plan_price_ks("pro"), "options": S.plan_options("pro"), "credits_month": PLAN_CREDITS["pro"],
+         "rates": public_rates("pro"), "voices": ["standard", "natural", "high"], "editor": True},
     ]
 
 

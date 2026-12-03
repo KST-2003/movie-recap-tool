@@ -525,15 +525,19 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   }, [sourceUrl]);
   // Part of the chosen video to use (owner, 2026-12-03): a video longer than the user may use (minutes left / the 10-minute
   // limit) is cut on this device to the part they choose, and a file over the upload limit (200 MB) is made smaller first.
-  const noKey = !!account?.gemini_key?.needed && !(account.gemini_key.set && account.gemini_key.status === 'ok' && !account.gemini_key.blocked);   // Free plan: own key missing / failed / used up
-  const needKey = noKey && (account.free_nokey?.left_seconds ?? 0) < 1 && (account.credit_seconds || 0) < 1;   // ... and the small no-key allowance on our side (1 a day, 3 a month) is used up
+  const notActivated = !!account?.gemini_key?.needed && account.gemini_key.activated === false;   // Free plan: the admin has not activated it (500 THB entry payment)
+  const needKey = !!account?.gemini_key?.needed && !(account.gemini_key.set && account.gemini_key.status === 'ok' && !account.gemini_key.blocked);   // Free plan: no working own key = nothing can be made
   const maxUploadMb = account?.max_upload_mb || 200;
   const allowedSeconds = (() => {
     const cap = account?.max_video_seconds || 600;
     if (!account) return cap;
     // credits (2026-12-03): remaining_seconds are CREDIT-seconds; a minute of this voice costs `rate` credits (server: backend/credits.py)
-    const rate = outputKind === 'subtitles' ? 0.5 : (standard && String(voiceType).startsWith('nara:') && (filmMode !== 'full' || standardFullNara || account.plan === 'free')) ? 1 : 2;
-    const left = account.free ? account.free.left : account.remaining_seconds / rate;   // trial (shared login): time left on this device
+    // credits per minute (server: backend/credits.py): Nara 2 (0 on the Free plan), Moe Moe / Ko Ko 3, Natural (GPU) 4, High quality 8, subtitles 1
+    const nara = standard && String(voiceType).startsWith('nara:') && (filmMode !== 'full' || standardFullNara || account.plan === 'free');
+    const gpu = !standard && (String(voiceType).startsWith('NAR-') || String(voiceType).startsWith('look:'));
+    const rate = outputKind === 'subtitles' ? 1 : nara ? (account.plan === 'free' ? 0 : 2) : standard ? 3 : gpu ? 4 : 8;
+    let left = account.free ? account.free.left : rate > 0 ? account.remaining_seconds / rate : Infinity;   // trial (shared login): time left on this device
+    if (account.free_video) left = Math.min(left, account.free_video.left_seconds);   // Free plan: video minutes a day (admin Settings, 10)
     return Number.isFinite(left) ? Math.max(0, Math.min(cap, left)) : cap;
   })();
   const trimByMinutes = allowedSeconds < (account?.max_video_seconds || 600);
@@ -1107,7 +1111,8 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       {(() => {   // Free plan: videos need the user's own working Gemini key (user_keys.py); say so before they set up a video
         const k = account?.gemini_key;
         if (!k?.needed || (k.set && k.status === 'ok' && !k.blocked)) return null;
-        const text = !k.set ? tr('On the Free plan, videos are made with your own Gemini API key. Please add it in Profile first.')
+        const text = k.activated === false ? tr('Your Free account is not activated yet. Please contact the admin to activate it; then add your own Gemini API key in Profile to start making videos.')
+          : !k.set ? tr('On the Free plan, videos are made with your own Gemini API key. Please add it in Profile first.')
           : k.blocked ? tr("Your Gemini API key has used today's free requests. Please try again after it resets.")
           : tr('Your Gemini API key did not work the last time it was tested. Please test it again or add a new one in Profile.');
         return (
@@ -1645,18 +1650,12 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
             <div className="space-y-2" data-testid="need-key">
               <button type="button" onClick={() => setView('profile')}
                 className="btn-candy animate-shimmer w-full py-4 font-bold rounded-2xl shadow-pop hover:-translate-y-0.5 cursor-pointer text-white">
-                🔑 {tr('Insert your own Gemini API Key')}
+                {notActivated ? tr('Contact the admin to activate your account') : <>🔑 {tr('Insert your own Gemini API Key')}</>}
               </button>
-              <p className="text-center text-xs text-ink-soft">{tr('Add your key in Profile to generate videos on the Free plan, or upgrade your plan.')}{' '}
+              <p className="text-center text-xs text-ink-soft">{notActivated ? tr('A Free account makes videos after the admin activates it.') : tr('Add your key in Profile to generate videos on the Free plan, or upgrade your plan.')}{' '}
                 <button type="button" onClick={() => setView('profile')} className="font-semibold text-violet-600 hover:underline">{tr('See plans')}</button></p>
             </div>
           ) : (<>
-          {noKey && account.free_nokey && (
-            <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs text-amber-800" data-testid="nokey-note">
-              {tr('No API key: you can make {d} credit a day and {m} a month on our side ({left} left today). Add your own key for {k} credits a day.', { d: account.free_nokey.daily, m: account.free_nokey.monthly, left: Math.round(account.free_nokey.left_seconds / 6) / 10, k: account.daily_minutes })}{' '}
-              <button type="button" onClick={() => setView('profile')} className="font-semibold text-violet-600 hover:underline">{tr('Open Profile')}</button>
-            </p>
-          )}
           <button
             type="submit"
             disabled={loading || blockedSeconds > 0}

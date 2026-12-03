@@ -15,6 +15,18 @@ export default function GeminiKeyCard({ apiBase, info, onChanged }) {
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState(null);   // {ok, text}
   if (!info?.needed) return null;
+  if (info.activated === false) {   // a new Free account: the key box opens after the admin activates it (500 THB entry payment)
+    return (
+      <section className="rounded-3xl border border-amber-200 bg-amber-50 p-4 sm:p-5 shadow-card" data-testid="gemini-key-card">
+        <h3 className="text-sm font-semibold text-amber-900">{L('Activate your Free account', 'Free အကောင့်ကို အသက်သွင်းရန်')}</h3>
+        <p className="mt-1 text-xs leading-relaxed text-amber-900" data-testid="not-activated">
+          {L('Your Free account is not activated yet. Please contact the admin to activate it; then add your own Gemini API key here to start making videos.',
+            'သင်၏ Free အကောင့်ကို မအသက်သွင်းရသေးပါ။ Admin ကို ဆက်သွယ်၍ အသက်သွင်းခိုင်းပါ။ ထို့နောက် ဗီဒီယိုစတင်ပြုလုပ်ရန် ဤနေရာတွင် သင့်ကိုယ်ပိုင် Gemini API key ကို ထည့်ပါ။')}
+        </p>
+      </section>
+    );
+  }
+  const locked = !!info.locked;
 
   const run = async (kind, fn) => {
     setBusy(kind); setMsg(null);
@@ -56,7 +68,7 @@ export default function GeminiKeyCard({ apiBase, info, onChanged }) {
             <span className="text-ink-soft">{L('Saved key', 'သိမ်းထားသော key')}: <span className="font-mono font-semibold text-ink">••••{info.last4}</span></span>
             <span className="flex gap-2">
               <button type="button" onClick={test} disabled={!!busy} className="rounded-full bg-white px-3 py-1.5 font-semibold text-violet-700 shadow-card disabled:opacity-50">{busy === 'test' ? '…' : L('Test key', 'Key စမ်းရန်')}</button>
-              <button type="button" onClick={remove} disabled={!!busy} className="rounded-full px-3 py-1.5 font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50">{L('Remove', 'ဖယ်ရှားရန်')}</button>
+              {!locked && <button type="button" onClick={remove} disabled={!!busy} className="rounded-full px-3 py-1.5 font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50">{L('Remove', 'ဖယ်ရှားရန်')}</button>}
             </span>
           </div>
           <div className="mt-3">
@@ -76,6 +88,12 @@ export default function GeminiKeyCard({ apiBase, info, onChanged }) {
         </div>
       )}
 
+      {locked ? (
+        <p className="mt-3 rounded-2xl bg-violet-50 px-3 py-2 text-xs text-ink-soft" data-testid="key-locked">
+          🔒 {L('Your key is locked. To change or remove it, please ask the admin to allow a key change.',
+            'သင်၏ key ကို သော့ခတ်ထားပါသည်။ ပြောင်းရန် သို့မဟုတ် ဖယ်ရှားရန် Admin ကို key ပြောင်းခွင့် တောင်းပါ။')}
+        </p>
+      ) : (
       <form onSubmit={save} className="mt-3 flex flex-col gap-2 sm:flex-row">
         <div className="relative flex-1">
           <input id="gemini-key-input" type={show ? 'text' : 'password'} value={value} onChange={(e) => setValue(e.target.value)} autoComplete="off" spellCheck={false}
@@ -87,10 +105,12 @@ export default function GeminiKeyCard({ apiBase, info, onChanged }) {
           {busy === 'save' ? L('Testing…', 'စမ်းသပ်နေသည်…') : L('Test & save', 'စမ်းပြီး သိမ်းရန်')}
         </button>
       </form>
+      )}
+      {!locked && <p className="mt-2 text-[11px] text-ink-faint">{L('Once your key passes the test it is locked: only the admin can allow a change later.', 'Key စမ်းသပ်မှု အောင်ပြီးသည်နှင့် သော့ခတ်ပါမည်။ နောက်ပိုင်း ပြောင်းလိုပါက Admin ခွင့်ပြုမှသာ ပြောင်းနိုင်ပါသည်။')}</p>}
       {msg && <p className={`mt-2 text-xs font-medium ${msg.ok ? 'text-emerald-600' : 'text-rose-600'}`} role="status">{msg.text}</p>}
       <p className="mt-3 text-[11px] leading-relaxed text-ink-faint">
-        {L("Google's free keys have a daily limit, and Google may use what is sent with a free key to improve its products. Only the Free plan uses your key; paid plans use ours.",
-          'Google ၏ အခမဲ့ key များတွင် တစ်ရက်ကန့်သတ်ချက်ရှိပြီး အခမဲ့ key ဖြင့် ပို့သောအရာများကို Google က ၎င်း၏ထုတ်ကုန်များ တိုးတက်စေရန် အသုံးပြုနိုင်ပါသည်။ ကိုယ်ပိုင် key ကို Free plan တွင်သာ အသုံးပြုပြီး ငွေပေး plan များတွင် ကျွန်ုပ်တို့၏ key ကို အသုံးပြုပါသည်။')}
+        {L("Google's free keys have a daily limit, and Google may use what is sent with a free key to improve its products. If your key stops working, no video can be made until it works again. Only the Free plan uses your key; paid plans use ours.",
+          'Google ၏ အခမဲ့ key များတွင် တစ်ရက်ကန့်သတ်ချက်ရှိပြီး အခမဲ့ key ဖြင့် ပို့သောအရာများကို Google က ၎င်း၏ထုတ်ကုန်များ တိုးတက်စေရန် အသုံးပြုနိုင်ပါသည်။ သင့် key အလုပ်မလုပ်တော့ပါက ပြန်အလုပ်လုပ်သည်အထိ ဗီဒီယို မပြုလုပ်နိုင်ပါ။ ကိုယ်ပိုင် key ကို Free plan တွင်သာ အသုံးပြုပြီး ငွေပေး plan များတွင် ကျွန်ုပ်တို့၏ key ကို အသုံးပြုပါသည်။')}
       </p>
     </section>
   );

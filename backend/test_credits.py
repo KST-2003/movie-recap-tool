@@ -18,13 +18,16 @@ def ok(cond, msg):
 
 import nara_tts  # noqa: E402
 nara_tts.is_nara_voice = lambda v: str(v or "").startswith("nara:")
-ok(credits.rate({"voice_quality": "standard", "voice_type": "nara:shoon"}) == 1, "Standard Nara voice = 1 credit a minute")
-ok(credits.rate({"voice_quality": "standard", "voice_type": "Kore"}) == 2, "Standard Azure voice (Moe Moe) = 2 credits a minute")
-ok(credits.rate({"voice_quality": "premium", "voice_type": "Kore"}) == 2, "High quality (Gemini) = 2 credits a minute")
-ok(credits.rate({"voice_quality": "premium", "voice_type": "NAR-01"}) == 2, "High quality (GPU) = 2 credits a minute")
-ok(credits.rate({"output": "subtitles", "voice_quality": "premium"}) == 0.5, "subtitles only = 0.5 credit a minute")
-ok(credits.rate({"edit": {"tts_model": "azure/neural"}}) == 2 and credits.rate({"edit": {"tts_model": "gemini-3.8-flash-tts"}}) == 2, "edits keep the video's rate")
-ok(credits.units(270, {"voice_quality": "premium"}) == 540, "4 min 30 s High video = 9 credits (540 credit-seconds)")
+ok(credits.rate({"voice_quality": "standard", "voice_type": "nara:shoon"}) == 2, "Standard Nara voice = 2 credits a minute")
+ok(credits.rate({"voice_quality": "standard", "voice_type": "nara:shoon", "plan": "free"}) == 0, "Free plan: Nara voice = 0 credits")
+ok(credits.rate({"voice_quality": "standard", "voice_type": "Kore"}) == 3, "Standard Azure voice (Moe Moe) = 3 credits a minute")
+ok(credits.rate({"voice_quality": "premium", "voice_type": "Kore"}) == 8, "High quality (Gemini) = 8 credits a minute")
+ok(credits.rate({"voice_quality": "premium", "voice_type": "Kore", "plan": "free"}) == 8, "Free plan: High quality = 8 credits a minute")
+ok(credits.rate({"voice_quality": "premium", "voice_type": "NAR-01", "gpu_voice": True}) == 4, "Natural voice (GPU) = 4 credits a minute")
+ok(credits.rate({"output": "subtitles", "voice_quality": "premium"}) == 1, "subtitles only = 1 credit a minute")
+ok(credits.rate({"edit": {"tts_model": "azure/neural"}}) == 3 and credits.rate({"edit": {"tts_model": "gemini-3.8-flash-tts"}}) == 8, "edits follow their voice engine")
+ok(credits.rate({"voice_quality": "standard", "nara_full": True, "plan": "free", "edit": {"tts_model": "azure/neural"}}) == 3, "Free edit switching a Nara video to Azure costs the Azure rate")
+ok(credits.units(270, {"voice_quality": "premium"}) == 2160, "4 min 30 s High video = 36 credits (2160 credit-seconds)")
 
 
 class J:

@@ -64,6 +64,7 @@ with Session() as s:
             u.daily_minutes, u.monthly_minutes = 10, 10
             import user_keys
             u.gemini_key_enc, u.gemini_key_last4, u.gemini_key_status = user_keys.encrypt("AIzaSyTEST-plans-key-00000000000000abcd"), "abcd", "ok"
+            from db import utcnow as _now; u.free_activated_at = _now()   # activated by the admin (500 THB entry payment)
         s.add(u)
     s.add(User(email="boss", password_hash=auth.hash_password(PW), is_admin=True, is_superadmin=True, daily_minutes=1000, monthly_minutes=100000))
     s.commit()
@@ -91,8 +92,8 @@ check(upload(H["old"], voice_quality="premium").status_code == 200, "an account 
 with Session() as s:
     check(s.query(User).filter_by(email="old").one().plan == "pro", "the new column's default for existing accounts is pro")
 fr = login("fr", "phone-aaaa-0001")
-check(upload(fr, voice_quality="premium").status_code == 403, "free: a Gemini (High quality) voice is refused")
-check(upload(fr, voice_quality="premium", voice_type="NAR-01").status_code == 403, "free: a GPU narrator is refused")
+check(upload(fr, voice_quality="premium").status_code == 403, "trial (Free on our key): a Gemini (High quality) voice is refused")
+check(upload(fr, voice_quality="premium", voice_type="NAR-01").status_code == 403, "trial (Free on our key): a GPU narrator is refused")
 r = upload(H["pl"], voice_quality="premium")
 check(r.status_code == 403 and "Pro plan" in r.json()["detail"], "plus: a Gemini voice is refused with the Pro text")
 check(upload(H["pl"], voice_quality="premium", voice_type="NAR-01").status_code == 200, "plus: a GPU narrator is allowed")
@@ -105,16 +106,22 @@ check(r.status_code == 503, "plus: GPU switched off -> refused at upload instead
 check(upload(H["pr"], voice_quality="premium", voice_type="NAR-01").status_code == 200, "pro: GPU switched off -> the Gemini standby voice is fine")
 del os.environ["VOXCPM"]
 
-# Free plan (a normal account): Standard voices on our CPU only, never Moe Moe / Ko Ko (Azure)
+# Free plan (own key, owner 2026-12-03 evening): every voice, paid with credits; Nara costs none
 r = upload(H["ff"], voice_type="Kore")
-check(r.status_code == 403 and "Moe Moe" in r.json()["detail"], "free: Moe Moe (Azure) is refused with a text naming the allowed voices")
-check(upload(H["ff"], voice_type="Charon").status_code == 403, "free: Ko Ko (Azure) is refused")
+check(r.status_code == 402 and "credits" in r.json()["detail"], "free without credits: Moe Moe (3 credits a minute) is refused for credits")
+check(upload(H["ff"], voice_quality="premium").status_code == 402, "free without credits: High quality (8 a minute) too")
+with Session() as s:
+    s.query(User).filter_by(email="ff").update({"credit_seconds": 60.0 * 60})   # 60 credits (gift / top-up)
+    s.commit()
+check(upload(H["ff"], voice_type="Charon").status_code == 200, "free with credits: Ko Ko (Azure) is allowed")
+check(upload(H["ff"], voice_quality="premium").status_code == 200, "free with credits: High quality is allowed")
+check(upload(fr, voice_type="Kore").status_code == 403, "trial (Free on our key): Moe Moe stays refused")
 r = upload(H["ff"])
 check(r.status_code == 200, f"free: a Nara voice is allowed ({r.status_code} {r.text[:120]})")
 check(upload(H["pl"], voice_type="Kore").status_code == 200, "plus: Moe Moe stays allowed")
 with Session() as s:
     j = s.get(Job, r.json()["job_id"])
-    check(j.charged_seconds > 0 and "free_seconds" not in j.params, "free: charged against the account's minutes, no per-device seconds")
+    check(j.charged_seconds == 0 and j.credit_seconds == 0 and "free_seconds" not in j.params, "free: a Nara video uses no credits, no per-device seconds")
 r = upload(H["ff"], 30, mode="full")
 with Session() as s:
     j = s.get(Job, r.json()["job_id"]) if r.status_code == 200 else None
@@ -170,7 +177,7 @@ with Session() as s:
     job = s.get(Job, r.json()["job_id"])
     p = job.params
     check(abs(p.get("trimmed_to", 0) - 120) < 1.5 and p.get("trimmed_from", 0) > 190, f"... and cut to 120 s (trimmed_to={p.get('trimmed_to')})")
-    check(abs(job.charged_seconds - p["trimmed_to"]) < 0.01, "the job is charged the cut length")
+    check(abs(p.get("free_seconds", 0) - p["trimmed_to"]) < 0.01 and job.charged_seconds == 0, "the device is charged the cut length (Nara on Free: no credits)")
 check(c.get("/api/auth/me", headers=phones[0]).json()["free"]["device_left"] < 1, "me: nothing left on that phone")
 r = upload(phones[0], 30)
 check(r.status_code == 402 and "2 trial minutes" in r.json()["detail"], "trial: the next upload from that phone is refused (402, 2 trial minutes)")

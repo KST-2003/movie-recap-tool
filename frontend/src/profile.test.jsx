@@ -31,7 +31,7 @@ describe('profile page', () => {
     expect(screen.getByText('400,000 MMK')).toBeTruthy();   // 2 months at once
     expect(screen.getByText('Save 20%')).toBeTruthy();
     expect(screen.getByText('9')).toBeTruthy();   // videos in total
-    expect(screen.getByText('10 / 100 credits')).toBeTruthy();   // today
+    expect(screen.getByText('25 / 2000 credits')).toBeTruthy();   // this month (plans give credits a month)
     await userEvent.click(screen.getByRole('button', { name: /Usage details/ }));
     expect(onUsage).toHaveBeenCalledOnce();
     const text = document.body.textContent.toLowerCase();

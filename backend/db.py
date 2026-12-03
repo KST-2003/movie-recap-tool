@@ -69,6 +69,11 @@ class User(Base):
     gemini_key_used = Column(Integer, default=0, nullable=False)
     gemini_key_blocked_day = Column(String(10))      # Google said the daily quota is used up (Pacific date)
     gemini_key_limit = Column(Integer)               # the daily request limit Google named for this key in a "per day" refusal (learned)
+    # Free plan activation (owner, 2026-12-03): a new Free account makes nothing until the admin activates it (after the 500 THB entry
+    # payment). Activation opens the key box and adds the activation credits; a key that passed its test is LOCKED (the user cannot
+    # change or remove it) until the admin allows one change (gemini_key_editable).
+    free_activated_at = Column(DateTime(timezone=True))
+    gemini_key_editable = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime(timezone=True), default=utcnow)
 
 
@@ -289,10 +294,13 @@ for _col, _ddl in (("is_superadmin", "is_superadmin BOOLEAN NOT NULL DEFAULT 0" 
                    ("gemini_key_enc", "gemini_key_enc TEXT"), ("gemini_key_last4", "gemini_key_last4 VARCHAR(8)"),
                    ("gemini_key_status", "gemini_key_status VARCHAR(8)"), ("gemini_key_error", "gemini_key_error VARCHAR(300)"),
                    ("gemini_key_checked_at", "gemini_key_checked_at TIMESTAMP"), ("gemini_key_day", "gemini_key_day VARCHAR(10)"),
-                   ("gemini_key_used", "gemini_key_used INTEGER NOT NULL DEFAULT 0"), ("gemini_key_blocked_day", "gemini_key_blocked_day VARCHAR(10)"), ("gemini_key_limit", "gemini_key_limit INTEGER")):
+                   ("gemini_key_used", "gemini_key_used INTEGER NOT NULL DEFAULT 0"), ("gemini_key_blocked_day", "gemini_key_blocked_day VARCHAR(10)"), ("gemini_key_limit", "gemini_key_limit INTEGER"),
+                   ("free_activated_at", "free_activated_at TIMESTAMP"), ("gemini_key_editable", "gemini_key_editable BOOLEAN NOT NULL DEFAULT FALSE")):
     if _col not in _user_cols:
         with engine.begin() as _conn:
             _conn.execute(text(f"ALTER TABLE users ADD COLUMN {_ddl}"))
+            if _col == "free_activated_at":   # Free accounts that already had a working key keep working (they were set up before activation existed)
+                _conn.execute(text("UPDATE users SET free_activated_at = created_at WHERE plan = 'free' AND gemini_key_enc IS NOT NULL"))
             if _col == "status":   # accounts disabled before statuses existed become "deactivated"
                 _conn.execute(text("UPDATE users SET status = 'deactivated' WHERE is_active = 0 OR is_active = false" if not DATABASE_URL.startswith("sqlite")
                                    else "UPDATE users SET status = 'deactivated' WHERE is_active = 0"))

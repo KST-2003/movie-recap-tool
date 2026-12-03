@@ -21,5 +21,5 @@ export const SITE = {
   packs: [30, 60, 100, 200],
   maxVideoMinutes: 10,
   keepDays: 14,
-  updated: '16 November 2026',
+  updated: '3 December 2026',
 };

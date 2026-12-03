@@ -57,7 +57,7 @@ ok(abs(seen["length"] - 12) < 1.2, f"the pipeline saw only the first part ({seen
 warns = j["result"].get("warnings") or []
 ok(any(w == "This video was 0.5 minutes long, so only the first 0.2 minutes were used." for w in warns), f"the result says it was shortened: {warns}")
 used = before - c.get("/api/auth/me", headers=H).json()["remaining_seconds"]
-ok(abs(used / 2 - seen["length"]) < 1.5, f"charged for the kept part only ({used:.1f} credit-seconds = 2 credits a minute)")
+ok(abs(used / 8 - seen["length"]) < 1.5, f"charged for the kept part only ({used:.1f} credit-seconds = 8 credits a minute, High quality)")
 ok(abs(float(j["result"]["project"]["source_duration"]) - seen["length"]) < 0.5, "the project's source length is the kept part")
 
 segs = [{"id": s["id"], "start": s["start"], "text": s["text"]} for s in j["result"]["project"]["segments"]]

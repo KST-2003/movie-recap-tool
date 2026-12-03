@@ -46,4 +46,18 @@ describe('Gemini key card (Free plan)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Test key' }));
     await waitFor(() => expect(screen.getByText(/used today's free requests/)).toBeTruthy());
   });
+
+  it('before the admin activates the account: no key box, a "contact the admin" notice', () => {
+    render(<GeminiKeyCard apiBase="" info={{ ...NONE, activated: false }} />);
+    expect(screen.getByTestId('not-activated')).toBeTruthy();
+    expect(screen.queryByPlaceholderText(/Paste your API key/)).toBeNull();
+  });
+
+  it('a key that passed is locked: no input, no Remove, only Test key', () => {
+    render(<GeminiKeyCard apiBase="" info={{ ...NONE, activated: true, set: true, status: 'ok', last4: 'abcd', locked: true }} />);
+    expect(screen.getByTestId('key-locked')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Test & save' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Test key' })).toBeTruthy();
+  });
 });
