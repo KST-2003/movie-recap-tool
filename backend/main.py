@@ -1,6 +1,6 @@
 import json
 import shutil
-from config import (ALLOW_SIGNUP, FULL_MODE_MAX_SPEEDUP, CORS_ORIGINS, DEFAULT_DAILY_MINUTES, FREE_RERENDERS, RERENDER_PERCENT,
+from config import (ALLOW_SIGNUP, FREE_SIGNUP, FULL_MODE_MAX_SPEEDUP, CORS_ORIGINS, DEFAULT_DAILY_MINUTES, FREE_RERENDERS, RERENDER_PERCENT,
                     LOGOS_DIR, LINK_MAX_MB, MAX_ACTIVE_JOBS_PER_USER, MAX_UPLOAD_MB, MAX_VIDEO_MINUTES,
                     OUTPUT_DIR, SIGNED_URL_SECONDS, UPLOAD_DIR)
 
@@ -193,6 +193,62 @@ def register(body: Credentials, request: Request):
         auth.register_device(s, user, device_id, request)
         s.commit()
     return {"token": auth.make_token(user, device_id), "device_id": device_id, "email": email, "is_admin": False, **_quota(user)}
+
+
+class SignUp(BaseModel):
+    username: str = Field(..., max_length=64)
+    password: str
+    device_id: str | None = None
+    referral_code: str | None = Field(None, max_length=40)
+
+
+USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._@+-]{2,63}$")   # same rule as admin-made logins
+
+
+@app.get("/api/auth/options")
+def auth_options():
+    """What the login page offers (no login needed)."""
+    return {"free_signup": FREE_SIGNUP}
+
+
+@app.post("/api/auth/signup")
+def signup(body: SignUp, request: Request):
+    """"Create account" on the login page (owner, 2026-12-03): anyone can make a FREE-plan account. Its videos run on the user's own
+    Gemini key (user_keys.py), Standard voices on our CPU only, no editor; an admin upgrades it to Plus / Pro. No end date, one device
+    (newest login wins). No password reset by email: a forgotten password is reset by the admin."""
+    ratelimit.register_attempt(auth.client_ip(request))   # 10 new accounts an hour per address
+    if not FREE_SIGNUP:
+        raise HTTPException(status_code=403, detail="Sign-ups are closed.")
+    if runtime_settings.maintenance():
+        raise HTTPException(status_code=503, detail="We're temporarily not accepting new work. Please try again later.")
+    name = body.username.strip().lower()
+    if not USERNAME_RE.match(name):
+        raise HTTPException(status_code=400, detail="Username: 3-64 characters, letters, numbers and . _ - @ + only.")
+    if len(body.password) < 8:
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters.")
+    if len(body.password) > ratelimit.MAX_PASSWORD_CHARS:
+        raise HTTPException(status_code=400, detail=f"Password can be at most {ratelimit.MAX_PASSWORD_CHARS} characters.")
+    with Session() as s:
+        if s.execute(select(User).where(User.email == name)).scalar_one_or_none():
+            raise HTTPException(status_code=409, detail="That username is already taken.")
+        ref = None
+        if (body.referral_code or "").strip():
+            ref = referrals.find_active(s, body.referral_code)
+            if ref is None:
+                raise HTTPException(status_code=400, detail=referrals.INVALID)
+        daily, monthly, devices = plans.limits_for("free")
+        user = User(email=name, password_hash=auth.hash_password(body.password), daily_minutes=daily, monthly_minutes=monthly,
+                    device_limit=devices, plan="free")
+        if ref is not None:
+            referrals.attach(user, ref)
+        s.add(user)
+        s.flush()
+        device_id = auth.clean_device_id(body.device_id)
+        auth.register_device(s, user, device_id, request)
+        s.commit()
+        print(f"[signup] new Free account {name} (user {user.id})", flush=True)
+    return {"token": auth.make_token(user, device_id), "device_id": device_id, "email": user.email, "is_admin": False, "is_superadmin": False,
+            "role": "user", "is_trial": False, **_quota(user), **_plan_view(user, device_id, auth.client_ip(request))}
 
 
 @app.post("/api/auth/login")

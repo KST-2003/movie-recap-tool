@@ -126,13 +126,21 @@ function AuthScreen({ onAuth, notice }) {
   const [referral, setReferral] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [signup, setSignup] = useState(false);   // "Create account": a Free-plan account on the user's own Gemini key
+  const [canSignup, setCanSignup] = useState(false);
+  const [password2, setPassword2] = useState('');
+  useEffect(() => { axios.get(`${API_BASE}/api/auth/options`).then((r) => setCanSignup(!!r.data.free_signup)).catch(() => {}); }, []);
 
   const submit = async (e) => {
     e.preventDefault();
+    if (signup && password !== password2) { setError(tr('The two passwords are not the same.')); return; }
     setBusy(true);
     setError('');
     try {
-      const { data } = await axios.post(`${API_BASE}/api/auth/login`, { email: username.trim(), password, device_id: (await nativeDeviceId()) || deviceId(), referral_code: referral.trim() || null });
+      const device = (await nativeDeviceId()) || deviceId();
+      const { data } = signup
+        ? await axios.post(`${API_BASE}/api/auth/signup`, { username: username.trim(), password, device_id: device, referral_code: referral.trim() || null })
+        : await axios.post(`${API_BASE}/api/auth/login`, { email: username.trim(), password, device_id: device, referral_code: referral.trim() || null });
       onAuth(data);
     } catch (err) {
       setError(trs(err.response?.data?.detail) || tr('Could not reach the server.'));
@@ -157,12 +165,20 @@ function AuthScreen({ onAuth, notice }) {
         </div>
         {notice && !error && <p className="rounded-2xl bg-amber-50 px-3 py-2 text-sm text-amber-700">{trs(notice)}</p>}
         <input className={input} type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder={tr('Username')} value={username} onChange={(e) => setUsername(e.target.value)} required />
-        <PasswordField className={input} placeholder={tr('Password')} value={password} onChange={(e) => setPassword(e.target.value)} />
+        <PasswordField className={input} placeholder={tr(signup ? 'Password (at least 8 characters)' : 'Password')} value={password} onChange={(e) => setPassword(e.target.value)} />
+        {signup && <PasswordField className={input} placeholder={tr('Type the password again')} value={password2} onChange={(e) => setPassword2(e.target.value)} />}
         <input className={`${input} font-mono uppercase placeholder:font-sans placeholder:normal-case`} type="text" autoCapitalize="characters" spellCheck={false} maxLength={40}
           placeholder={tr('Referral code (optional)')} value={referral} onChange={(e) => setReferral(e.target.value)} />
         {error && <p className="rounded-2xl bg-rose-50 px-3 py-2 text-sm text-rose-600 animate-pop">{error}</p>}
-        <button disabled={busy} className="btn-candy animate-shimmer w-full py-3 rounded-2xl font-semibold text-white shadow-pop hover:-translate-y-0.5 disabled:opacity-50">{busy ? '…' : tr('Log in')}</button>
-        <p className="text-center text-xs text-ink-faint">{tr('Your username and password are given to you by the admin.')}</p>
+        {signup && <p className="rounded-2xl bg-violet-50 px-3 py-2 text-xs leading-relaxed text-ink-soft" data-testid="signup-note">{tr('New accounts start on the Free plan: videos are made with your own free Gemini API key (add it in Profile). Upgrade to Plus or Pro for more voices and the editor.')}</p>}
+        <button disabled={busy} className="btn-candy animate-shimmer w-full py-3 rounded-2xl font-semibold text-white shadow-pop hover:-translate-y-0.5 disabled:opacity-50">{busy ? '…' : tr(signup ? 'Create account' : 'Log in')}</button>
+        <p className="text-center text-xs text-ink-faint">{tr(signup ? 'Remember your password: if you forget it, ask the admin for a new one.' : (canSignup ? 'Forgot your password? Ask the admin for a new one.' : 'Your username and password are given to you by the admin.'))}</p>
+        {canSignup && (
+          <button type="button" onClick={() => { setSignup(!signup); setError(''); setPassword2(''); }} data-testid="toggle-signup"
+            className="w-full rounded-2xl border border-violet-200 bg-white py-2.5 text-sm font-semibold text-violet-600 hover:bg-violet-50">
+            {signup ? tr('I already have an account: Log in') : tr('Create account')}
+          </button>
+        )}
       </form>
     </div>
   );
@@ -509,6 +525,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   }, [sourceUrl]);
   // Part of the chosen video to use (owner, 2026-12-03): a video longer than the user may use (minutes left / the 10-minute
   // limit) is cut on this device to the part they choose, and a file over the upload limit (200 MB) is made smaller first.
+  const needKey = !!account?.gemini_key?.needed && !(account.gemini_key.set && account.gemini_key.status === 'ok' && !account.gemini_key.blocked);   // Free plan: own key missing / failed / used up
   const maxUploadMb = account?.max_upload_mb || 200;
   const allowedSeconds = (() => {
     const cap = account?.max_video_seconds || 600;
@@ -1620,7 +1637,17 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
             </label>
           </div>
 
-          {/* Submit Button */}
+          {/* Submit Button (Free plan without a working own Gemini key: sends the user to Profile instead) */}
+          {needKey && !loading ? (
+            <div className="space-y-2" data-testid="need-key">
+              <button type="button" onClick={() => setView('profile')}
+                className="btn-candy animate-shimmer w-full py-4 font-bold rounded-2xl shadow-pop hover:-translate-y-0.5 cursor-pointer text-white">
+                🔑 {tr('Insert your own Gemini API Key')}
+              </button>
+              <p className="text-center text-xs text-ink-soft">{tr('Add your key in Profile to generate videos on the Free plan, or upgrade your plan.')}{' '}
+                <button type="button" onClick={() => setView('profile')} className="font-semibold text-violet-600 hover:underline">{tr('See plans')}</button></p>
+            </div>
+          ) : (
           <button
             type="submit"
             disabled={loading || blockedSeconds > 0}
@@ -1628,6 +1655,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
           >
             {loading ? tr('⚡ Processing…') : tr('✨ Generate video')}
           </button>
+          )}
           </div>
           <div className="flex items-center gap-3">
             {step > 1 && <button type="button" onClick={() => goStep(step - 1)} className="flex-1 rounded-2xl border border-violet-200 bg-white py-3 text-sm font-semibold text-ink-soft">← {tr('Back')}</button>}

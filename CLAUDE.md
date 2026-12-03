@@ -1001,6 +1001,17 @@ and admins keep using ours (`user_keys.needed`: stored plan `free` and not trial
   real free-tier per-minute limits on these models, Burmese texts (AI-written), the card on a phone. Existing Free accounts (e.g. live `freeuser`) cannot make
   videos until they add a key.
 
+### "Create account" on the login page = a Free account (2026-12-03, owner)
+The login page has a **Create account** button (`AuthScreen` in `App.jsx`: username, password twice, optional referral code, a note that new accounts are
+Free on the user's own Gemini key). `POST /api/auth/signup` (`main.signup`, gated by `FREE_SIGNUP`, default true; `GET /api/auth/options` tells the page)
+makes a normal Free-plan account (plan `free`, 1 device, no end date, not trial) and logs it in at once. Same username rule as admin-made logins,
+password >= 8, taken name 409, wrong referral code 400 (no account made), 10 new accounts an hour per IP (`ratelimit.register_attempt`), refused in
+maintenance mode. **No password reset**: the page says "Forgot your password? Ask the admin for a new one." (admin Manage -> password). The old
+`/api/auth/register` (`ALLOW_SIGNUP`, used by tests) is unchanged. On the Create page a Free user without a working key sees
+**"🔑 Insert your own Gemini API Key"** instead of Generate (opens Profile) + "or upgrade your plan · See plans". Sign-up with Google was NOT built
+(see the chat of 2026-12-03: needs an OAuth client in Google Cloud + a native plugin and new store builds for the phone app). Abuse to watch: anyone can
+now make accounts; their videos use our server CPU (detection, Nara voice, render) though the text runs on their key. Test: `test_signup.py`.
+
 ### Plan end: yellow warning 7 days before, 7 grace days on the Free plan, then suspended (2026-12-03, owner)
 - **Warning:** when 7 days or less are left (`expires_at`), a yellow box (`frontend/src/PlanEndNotice.jsx`) shows on the Create page and the Profile page: "Your plan ends in N days ... After that you are on the Free plan for 7 days. If you do not renew within those 7 days, your account is suspended and all your videos and data will be lost. Contact the admin to renew." Profile header and the account box always show the days left (amber in the last 7). Usage details -> Subscription card says the same.
 - **Grace:** `db.GRACE_DAYS` (env `EXPIRY_GRACE_DAYS`, 7). `db.ended` = past the end date; `db.in_grace` = ended but before `grace_until` = end + 7 days; `db.expired` = after `grace_until` (= the old "suspended": 401 on open sessions, 403 on login, new text "...was not renewed within 7 days. Its videos and data may be deleted..."). During grace `plans.plan_of` returns **free** (Free voices, no editor) and `plans.allowance_minutes` gives the Free plan's 10 / 10 minutes (trial keeps its per-device rule); the stored `users.plan` is NOT changed, so renewing (Manage -> add months, counted from today) brings the paid plan back at once. `/api/auth/me` adds `plan_ended`, `paid_plan`, `grace_until`; the box then says "Your Plus plan has ended. You are on the Free plan until <date>...".
@@ -1009,6 +1020,8 @@ and admins keep using ours (`user_keys.needed`: stored plan `free` and not trial
 - Policy (Profile), FAQ ("My account says it is suspended...") and the website Terms say the same. Tests: `test_expiry.py` (grace on Free, 10/10 minutes, stored plan kept, not deletable in grace, suspended after 7 days), `src/planEndNotice.test.jsx`.
 
 ## 8. Changelog
+
+- 2026-12-03: Create account on the login page (Free plan, own key, password chosen by the user, reset by the admin); Generate button says "Insert your own Gemini API Key" for Free users without a working key.
 
 - 2026-12-03: Free plan has no minute limit any more: usage is limited only by the user's own key ("Usage: your key's limit").
 

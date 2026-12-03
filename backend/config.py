@@ -18,6 +18,7 @@ QUEUE_MODE = os.getenv("QUEUE_MODE", "rq" if REDIS_URL else "inline")  # inline 
 
 # Accounts and limits
 ALLOW_SIGNUP = os.getenv("ALLOW_SIGNUP", "false").lower() == "true"   # accounts are made by the admin; true only for open sign-up
+FREE_SIGNUP = os.getenv("FREE_SIGNUP", "true").lower() == "true"   # "Create account" on the login page: a Free-plan account on the user's own Gemini key (owner, 2026-12-03)
 DEFAULT_DAILY_MINUTES = int(os.getenv("DEFAULT_DAILY_MINUTES", "100"))   # per user, per UTC day
 DEFAULT_MONTHLY_MINUTES = int(os.getenv("DEFAULT_MONTHLY_MINUTES", "2000"))   # per user, per UTC calendar month
 FULL_MODE_MAX_SPEEDUP = float(os.getenv("FULL_MODE_MAX_SPEEDUP", "1.3"))   # full movie dialogue: voice at most 1.3x faster (owner 2026-12-01; recap keeps 1.6)
