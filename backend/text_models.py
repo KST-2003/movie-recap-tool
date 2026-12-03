@@ -20,8 +20,10 @@ import time
 # gemini-2.5-flash is closed to our key (404 "no longer available to new users"). Pro is last: slow (149 s for 30 s) and dearer.
 # Burmese on that sample: 3.1 Pro closest to the approved human text, 3.1 Flash-Lite very close and fast (11 s), 3.5 Flash-Lite weaker
 # (a Thai letter leaked into one line, stiffer words): last.
-DEFAULT_MODELS = ("gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,"
-                  "gemini-3.1-flash-lite,gemini-3.1-pro-preview,gemini-3.5-flash-lite")
+# 2026-12-03 (owner): 3.1 Flash-Lite is now FIRST to cut cost (8.4-min recap: 0.09 THB per video minute of text vs about half of
+# all cost with 3.8 Flash on the live server); 3.8 Flash and the other Flash models are its backups.
+DEFAULT_MODELS = ("gemini-3.1-flash-lite,gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,"
+                  "gemini-3.1-pro-preview,gemini-3.5-flash-lite")
 TRIES_PER_MODEL = int(os.getenv("GEMINI_TEXT_TRIES_PER_MODEL", "2"))
 ROUNDS = int(os.getenv("GEMINI_TEXT_ROUNDS", "3"))
 BUSY_COOLDOWN = float(os.getenv("GEMINI_TEXT_BUSY_COOLDOWN", "60"))
@@ -41,7 +43,7 @@ def models() -> list[str]:
     """The order to try. GEMINI_TEXT_MODELS wins; else GEMINI_DUB_MODEL (old setting) first, then the default backups."""
     raw = os.getenv("GEMINI_TEXT_MODELS")
     if not raw:
-        first = os.getenv("GEMINI_DUB_MODEL", "gemini-3.8-flash")
+        first = os.getenv("GEMINI_DUB_MODEL") or DEFAULT_MODELS.split(",")[0]
         raw = ",".join([first] + [m for m in DEFAULT_MODELS.split(",") if m != first])
     out = []
     for m in (x.strip() for x in raw.split(",")):

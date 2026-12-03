@@ -831,6 +831,11 @@ vs the approved human text: 3.1 Pro closest (but 149 s for 30 s of audio, $2 / $
 than 3.8), 3.5 Flash-Lite weaker (a Thai letter leaked into a line) = last. 3.7 / 3.6 / 3.5 Flash NOT compared (busy during the test).
 Prices added to `usage.DEFAULT_PRICES` (3.7 and 3.5 Flash are not on Google's page: assumed = 3.8 Flash, marked assumed). Test: `test_text_models.py`.
 Open: a whole film answered by different models in different parts may vary a little in wording; minutes are still kept when ALL models fail.
+**Order changed 2026-12-03 (owner, to cut cost): 3.1 Flash-Lite FIRST**, then 3.8 Flash -> 3.7 -> 3.6 -> 3.5 Flash -> 3.1 Pro preview -> 3.5 Flash-Lite
+(`text_models.DEFAULT_MODELS`; with no `GEMINI_DUB_MODEL` / `GEMINI_TEXT_MODELS` set the first default is used, the live server sets neither).
+Why: 3.8 Flash text was about half of all cost on the live server; Flash-Lite measured 0.09 THB per video minute on the 8.4-min recap and its
+Burmese was close to the approved human text (recap mode). NOT checked with Flash-Lite: Full movie mode (speaker roster, casting request,
+`_prompt_full`) and fit rewrites on a full movie; watch the first full-movie results and the admin Real cost card.
 
 ### Plans: Free / Plus / Pro, a shared free login, and the Profile page (2026-12-03, branch `feature/plans`, NOT deployed)
 Owner's spec. `users.plan` = `free` | `plus` | `pro` (auto-migrated, `NOT NULL DEFAULT 'pro'`: every existing account and every admin behaves as Pro, nothing changes for them). All rules in `backend/plans.py`.
@@ -972,6 +977,8 @@ Tests: `test_plans.py` (Free Azure refused / Nara allowed / full movie Nara / on
 - Policy (Profile), FAQ ("My account says it is suspended...") and the website Terms say the same. Tests: `test_expiry.py` (grace on Free, 10/10 minutes, stored plan kept, not deletable in grace, suspended after 7 days), `src/planEndNotice.test.jsx`.
 
 ## 8. Changelog
+
+- 2026-12-03: Gemini 3.1 Flash-Lite is now the first text model (transcribe, translate, fit, casting); 3.8 Flash becomes its first backup.
 
 - 2026-12-03: plan end: yellow warning 7 days before, then 7 days on the Free plan, then suspended (data may be deleted); days left always shown; policy, FAQ and website Terms updated.
 - 2026-12-03: Profile and account box always show the days left on the account.

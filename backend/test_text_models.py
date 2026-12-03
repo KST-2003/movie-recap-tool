@@ -109,5 +109,10 @@ del os.environ["GEMINI_TEXT_MODELS"]; os.environ["GEMINI_DUB_MODEL"] = "gemini-3
 ms = tm.models()
 ok(ms[0] == "gemini-3.7-flash" and "gemini-3.8-flash" in ms and len(ms) == len(set(ms)), f"old setting first, defaults after ({ms[:3]})")
 
+# 9. with no setting at all, 3.1 Flash-Lite is first (cheapest), 3.8 Flash is the first backup
+del os.environ["GEMINI_DUB_MODEL"]
+ms = tm.models()
+ok(ms[:2] == ["gemini-3.1-flash-lite", "gemini-3.8-flash"] and len(ms) == 7, f"default order ({ms[:3]})")
+
 print("ALL PASS" if not fails else f"{fails} FAILED")
 raise SystemExit(1 if fails else 0)
