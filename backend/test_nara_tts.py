@@ -66,7 +66,7 @@ class FakeVoice:
 nara_tts._Voice = FakeVoice
 ok(nara_tts.available() == list(nara_tts.VOICE_IDS) and nara_tts.enabled(), "model files present -> all 4 voices")
 ids = [v["id"] for v in standard_voices.voices()]
-ok(ids == ["Kore", "Charon", "nara:shoon", "nara:thazin", "nara:ko-banyar", "nara:htet-myat"], "Standard offers 6 voices: Azure first, then Nara female, male")
+ok(ids == ["nara:shoon", "nara:thazin", "nara:ko-banyar", "nara:htet-myat", "Kore", "Charon"], "Standard offers 6 voices: Nara first (free for us), then Azure")
 
 # ---------- 2. synthesis: sessions reused, speed, split, wav ----------
 TEXT = "မင်္ဂလာပါ၊ ဒီဗီဒီယိုကို မြန်မာလို ပြန်ပြောပြထားတာပါ။"

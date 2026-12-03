@@ -22,10 +22,11 @@ def nara_list() -> list[dict]:
 
 
 def voices() -> list[dict]:
-    """What the upload form offers under Standard (only engines that are set up), Azure first, then Nara by gender."""
-    out = list(AZURE) if azure_tts.enabled() else []
+    """What the upload form offers under Standard (only engines that are set up): Nara first (free for us, the default since
+    2026-12-03, owner), then Azure (paid per character)."""
     nara = nara_list()
-    return out + [v for v in nara if v["gender"] == "female"] + [v for v in nara if v["gender"] == "male"]
+    out = [v for v in nara if v["gender"] == "female"] + [v for v in nara if v["gender"] == "male"]
+    return out + (list(AZURE) if azure_tts.enabled() else [])
 
 
 def available() -> bool:

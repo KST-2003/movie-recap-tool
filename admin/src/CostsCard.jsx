@@ -101,6 +101,11 @@ export default function CostsCard({ onSaved }) {
             </table>
           </div>
           <p className="mt-1 text-[11px] text-ink-faint">{tr('Nara {nara} min, Azure {azure} min. Nara saved about {thb} THB (its characters at the Azure price).', { nara: n(data.standard_voices.nara_minutes), azure: n(data.standard_voices.azure_minutes), thb: money(data.standard_voices.azure_thb_saved) })}</p>
+          {data.standard_voices.azure_free && (
+            <p className="mt-1 text-[11px] text-ink-faint" data-testid="azure-free">{data.standard_voices.azure_free.enabled
+              ? tr('Free Azure resource: {used} of {limit} characters used this month{blocked}.', { used: n(data.standard_voices.azure_free.chars), limit: n(data.standard_voices.azure_free.limit), blocked: data.standard_voices.azure_free.blocked ? tr(' (used up: paid until the 1st)') : '' })
+              : tr('Free Azure resource: not set up (AZURE_FREE_SPEECH_KEY).')}</p>
+          )}
         </div>
       )}
       {data.recent.length > 0 && (

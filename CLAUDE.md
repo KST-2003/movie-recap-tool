@@ -975,6 +975,18 @@ then a full-pipeline test like the budget plan.
 - Policy (Profile) + FAQ + website texts updated. Live account `freeuser` was made under the old rule (plan Free, any devices, huge minutes): switch it to Trial in Manage if it is the shared login.
 Tests: `test_plans.py` (Free Azure refused / Nara allowed / full movie Nara / one device; trial per-device time, privacy between phones, admin minutes per device), `test_trial.py`, `profile.test.jsx`.
 
+### Standard voices: Nara first, free Azure tier first (2026-12-03, owner)
+- **Nara is the Standard default**: `standard_voices.voices()` lists Nara first (Hla Hla, Nwe Nwe, Zayar, Kaung), then Moe Moe / Ko Ko; the app's
+  `standardFor` prefers a Nara voice of the chosen gender and swaps the untouched default `Kore` for Hla Hla when the server has Nara. Full movie on
+  Standard still uses Moe Moe / Ko Ko (Nara for full movies is `NARA_FULL_MOVIE`, not on).
+- **Free Azure tier (F0)**: a SECOND Speech resource (`AZURE_FREE_SPEECH_KEY`, `AZURE_FREE_SPEECH_REGION`, default = the paid region) is tried FIRST
+  for every Azure line while it has characters this month (`AZURE_FREE_MONTHLY_CHARS` 480,000 of Azure's 500,000, UTC month, counted in
+  `data/azure_free_usage.json`) and room this minute (`AZURE_FREE_RPM` 18: F0 allows ~20 requests / 60 s); otherwise, or on any free-tier error,
+  the line goes to the paid resource in the same call (no waiting). A 403 / "quota" answer blocks the free resource until the 1st. Usage model
+  `azure/neural-free` priced 0; admin Real cost shows free characters used this month. Same voices, so lines from both resources sound the same.
+  NOT verified against a real F0 resource (the owner must create it: Azure portal -> Create Speech service -> pricing tier Free F0; only ONE
+  free Speech resource per subscription) and the exact F0 refusal texts. Test: `test_azure_free.py`.
+
 ### Free plan: the user's own Gemini API key (2026-12-03, owner)
 Free-plan videos are made with the USER'S OWN Gemini API key (`backend/user_keys.py`); paid plans, trial (shared) logins, paid plans in their 7 grace days
 and admins keep using ours (`user_keys.needed`: stored plan `free` and not trial / admin).
@@ -1019,6 +1031,8 @@ now make accounts; their videos use our server CPU (detection, Nara voice, rende
 - Policy (Profile), FAQ ("My account says it is suspended...") and the website Terms say the same. Tests: `test_expiry.py` (grace on Free, 10/10 minutes, stored plan kept, not deletable in grace, suspended after 7 days), `src/planEndNotice.test.jsx`.
 
 ## 8. Changelog
+
+- 2026-12-03: Standard defaults to the Nara voices (free for us); Azure lines go to a free (F0) Speech resource first when one is set up, paid only as overflow.
 
 - 2026-12-03: Free plan: 10 video minutes a day (admin Settings -> Free plan, with the key request budget); a key's real daily limit is learned from Google's refusal.
 

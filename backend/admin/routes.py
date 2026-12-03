@@ -795,16 +795,18 @@ def _count_standard(acc: dict, params: dict, u: dict, minutes: float):
     import standard_voices
     nara = {k: v for k, v in u.items() if k.startswith("nara/")}
     azure = u.get("azure/neural") or {}
+    azure_free = u.get("azure/neural-free") or {}   # the same voices from the free (F0) resource: no charge
     if nara:
         key, engine = standard_voices.name_of("nara:" + max(nara, key=lambda k: nara[k].get("chars", 0))[5:]), "nara"
         chars = sum(v.get("chars", 0) for v in nara.values())
         cpu = sum(v.get("cpu_s", 0.0) for v in nara.values())
-    elif azure:
+    elif azure or azure_free:
         key = "Moe Moe + Ko Ko (full movie)" if params.get("mode") == "full" else standard_voices.name_of(params.get("voice_type"))
-        engine, chars, cpu = "azure", azure.get("chars", 0), 0.0
+        engine, chars, cpu = "azure", azure.get("chars", 0) + azure_free.get("chars", 0), 0.0
     else:
         return
-    a = acc.setdefault(key, {"voice": key, "engine": engine, "videos": 0, "minutes": 0.0, "chars": 0, "cpu_s": 0.0})
+    a = acc.setdefault(key, {"voice": key, "engine": engine, "videos": 0, "minutes": 0.0, "chars": 0, "cpu_s": 0.0, "free_chars": 0})
+    a["free_chars"] += azure_free.get("chars", 0) if engine == "azure" else 0
     a["videos"] += 1 if minutes > 0 else 0
     a["minutes"] = round(a["minutes"] + minutes, 1)
     a["chars"] += chars
@@ -816,11 +818,19 @@ def _standard_view(acc: dict, table: dict, rate: float) -> dict:
     azure_price = (table.get("azure/neural") or {}).get("chars", 0.0)
     rows = sorted(acc.values(), key=lambda r: (r["engine"] != "azure", -r["minutes"]))
     for r in rows:
-        r["thb"] = round(r["chars"] * azure_price / 1e6 * rate, 2) if r["engine"] == "azure" else 0.0
+        r["thb"] = round((r["chars"] - r.get("free_chars", 0)) * azure_price / 1e6 * rate, 2) if r["engine"] == "azure" else 0.0
     nara_chars = sum(r["chars"] for r in rows if r["engine"] == "nara")
     return {"rows": rows, "nara_minutes": round(sum(r["minutes"] for r in rows if r["engine"] == "nara"), 1),
             "azure_minutes": round(sum(r["minutes"] for r in rows if r["engine"] == "azure"), 1),
-            "azure_thb_saved": round(nara_chars * azure_price / 1e6 * rate, 2)}
+            "azure_thb_saved": round(nara_chars * azure_price / 1e6 * rate, 2), "azure_free": _azure_free_view()}
+
+
+def _azure_free_view() -> dict:
+    """The free (F0) Azure Speech resource: set up or not, characters used this month (our count) of the limit, blocked by Azure."""
+    import azure_tts
+    d = azure_tts.free_state()
+    return {"enabled": bool(azure_tts.free_key()), "month": d["month"], "chars": d["chars"], "limit": azure_tts.FREE_MONTHLY_CHARS,
+            "blocked": bool(d.get("blocked"))}
 
 
 @router.get("/settings", dependencies=SUPER)

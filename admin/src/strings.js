@@ -2,6 +2,9 @@
 // Merged into MY by i18n.jsx (a key that already exists there keeps its old text).
 // NOTE: written by an AI assistant: have a native Burmese speaker review the wording before launch.
 export const ADMIN_MY = {
+  "Free Azure resource: {used} of {limit} characters used this month{blocked}.": "အခမဲ့ Azure resource: ယခုလ စာလုံး {limit} အနက် {used} သုံးပြီး{blocked}။",
+  " (used up: paid until the 1st)": " (ကုန်ပြီ: ၁ ရက်နေ့အထိ ငွေပေးအကောင့်ကို သုံးသည်)",
+  "Free Azure resource: not set up (AZURE_FREE_SPEECH_KEY).": "အခမဲ့ Azure resource: မသတ်မှတ်ရသေးပါ (AZURE_FREE_SPEECH_KEY)။",
   // Free plan settings (2026-12-03, AI-written)
   "Free plan": "Free plan",
   "Free accounts make videos with their own Gemini API key. They also have a daily minute limit, and we stop a key before it reaches Google's free daily request limit.": "Free အကောင့်များသည် ၎င်းတို့၏ကိုယ်ပိုင် Gemini API key ဖြင့် ဗီဒီယိုပြုလုပ်ပါသည်။ တစ်ရက် မိနစ်ကန့်သတ်ချက်လည်း ရှိပြီး Google ၏ အခမဲ့ တစ်ရက် request ကန့်သတ်ချက်မတိုင်မီ key ကို ရပ်ပါသည်။",

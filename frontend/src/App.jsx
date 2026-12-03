@@ -368,7 +368,8 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   // Standard voices from the server: 2 Azure (ids Kore = Moe Moe, Charon = Ko Ko) + up to 4 Nara voices on our CPU (ids "nara:<voice>").
   const [standardVoices, setStandardVoices] = useState(AZURE_STANDARD);
   const [standardFullNara, setStandardFullNara] = useState(false);   // server option: Nara voices also for full movies
-  const standardFor = (gender, list = standardVoices) => (list.find((v) => v.gender === gender) || list[0] || AZURE_STANDARD[gender === 'male' ? 1 : 0]).id;
+  // Nara voices first: they run on our server and cost nothing (owner, 2026-12-03); Moe Moe / Ko Ko (Azure, paid per character) only when no Nara voice exists
+  const standardFor = (gender, list = standardVoices) => (list.find((v) => v.gender === gender && String(v.id).startsWith('nara:')) || list.find((v) => v.gender === gender) || list[0] || AZURE_STANDARD[gender === 'male' ? 1 : 0]).id;
   const [narrators, setNarrators] = useState([]);
   const [gpuLooks, setGpuLooks] = useState([]);   // extra Voice set B character voices (Gemini looks cloned on the GPU)   // High-quality recap narrators voiced on our GPU (VoxCPM2); empty = the 30 Gemini voices
   const [separationOk, setSeparationOk] = useState(true);   // can the server remove the original speech (Demucs)? the small server cannot
@@ -388,7 +389,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   useEffect(() => {
     axios.get(`${API_BASE}/api/voices`).then((r) => setVoices(r.data)).catch(() => setVoices([]));
     axios.get(`${API_BASE}/api/looks`).then((r) => setLooks(r.data)).catch(() => setLooks([]));
-    axios.get(`${API_BASE}/api/voice-quality`).then((r) => { setStandardOk(!!r.data.standard); if (Array.isArray(r.data.standard_voices) && r.data.standard_voices.length) setStandardVoices(r.data.standard_voices); setStandardFullNara(!!r.data.standard_full_nara); setNarrators(Array.isArray(r.data.narrators) ? r.data.narrators : []); setGpuLooks(Array.isArray(r.data.gpu_looks) ? r.data.gpu_looks : []); setSeparationOk(r.data.separation !== false); if (r.data.separation === false) setBgMode((m) => (m === 'separate' ? 'original' : m)); }).catch(() => setStandardOk(false));
+    axios.get(`${API_BASE}/api/voice-quality`).then((r) => { setStandardOk(!!r.data.standard); if (Array.isArray(r.data.standard_voices) && r.data.standard_voices.length) { setStandardVoices(r.data.standard_voices); const nara = r.data.standard_voices.find((v) => v.gender === 'female' && String(v.id).startsWith('nara:')); if (nara) setVoiceType((v) => (v === 'Kore' ? nara.id : v)); } setStandardFullNara(!!r.data.standard_full_nara); setNarrators(Array.isArray(r.data.narrators) ? r.data.narrators : []); setGpuLooks(Array.isArray(r.data.gpu_looks) ? r.data.gpu_looks : []); setSeparationOk(r.data.separation !== false); if (r.data.separation === false) setBgMode((m) => (m === 'separate' ? 'original' : m)); }).catch(() => setStandardOk(false));
     return () => stopAudio();
   }, []);
 
