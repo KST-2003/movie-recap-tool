@@ -14,8 +14,9 @@ PIPE = None
 def pipe():
     global PIPE
     if PIPE is None:
-        from diffusers import Flux2KleinPipeline
-        PIPE = Flux2KleinPipeline.from_pretrained(os.environ.get("MODEL_DIR", "/models/flux2-klein-4b"), torch_dtype=torch.bfloat16).to("cuda")
+        import diffusers
+        cls = getattr(diffusers, "Flux2KleinPipeline", None) or getattr(diffusers, "Flux2Pipeline", None) or diffusers.DiffusionPipeline
+        PIPE = cls.from_pretrained(os.environ.get("MODEL_DIR", "/models/flux2-klein-4b"), torch_dtype=torch.bfloat16).to("cuda")
     return PIPE
 
 
