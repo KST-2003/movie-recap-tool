@@ -273,12 +273,16 @@ def test(key: str) -> tuple[bool, str | None]:
     """One tiny request on the first free-tier model. (ok, user text when it failed). The request counts toward the key's day."""
     from google.genai import types
     import text_models
+    client = _client(key, TEST_TIMEOUT_MS)   # keep a reference: a client that is garbage-collected closes its connection mid-request
     try:
-        resp = _client(key, TEST_TIMEOUT_MS).models.generate_content(
+        resp = client.models.generate_content(
             model=MODELS[0], contents="Reply with the single word OK.",
-            config=types.GenerateContentConfig(temperature=0.0, max_output_tokens=8, **text_models.thinking_off(types, True)))
-        return (True, None) if (resp.text or "").strip() else (False, ERR_OTHER)
+            config=types.GenerateContentConfig(temperature=0.0, max_output_tokens=16, **text_models.thinking_off(types, True)))
+        if (resp.text or "").strip() or resp.candidates:   # any answer proves the key works
+            return True, None
+        return False, ERR_OTHER
     except Exception as exc:
+        print(f"[user key] test failed: {type(exc).__name__}: {str(exc)[:300]}", flush=True)   # never the key itself
         return False, explain(exc)
 
 
