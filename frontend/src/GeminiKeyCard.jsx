@@ -68,6 +68,7 @@ export default function GeminiKeyCard({ apiBase, info, onChanged }) {
             <p className="mt-1 text-[11px] text-ink-faint">
               {L(`A 1-minute video uses about 7 requests, a 10-minute one about 50. Resets at ${resets} (midnight in California).`,
                 `၁ မိနစ်ဗီဒီယိုသည် request ၇ ခုခန့်၊ ၁၀ မိနစ်ဗီဒီယိုသည် ၅၀ ခုခန့် သုံးပါသည်။ ${resets} တွင် ပြန်စတင်ပါသည် (California ညသန်းခေါင်)။`)}
+              {info.google_limit ? L(` Google's daily limit for this key: ${info.google_limit}.`, ` Google ၏ ဤ key အတွက် တစ်ရက်ကန့်သတ်ချက်: ${info.google_limit}။`) : ''}
               {info.reserved > 0 && L(` ${info.reserved} are kept for videos being made now.`, ` ယခုပြုလုပ်နေသော ဗီဒီယိုများအတွက် ${info.reserved} ခု သိမ်းထားပါသည်။`)}
             </p>
           </div>

@@ -141,9 +141,12 @@ export default function UsageDashboard({ apiBase, refreshKey, active = true, exp
       <SubscriptionCard expiresAt={expiresAt} />
 
       {data.usage_by_key ? (
-        <div className="rounded-2xl border border-violet-100 bg-white p-4 text-sm" data-testid="usage-by-key">
-          <p className="font-semibold text-ink">{tr("Usage: your key's limit")}</p>
-          <p className="mt-1 text-xs text-ink-soft">{tr("On the Free plan there is no minute limit: you can make videos as long as your own key has requests left today.")}{data.gemini_key?.set ? ` ${tr('{n} requests left today', { n: data.gemini_key.blocked ? 0 : data.gemini_key.left })}` : ''}</p>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 stagger" data-testid="usage-by-key">
+          <Allowance title={tr('Today')} used={data.used_seconds / 60} limit={data.daily_minutes} note={tr('resets at {time}', { time: dayReset })} />
+          <div className="rounded-2xl border border-violet-100 bg-white p-4 text-sm">
+            <p className="font-semibold text-ink">{tr('Your key')}</p>
+            <p className="mt-1 text-xs text-ink-soft">{data.gemini_key?.set ? tr('{n} requests left today', { n: data.gemini_key.blocked ? 0 : data.gemini_key.left }) : tr('Not added')}</p>
+          </div>
         </div>
       ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 stagger">
@@ -166,7 +169,7 @@ export default function UsageDashboard({ apiBase, refreshKey, active = true, exp
         ))}
       </div>
 
-      <DayChart days={data.days} limit={data.usage_by_key ? null : data.daily_minutes} />
+      <DayChart days={data.days} limit={data.daily_minutes} />
 
       <div className="rounded-2xl border border-violet-100 bg-white p-4">
         <h3 className="text-sm font-semibold text-ink mb-3">{tr('This month by video type')}</h3>

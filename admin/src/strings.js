@@ -2,6 +2,13 @@
 // Merged into MY by i18n.jsx (a key that already exists there keeps its old text).
 // NOTE: written by an AI assistant: have a native Burmese speaker review the wording before launch.
 export const ADMIN_MY = {
+  // Free plan settings (2026-12-03, AI-written)
+  "Free plan": "Free plan",
+  "Free accounts make videos with their own Gemini API key. They also have a daily minute limit, and we stop a key before it reaches Google's free daily request limit.": "Free အကောင့်များသည် ၎င်းတို့၏ကိုယ်ပိုင် Gemini API key ဖြင့် ဗီဒီယိုပြုလုပ်ပါသည်။ တစ်ရက် မိနစ်ကန့်သတ်ချက်လည်း ရှိပြီး Google ၏ အခမဲ့ တစ်ရက် request ကန့်သတ်ချက်မတိုင်မီ key ကို ရပ်ပါသည်။",
+  "Video minutes a day": "တစ်ရက် ဗီဒီယိုမိနစ်",
+  "Key requests a day (at most)": "တစ်ရက် key request (အများဆုံး)",
+  "A 1-minute video uses about 7 key requests, a 10-minute one about 50. When Google names a smaller daily limit for a key, that key uses the smaller number.": "၁ မိနစ်ဗီဒီယိုသည် key request ၇ ခုခန့်၊ ၁၀ မိနစ်ဗီဒီယိုသည် ၅၀ ခုခန့် သုံးပါသည်။ Google က key တစ်ခုအတွက် ပိုနည်းသော တစ်ရက်ကန့်သတ်ချက်ကို ပြောလျှင် ထို key သည် ပိုနည်းသောအရေအတွက်ကို သုံးပါသည်။",
+  "Free plan saved.": "Free plan သိမ်းဆည်းပြီးပါပြီ။",
   // Plans (2026-12-03, AI-written)
   "Plan": "Plan",
   "ended · Free until {d}, then suspended": "သက်တမ်းကုန် · {d} အထိ Free၊ ထို့နောက် ရပ်ဆိုင်း",

@@ -341,7 +341,7 @@ def gemini_key_save(body: GeminiKeyBody, user: User = Depends(auth.current_user)
         u.gemini_key_enc, u.gemini_key_last4 = user_keys.encrypt(key), key[-4:]
         u.gemini_key_status, u.gemini_key_error, u.gemini_key_checked_at = "ok", None, utcnow()
         if changed:   # another key: its own day count (Google counts per key)
-            u.gemini_key_day, u.gemini_key_used, u.gemini_key_blocked_day = None, 0, None
+            u.gemini_key_day, u.gemini_key_used, u.gemini_key_blocked_day, u.gemini_key_limit = None, 0, None, None
         s.commit()
         s.refresh(u)
     user_keys.count(user.id)   # the test request

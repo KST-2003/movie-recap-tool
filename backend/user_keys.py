@@ -31,7 +31,36 @@ from sqlalchemy import select, update
 
 from db import Job, Session, User, utcnow
 
-DAILY_REQUESTS = max(1, int(os.getenv("USER_KEY_DAILY_REQUESTS", "500")))
+DAILY_REQUESTS = max(1, int(os.getenv("USER_KEY_DAILY_REQUESTS", "500")))   # default; admin Settings can change it (limit_for)
+
+
+def limit_for(user: User) -> int:
+    """Requests a day this key may send: our setting (admin Settings), lower when Google named a smaller daily limit for this key."""
+    try:
+        from admin import settings as S
+        ours = max(1, S.user_key_daily_requests())
+    except Exception:
+        ours = DAILY_REQUESTS
+    learned = getattr(user, "gemini_key_limit", None)
+    return min(ours, learned) if learned else ours
+
+
+def learned_limit(exc: Exception) -> int | None:
+    """Google's "per day" refusal names the limit ("... limit: 20, model: ..."): the real daily limit of this key for that model."""
+    import re
+    text = str(exc)
+    if not re.search(r"per ?_?day", text, re.I):
+        return None
+    m = re.search(r"limit[\"']?\s*[:=]\s*[\"']?(\d+)", text, re.I)
+    return int(m.group(1)) if m and int(m.group(1)) > 0 else None
+
+
+def remember_limit(user_id: int, exc: Exception) -> None:
+    n = learned_limit(exc)
+    if n:
+        with Session() as s:
+            s.execute(update(User).where(User.id == user_id).values(gemini_key_limit=n))
+            s.commit()
 RPM = max(1, int(os.getenv("USER_KEY_RPM", "10")))
 MODELS = [m.strip() for m in os.getenv("USER_KEY_MODELS", "gemini-3.1-flash-lite,gemini-3.5-flash-lite,gemini-3.8-flash").split(",") if m.strip()]
 TEST_TIMEOUT_MS = int(os.getenv("USER_KEY_TEST_TIMEOUT_MS", "30000"))
@@ -172,7 +201,7 @@ def reserved(s, user_id: int, exclude_job: str | None = None) -> int:
 def left(s, user: User) -> int:
     if blocked(user):
         return 0
-    return max(0, DAILY_REQUESTS - used_today(user) - reserved(s, user.id))
+    return max(0, limit_for(user) - used_today(user) - reserved(s, user.id))
 
 
 def estimate(seconds: float, mode: str | None = None) -> int:
@@ -235,6 +264,7 @@ def on_error(kind: str, exc: Exception) -> None:
         return
     low = str(exc).lower()
     if kind == "quota":
+        remember_limit(c[0], exc)   # Google told us this key's real daily limit
         mark_blocked(c[0])
         raise KeyFailed("the user's Gemini key has used its free requests for today") from exc
     if "api key not valid" in low or "api_key_invalid" in low:
@@ -294,6 +324,6 @@ def view(user: User) -> dict:
     return {"needed": needed(user), "set": bool(user.gemini_key_enc), "last4": user.gemini_key_last4,
             "status": user.gemini_key_status, "error": user.gemini_key_error,
             "checked_at": user.gemini_key_checked_at.isoformat() if user.gemini_key_checked_at else None,
-            "used_today": used, "reserved": res, "limit": DAILY_REQUESTS,
-            "left": 0 if blocked(user) else max(0, DAILY_REQUESTS - used - res),
+            "used_today": used, "reserved": res, "limit": limit_for(user), "google_limit": getattr(user, "gemini_key_limit", None),
+            "left": 0 if blocked(user) else max(0, limit_for(user) - used - res),
             "blocked": blocked(user), "resets_at": resets_at().isoformat()}

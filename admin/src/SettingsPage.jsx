@@ -18,13 +18,15 @@ export default function SettingsPage() {
   const [keepR, setKeepR] = useState('');
   const [keepS, setKeepS] = useState('');
   const [crf, setCrf] = useState('23');
+  const [freeMin, setFreeMin] = useState('');
+  const [keyReq, setKeyReq] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [confirm, setConfirm] = useState(false);
   useEffect(() => {
     if (data) { setCap(String(data.global_daily_minutes)); setBal(data.budget_thb == null ? '' : String(data.budget_thb)); setCost(String(data.cost_per_minute_thb)); setCostStd(String(data.cost_per_minute_standard_thb)); setFloor(String(data.min_free_minutes)); }
   }, [data]);
-  useEffect(() => { if (data) { setKeepR(String(data.keep_result_days)); setKeepS(String(data.keep_source_days)); setCrf(String(data.video_crf)); } }, [data]);
+  useEffect(() => { if (data) { setKeepR(String(data.keep_result_days)); setKeepS(String(data.keep_source_days)); setCrf(String(data.video_crf)); setFreeMin(String(data.free_daily_minutes ?? 10)); setKeyReq(String(data.user_key_daily_requests ?? 500)); } }, [data]);
   if (!data) return error ? <ErrorBox error={error} onRetry={reload} /> : <Loading />;
 
   const save = async (patch, ok) => {
@@ -86,6 +88,18 @@ export default function SettingsPage() {
             </select>
           </label>
           <button className={btnPrimary} disabled={busy} onClick={() => save({ video_crf: Number(crf) }, tr('Video quality saved. New videos use it.'))}>{tr('Save')}</button>
+        </div>
+      </Card>
+      <Card title={tr('Free plan')}>
+        <p className="mb-3 text-sm text-ink-soft">{tr("Free accounts make videos with their own Gemini API key. They also have a daily minute limit, and we stop a key before it reaches Google's free daily request limit.")}</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block text-xs text-ink-soft">{tr('Video minutes a day')}<input className={`${field} mt-1`} type="number" min="0" step="1" value={freeMin} onChange={(e) => setFreeMin(e.target.value)} /></label>
+          <label className="block text-xs text-ink-soft">{tr('Key requests a day (at most)')}<input className={`${field} mt-1`} type="number" min="1" step="1" value={keyReq} onChange={(e) => setKeyReq(e.target.value)} /></label>
+        </div>
+        <p className="mt-2 text-xs text-ink-faint">{tr('A 1-minute video uses about 7 key requests, a 10-minute one about 50. When Google names a smaller daily limit for a key, that key uses the smaller number.')}</p>
+        <div className="mt-3 flex justify-end">
+          <button className={btnPrimary} disabled={busy || freeMin === '' || keyReq === '' || Number(freeMin) < 0 || Number(keyReq) < 1}
+            onClick={() => save({ free_daily_minutes: Number(freeMin), user_key_daily_requests: Math.round(Number(keyReq)) }, tr('Free plan saved.'))}>{tr('Save')}</button>
         </div>
       </Card>
       <Card title={tr('Keeping videos')}>

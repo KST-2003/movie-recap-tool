@@ -847,6 +847,8 @@ class SettingsPatch(BaseModel):
     pro_price_2m_ks: int | None = Field(None, ge=0, le=100_000_000)
     pro_price_3m_ks: int | None = Field(None, ge=0, le=100_000_000)
     keep_result_days: float | None = Field(None, ge=1, le=3650)   # how long finished videos are kept
+    free_daily_minutes: float | None = Field(None, ge=0, le=1440)   # Free plan (own key): video minutes a day
+    user_key_daily_requests: int | None = Field(None, ge=1, le=100000)   # Free plan: requests a day we let one own key send
     keep_source_days: float | None = Field(None, ge=1, le=3650)   # how long uploaded sources / voice clips are kept (editing needs them)
     video_crf: int | None = Field(None, ge=16, le=30)   # x264 quality of new renders (lower = sharper, bigger, slower)
     prices: dict[str, dict[str, float]] | None = None   # {model: {"in","audio_in","out","audio_out"}} USD per 1M tokens

@@ -992,7 +992,7 @@ and admins keep using ours (`user_keys.needed`: stored plan `free` and not trial
   paces to `USER_KEY_RPM` (10) and counts every request in `users.gemini_key_used` (Pacific day, like Google); cooldowns are kept per key (a user's quota never
   cools our key). Google's "per day" answer blocks the key until the reset (`gemini_key_blocked_day`) and stops the video at once (`KeyFailed`; user sees
   `KEY_USED_UP`); "API key not valid" marks it failed. NEVER falls back to our key. Tokens are recorded as `userkey/<model>`, priced 0 (cost complete).
-  The voice of a Free video is Nara on our CPU, so the key only pays for text. **No minute limit on Free (owner, 2026-12-03 later):** `plans.allowance_minutes` returns `KEY_PLAN_MINUTES` (1,000,000) for a key user, so the account's daily / monthly minutes are ignored; `/api/auth/me` + `/api/usage` carry `usage_by_key: true`; the app shows "Usage: your key's limit" (+ requests left today) instead of minute meters, `/api/plans` Free = `usage: "key"`. Still capped by the 10-minute video length, the key's requests and the active-job limit. Grace days (paid plan ended) keep the 10 / 10 minutes on our key.
+  The voice of a Free video is Nara on our CPU, so the key only pays for text. **Free daily cap (owner, 2026-12-03, replaces the short-lived "no minute limit"):** Free = `admin/settings.free_daily_minutes` (admin Settings -> "Free plan", default 10, env `FREE_KEY_DAILY_MINUTES`) video minutes a day, no monthly cap, plus the key's request budget `user_key_daily_requests` (same card, default 500 = `USER_KEY_DAILY_REQUESTS`). Google's real per-key daily limit is LEARNED from its "per day" 429 text ("limit: N", `user_keys.learned_limit` -> `users.gemini_key_limit`, cleared when the key changes) and then the smaller number is used; Google offers no API to read a key's quota or what is left. Earlier text, kept for history: `plans.allowance_minutes` returns `KEY_PLAN_MINUTES` (1,000,000) for a key user, so the account's daily / monthly minutes are ignored; `/api/auth/me` + `/api/usage` carry `usage_by_key: true`; the app shows "Usage: your key's limit" (+ requests left today) instead of minute meters, `/api/plans` Free = `usage: "key"`. Still capped by the 10-minute video length, the key's requests and the active-job limit. Grace days (paid plan ended) keep the 10 / 10 minutes on our key.
 - **Limits of this design:** the daily budget is OUR count (`USER_KEY_DAILY_REQUESTS`, 500 = Flash-Lite's free daily limit when checked): Google does not
   report a key's remaining quota, and the same key used elsewhere (another app) uses the same quota, so a video can still stop half way (minutes kept,
   no-refund rule). Free keys allow only a few requests a minute: long videos are slower on a free key (pacing). Free keys may not reach every model.
@@ -1019,6 +1019,8 @@ now make accounts; their videos use our server CPU (detection, Nara voice, rende
 - Policy (Profile), FAQ ("My account says it is suspended...") and the website Terms say the same. Tests: `test_expiry.py` (grace on Free, 10/10 minutes, stored plan kept, not deletable in grace, suspended after 7 days), `src/planEndNotice.test.jsx`.
 
 ## 8. Changelog
+
+- 2026-12-03: Free plan: 10 video minutes a day (admin Settings -> Free plan, with the key request budget); a key's real daily limit is learned from Google's refusal.
 
 - 2026-12-03: Create account on the login page (Free plan, own key, password chosen by the user, reset by the admin); Generate button says "Insert your own Gemini API Key" for Free users without a working key.
 

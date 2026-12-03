@@ -68,6 +68,7 @@ class User(Base):
     gemini_key_day = Column(String(10))              # Pacific date of gemini_key_used
     gemini_key_used = Column(Integer, default=0, nullable=False)
     gemini_key_blocked_day = Column(String(10))      # Google said the daily quota is used up (Pacific date)
+    gemini_key_limit = Column(Integer)               # the daily request limit Google named for this key in a "per day" refusal (learned)
     created_at = Column(DateTime(timezone=True), default=utcnow)
 
 
@@ -288,7 +289,7 @@ for _col, _ddl in (("is_superadmin", "is_superadmin BOOLEAN NOT NULL DEFAULT 0" 
                    ("gemini_key_enc", "gemini_key_enc TEXT"), ("gemini_key_last4", "gemini_key_last4 VARCHAR(8)"),
                    ("gemini_key_status", "gemini_key_status VARCHAR(8)"), ("gemini_key_error", "gemini_key_error VARCHAR(300)"),
                    ("gemini_key_checked_at", "gemini_key_checked_at TIMESTAMP"), ("gemini_key_day", "gemini_key_day VARCHAR(10)"),
-                   ("gemini_key_used", "gemini_key_used INTEGER NOT NULL DEFAULT 0"), ("gemini_key_blocked_day", "gemini_key_blocked_day VARCHAR(10)")):
+                   ("gemini_key_used", "gemini_key_used INTEGER NOT NULL DEFAULT 0"), ("gemini_key_blocked_day", "gemini_key_blocked_day VARCHAR(10)"), ("gemini_key_limit", "gemini_key_limit INTEGER")):
     if _col not in _user_cols:
         with engine.begin() as _conn:
             _conn.execute(text(f"ALTER TABLE users ADD COLUMN {_ddl}"))

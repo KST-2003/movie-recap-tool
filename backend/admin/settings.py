@@ -61,6 +61,18 @@ def min_free_minutes() -> float:
     return float(os.getenv("MIN_FREE_MINUTES", "30")) if value is None else float(value)
 
 
+def free_daily_minutes() -> float:
+    """Free plan (own Gemini key): video minutes a day (owner, 2026-12-03: 10, set in admin Settings)."""
+    value = _load().get("free_daily_minutes")
+    return float(os.getenv("FREE_KEY_DAILY_MINUTES", "10")) if value is None else float(value)
+
+
+def user_key_daily_requests() -> int:
+    """Free plan: the most requests a day we let one user's own key send (Google's free limit per model; lower when Google told us less)."""
+    value = _load().get("user_key_daily_requests")
+    return int(os.getenv("USER_KEY_DAILY_REQUESTS", "500")) if value is None else int(value)
+
+
 def keep_result_days() -> float:
     value = _load().get("keep_result_days")
     return KEEP_RESULT_DAYS if value is None else float(value)
@@ -166,6 +178,7 @@ def view() -> dict:
             "budget_thb": _load().get("budget_thb"), "budget_set_at": budget_set_at(), "cost_per_minute_thb": cost_per_minute_thb(), "cost_per_minute_standard_thb": cost_per_minute_standard_thb(),
             "min_free_minutes": min_free_minutes(), "usd_thb": usd_thb(),
             "keep_result_days": keep_result_days(), "keep_source_days": keep_source_days(), "video_crf": video_crf(),
+            "free_daily_minutes": free_daily_minutes(), "user_key_daily_requests": user_key_daily_requests(),
             "price_per_minute_thb": price_per_minute_thb(), "topup_packs": topup_packs(), "payment_note": payment_note(), "payment_qr_file": payment_qr_file(),
             "plus_price_ks": plan_price_ks("plus"), "pro_price_ks": plan_price_ks("pro"),
             **{f"{p}_price_{n}m_ks": plan_price_months_ks(p, n) for p in ("plus", "pro") for n in (2, 3)}}

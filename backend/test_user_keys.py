@@ -150,12 +150,20 @@ check(upload().status_code == 200, "a block from an earlier day no longer counts
 with Session() as s:   # Free on its own key: no minute limit at all, only the key's requests (owner, 2026-12-03)
     s.query(User).filter_by(id=U["free"].id).update({"daily_minutes": 0, "monthly_minutes": 0})
     s.commit()
+from admin import settings as S  # noqa: E402
 me = c.get("/api/auth/me", headers=H["free"]).json()
-check(me["usage_by_key"] is True and me["remaining_seconds"] > 10 * 60, "Free plan: usage is the key's limit, minutes never run out")
-check(c.get("/api/auth/me", headers=H["plus"]).json()["usage_by_key"] is False, "a paid plan still has its minute limits")
-check(upload().status_code == 200, "a Free user with 0 minutes a day still makes a video while the key has requests")
+check(me["usage_by_key"] is True and me["daily_minutes"] == 10, "Free plan: 10 minutes a day (admin setting), the account's own minutes are ignored")
+check(c.get("/api/auth/me", headers=H["plus"]).json()["usage_by_key"] is False, "a paid plan still has its own minute limits")
+check(upload().status_code == 200, "a Free user with 0 account minutes still makes a 30 s video (the Free cap applies)")
+S.update(free_daily_minutes=0.5, user_key_daily_requests=10000)   # the admin lowers the Free cap: 30 s a day, already used (key has plenty)
+r = upload()
+check(r.status_code == 402 and "minutes" in r.json()["detail"], f"over the Free daily cap set in admin Settings: refused ({r.status_code} {r.json().get('detail')})")
+S.update(free_daily_minutes=None, user_key_daily_requests=None)
 free_plan = [p for p in c.get("/api/plans", headers=H["free"]).json()["plans"] if p["id"] == "free"][0]
-check(free_plan.get("usage") == "key" and free_plan["minutes_day"] is None, "the plans list says Free = usage with your key's limit")
+check(free_plan.get("usage") == "key" and free_plan["minutes_day"] == 10, "the plans list says Free = 10 min a day + your key")
+S.update(user_key_daily_requests=12)
+check(c.get("/api/gemini-key", headers=H["free"]).json()["limit"] == 12, "the key's daily request budget comes from admin Settings")
+S.update(user_key_daily_requests=None)
 
 # ---------------------------------------------------------------- 4. while the video runs
 # the pipeline sets the key from the database; clients, model order, pacing, counting, cost
@@ -196,6 +204,10 @@ try:
 except user_keys.KeyFailed:
     check(len(calls) == 1, "Google's 'per day' answer stops the video at once (no other model, no waiting)")
 check(user_keys.blocked(user("free")), "...and the key is blocked until the reset")
+check(user("free").gemini_key_limit == 500 and user_keys.limit_for(user("free")) == min(30, 500), "Google's 'limit: 500' is remembered for this key")
+check(user_keys.learned_limit(Exception("429 Quota exceeded for metric: generate_content_free_tier_requests, limit: 20, model: x, quotaId: GenerateRequestsPerDayPerProjectPerModel-FreeTier")) == 20,
+      "the real daily limit is read from Google's refusal text")
+check(user_keys.learned_limit(Exception("429 limit: 15 per minute PerMinute")) is None, "a per-minute refusal is not taken as the daily limit")
 user_keys._ctx.set(None)
 check(not text_models._cooling(user_keys.MODELS[0]), "our own key is not cooled down by the user's quota")
 check(gemini_tts.get_text_client() is gemini_tts._text_client, "outside an own-key video, our own client is used again")

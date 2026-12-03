@@ -171,13 +171,13 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
       {account?.gemini_key && <GeminiKeyCard apiBase={apiBase} info={account.gemini_key} onChanged={onAccountChanged} />}
 
       {/* limits */}
-      {account && !free && !account.usage_by_key && (
+      {account && !free && (
         <Card title={L('Limits', 'ကန့်သတ်ချက်များ')}>
           <div className="space-y-3">
             <Bar label={tr('Today')} used={minutes(account.used_seconds)} limit={account.daily_minutes} unit={tr('min')} />
-            <Bar label={tr('This month')} used={minutes(account.month_used_seconds)} limit={account.monthly_minutes} unit={tr('min')} />
+            {!account.usage_by_key && <Bar label={tr('This month')} used={minutes(account.month_used_seconds)} limit={account.monthly_minutes} unit={tr('min')} />}
             {!isNative && <div className="flex justify-between text-xs text-ink-soft"><span>{tr('Bought minutes')}</span><span className="font-medium text-ink">{Math.floor(minutes(account.credit_seconds))} {tr('min')}</span></div>}
-            <p className="text-[11px] text-ink-faint">{L('Free editor re-renders: 3 per video, then 40% of the video\'s minutes.', 'Editor ဖြင့် ပြန်လုပ်ခြင်း: ဗီဒီယိုတစ်ခုလျှင် ၃ ကြိမ် အခမဲ့၊ ထို့နောက် ဗီဒီယိုမိနစ်၏ ၄၀% သုံးပါသည်။')}</p>
+            {!account.usage_by_key && <p className="text-[11px] text-ink-faint">{L('Free editor re-renders: 3 per video, then 40% of the video\'s minutes.', 'Editor ဖြင့် ပြန်လုပ်ခြင်း: ဗီဒီယိုတစ်ခုလျှင် ၃ ကြိမ် အခမဲ့၊ ထို့နောက် ဗီဒီယိုမိနစ်၏ ၄၀% သုံးပါသည်။')}</p>}
           </div>
         </Card>
       )}
@@ -207,7 +207,7 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
                   )}
                   <ul className="mt-2 space-y-1 text-xs text-ink-soft">
                     <li>• {p.usage === 'key'
-                      ? L("Usage with your own key's limit", 'ကိုယ်ပိုင် key ၏ ကန့်သတ်ချက်အတိုင်း အသုံးပြုနိုင်')
+                      ? L(`${p.minutes_day} min a day, with your own key`, `တစ်ရက် ${p.minutes_day} မိနစ်၊ ကိုယ်ပိုင် key ဖြင့်`)
                       : L(`${p.minutes_day} min a day, ${p.minutes_month} a month`, `တစ်ရက် ${p.minutes_day} မိနစ်၊ တစ်လ ${p.minutes_month} မိနစ်`)}</li>
                     {p.id === 'free'
                       ? <li>• {L('Standard voices: Hla Hla, Nwe Nwe, Zayar, Kaung', 'Standard အသံ: လှလှ၊ နွယ်နွယ်၊ ဇေယျာ၊ ကောင်း')}</li>
