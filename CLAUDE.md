@@ -810,6 +810,12 @@ Qwen3-ASR not built.
   WRONG (it counted only run time). Logged per GPU job: `GPU job: waited Xs ... ran Ys, worker W`. **Admin Overview -> "GPU voice" card**
   (`GET /api/admin/gpu`, `admin/src/GpuCard.jsx`): GPU videos per set, cold starts (wait > 10 s), waits, estimated bill = run + cold start-ups +
   one idle period (`GPU_IDLE_SECONDS`, default 60 = keep equal to the endpoint's idle timeout) per start-up, fallbacks. Compare with RunPod Billing.
+- **GPU price + real test (2026-12-03):** GPU seconds are priced at the RTX 4090 serverless rate ($1.34/h = 372 USD per 1M GPU-seconds, `usage.DEFAULT_PRICES`;
+  the other 24 GB type is $0.75/h = 210). The live server had an admin Settings override of 210 for both voxcpm rows. Test on the live endpoint (warm 4090 worker,
+  NAR-01, real lines): voicing costs 2-3 GPU seconds per minute of voice (~0.04 THB); each start-up (55-110 s + ~15 s first job + 60 s idle) ~1.5-2.2 THB = most of
+  the bill. 3 films sent at once ran one after another on one worker (waits 2-4 s); the GPU is ~95% busy during a film (16 lines at once), so more parallel
+  films per worker would not be cheaper. Keep the 60 s idle timeout (a video arriving within it skips a start-up; the wake after transcription must survive until the
+  voice job). One run of 64 lines produced 445 s instead of 126 s of voice (lines probably did not stop): listen to a real GPU video before relying on it.
 - **Server settings (in the Contabo `.env` since 2026-12-01):** `RUNPOD_API_KEY`, `VOXCPM_ENDPOINT_ID`, `PUBLIC_API_BASE`. RunPod endpoint:
   active workers 0, max 2, idle timeout 60 s, FlashBoot on.
 - Tests: `test_voxcpm.py` (61 checks, fake RunPod API). Real runs: 3 set B films against the real endpoint on the Mac (215 s film 221-358 s total).
@@ -977,6 +983,8 @@ Tests: `test_plans.py` (Free Azure refused / Nara allowed / full movie Nara / on
 - Policy (Profile), FAQ ("My account says it is suspended...") and the website Terms say the same. Tests: `test_expiry.py` (grace on Free, 10/10 minutes, stored plan kept, not deletable in grace, suspended after 7 days), `src/planEndNotice.test.jsx`.
 
 ## 8. Changelog
+
+- 2026-12-03: GPU voice priced at the RTX 4090 serverless rate; live GPU cost test (voicing ~0.04 THB/min, start-ups are the cost).
 
 - 2026-12-03: Gemini 3.1 Flash-Lite is now the first text model (transcribe, translate, fit, casting); 3.8 Flash becomes its first backup.
 

@@ -47,9 +47,10 @@ DEFAULT_PRICES = {
     "cloud/gemini-2.5-flash-tts": {"in": 0.50, "audio_out": 10.00},
     "cloud/gemini-2.5-pro-tts": {"in": 1.00, "audio_out": 20.00},
     "azure/neural": {"chars": 15.00},   # USD per 1M CHARACTERS: confirmed by the November 2026 Azure bill ($5.59 for ~368k characters)
-    # RunPod Serverless GPU: USD per 1M GPU-SECONDS. L4 (24 GB) flex price $0.00021/s seen in the console on 2026-11-30; check RunPod billing.
-    "voxcpm/voxcpm2": {"gpu_s": 210.0},
-    "voxcpm/demucs": {"gpu_s": 210.0},
+    # RunPod Serverless GPU: USD per 1M GPU-SECONDS. Owner, 2026-12-03: price at the RTX 4090 (24 GB PRO) flex rate, $1.34/h =
+    # $0.000372/s (the workers seen are 4090s; the other 24 GB type is $0.75/h = 210). Check against RunPod billing.
+    "voxcpm/voxcpm2": {"gpu_s": 372.0},
+    "voxcpm/demucs": {"gpu_s": 372.0},
     # Nara Mini voices run on OUR server CPU (nara_tts.py): no bill per use. Rows exist so the admin table shows them as priced (0 THB).
     "nara/shoon": {"chars": 0.0},
     "nara/thazin": {"chars": 0.0},

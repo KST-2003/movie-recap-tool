@@ -12,7 +12,7 @@ audio_url, upload_url} runs Demucs on a signed link to our server and PUTs the m
 
 Settings (server .env only, never in git): RUNPOD_API_KEY (Serverless Read + Write, limited to the endpoint), VOXCPM_ENDPOINT_ID,
 VOXCPM=0 turns it off, VOXCPM_TIMEOUT (seconds a voice step may wait, default 240), VOXCPM_CHUNK_LINES (lines per job, 200: a whole film, all characters, in one job).
-Cost: GPU seconds are recorded per video as "gpu_s" (usage.py, price = USD per 1M GPU-seconds, L4 $0.00021/s)."""
+Cost: GPU seconds are recorded per video as "gpu_s" (usage.py, price = USD per 1M GPU-seconds, RTX 4090 $0.000372/s)."""
 import base64
 import hashlib
 import json

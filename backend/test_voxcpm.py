@@ -166,7 +166,7 @@ ok(all(s["audio_dur"] > 0.7 for s in proj["segments"]), "clip lengths come from 
 u = job_usage(jid)
 ok(u.get(voxcpm_tts.MODEL, {}).get("gpu_s") == 3.0, f"GPU seconds recorded for the video's cost ({u})")
 thb = usage.cost_thb({voxcpm_tts.MODEL: {"gpu_s": 20.0}}, usd_thb=35.0)["thb"]
-ok(abs(thb - 20 * 0.00021 * 35) < 1e-6, f"20 GPU seconds cost {thb:.3f} THB at the L4 price")
+ok(abs(thb - 20 * 0.000372 * 35) < 1e-6, f"20 GPU seconds cost {thb:.3f} THB at the RTX 4090 price")
 
 # ---------- 3. editor re-render: only the changed line on the GPU ----------
 runs = len(RP["runs"])
