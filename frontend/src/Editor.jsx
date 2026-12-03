@@ -571,7 +571,7 @@ export default function Editor({ project, videoRef, busy, onApply, finish = null
           onClick={() => onApply([...lines].sort((a, b) => a.start - b.start).map((l) => ({ id: l.id ?? null, speaker: l.speaker, start: Number(l.start), text: l.text, source_text: l.source_text, tempo: l.tempo })), voicesChanged ? speakerVoices : undefined, blurDirty ? normBlur(blurs) : undefined, capDirty ? cap : undefined, narrChanged ? narrVoice : undefined)}
           className="px-4 py-2 rounded-2xl bg-violet-500 hover:bg-violet-600 font-semibold text-sm disabled:opacity-40 text-white">
           {busy ? tr('Re-rendering…') : tr('Apply changes & re-render')}
-          {!busy && editPrice && <span className="ml-1.5 text-xs font-normal opacity-90">· {editPrice.cost_minutes > 0 ? tr('uses {n} min', { n: editPrice.cost_minutes }) : tr('free')}</span>}
+          {!busy && editPrice && <span className="ml-1.5 text-xs font-normal opacity-90">· {editPrice.cost_minutes > 0 ? tr('uses {n} credits', { n: editPrice.cost_minutes }) : tr('free')}</span>}
         </button>
         {dirty && !busy && (
           <button type="button" onClick={() => { setCap(initialCap); setLines(initial); setSelected(initial[0]?.key ?? null); setSpeakerVoices(Object.fromEntries(speakerIds.map((s) => [s, project.speakers[s].voice]))); setMovedTo({}); setBlurs(initialBlur); setBlurSel(null); if (finish) onFinish(initialFinish.current); }} className="px-3 py-2 rounded-2xl bg-violet-100 hover:bg-violet-200 text-sm">{tr('Reset')}</button>
@@ -580,7 +580,7 @@ export default function Editor({ project, videoRef, busy, onApply, finish = null
         {editPrice && (
           <span className={`self-center text-xs ${editPrice.cost_minutes > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
             {editPrice.cost_minutes > 0
-              ? tr('Free re-renders used up: each one now uses {n} min ({p}% of this video).', { n: editPrice.cost_minutes, p: Math.round(editPrice.percent) })
+              ? tr('Free re-renders used up: each one now uses {n} credits ({p}% of this video).', { n: editPrice.cost_minutes, p: Math.round(editPrice.percent) })
               : tr('{n} of {t} free re-renders left for this video.', { n: editPrice.free_left, t: editPrice.free_total })}
           </span>
         )}

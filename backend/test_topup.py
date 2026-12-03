@@ -48,7 +48,7 @@ def video(**kw):
 
 # ---- pricing ----
 p = c.get("/api/admin/pricing", headers=A).json()
-ok(p["price_per_minute"] == 5 and [x["minutes"] for x in p["packs"]] == [30, 60, 100, 200] and p["packs"][0]["price_thb"] == 150, "default 5 THB/min, packs 30/60/100/200 (30 min = 150 THB)")
+ok(p["price_per_minute"] == 2.5 and [x["minutes"] for x in p["packs"]] == [60, 120, 200, 400] and p["packs"][0]["price_thb"] == 150, "default 2.5 THB a credit, packs 60/120/200/400 credits (60 = 150 THB)")
 ok(p["margin_percent"]["premium"] is not None, "margin shown against the cost per minute")
 ok(c.put("/api/admin/settings", headers=A, json={"price_per_minute_thb": 4, "topup_packs": [100, 30], "payment_note": "KBank 123"}).json()["price_per_minute_thb"] == 4, "admin changes the price + packs")
 t = c.get("/api/topup", headers=U).json()
@@ -84,6 +84,8 @@ mine = c.get("/api/topup", headers=U).json()
 ok(any(x["status"] == "rejected" and x["admin_note"] == "amount does not match" for x in mine["requests"]) and mine["credit_minutes"] == 30, "user sees the result and the reason")
 
 # ---- bought minutes are used AFTER the allowance (daily 15 min) ----
+import credits  # noqa: E402
+credits.RATES["high"] = 1.0   # this part checks the allowance / bought order with 1 credit a minute (the real High rate, 2, is tested in test_credits.py)
 r1 = video()                      # 10 min: inside the 15-minute allowance
 ok(r1.status_code == 200 and credit() == 30, "first video uses the allowance only")
 r2 = video()                      # 10 more: 5 left in the allowance, 5 minutes from the bought ones

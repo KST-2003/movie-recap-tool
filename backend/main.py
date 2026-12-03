@@ -37,6 +37,7 @@ import ranged
 import reviews
 import unlock
 import user_keys
+import credits
 from common import media_duration, real_media_duration, tts_provider
 from guard import RequestGuard
 from db import ended as db_ended, grace_until as db_grace_until
@@ -860,16 +861,18 @@ def create_job(
             if user_keys.needed(user):   # Free plan: the user's own Gemini key must cover this video's text requests today
                 params = {**params, "user_key": True, "user_key_requests": user_keys.check_admission(s, user, seconds, mode)}
             month_used, used = used_seconds_month(s, user.id), used_seconds_today(s, user.id)
-            daily_min, monthly_min = plans.allowance_minutes(user)
+            daily_min, monthly_min = plans.allowance_minutes(user)   # credits a day / a month (credits.py)
+            cost = credits.units(seconds, params)   # credit-seconds: length x the credits per minute of this voice
+            params = {**params, "video_seconds": round(seconds, 2), "credit_rate": credits.rate(params)}
             free = max(0.0, min(daily_min * 60 - used, monthly_min * 60 - month_used))   # allowance left right now
-            credit_part = max(0.0, seconds - free)   # what the allowance cannot cover is paid with bought minutes
+            credit_part = max(0.0, cost - free)   # what the allowance cannot cover is paid with bought credits
             if credit_part > 0:
                 have = max(0.0, s.get(User, user.id).credit_seconds or 0.0)
                 if have + 1e-6 < credit_part:
                     raise HTTPException(status_code=402, detail=(
-                        "Your available minutes are not enough for this video. Please top up minutes to make it."))
+                        "Your available credits are not enough for this video. Please top up credits to make it."))
             cap = runtime_settings.global_daily_minutes()
-            if cap and used_seconds_today(s, None, True) + seconds > cap * 60:
+            if cap and used_seconds_today(s, None, True) + cost > cap * 60:
                 raise HTTPException(status_code=503, detail="We've reached today's capacity. Please try again tomorrow.")
             verdict = capacity.decide(s, seconds, params.get("output"), params.get("voice_quality"), gpu_voice=use_gpu_voice,
                                       nara_voice=nara_tts.job_uses_nara(params))
@@ -882,9 +885,9 @@ def create_job(
                 taken = s.execute(update(User).where(User.id == user.id, User.credit_seconds >= credit_part - 1e-6)
                                   .values(credit_seconds=User.credit_seconds - credit_part)).rowcount
                 if not taken:
-                    raise HTTPException(status_code=402, detail="Your available minutes are not enough for this video. Please top up minutes to make it.")
+                    raise HTTPException(status_code=402, detail="Your available credits are not enough for this video. Please top up credits to make it.")
             s.add(Job(id=job_id, user_id=user.id, status="queued", params=params, data={},
-                      input_key=input_key, logo_key=logo_key, charged_seconds=seconds - credit_part, credit_seconds=credit_part))
+                      input_key=input_key, logo_key=logo_key, charged_seconds=cost - credit_part, credit_seconds=credit_part))
     except Exception:
         for p in (video_path, logo_path):
             if p and os.path.exists(p):
@@ -981,12 +984,12 @@ def _time_left(job: Job) -> dict:
         with Session() as s:
             done = s.execute(select(Job).where(Job.status == "done").order_by(Job.finished_at.desc()).limit(30)).scalars().all()
         _eta_history.update(at=now, rows=[
-            {"kind": eta.kind_of(j.params or {}), "seconds": (j.charged_seconds or 0) + (j.credit_seconds or 0),
+            {"kind": eta.kind_of(j.params or {}), "seconds": credits.video_seconds(j),
              "run_seconds": (j.data or {}).get("run_seconds"), "started_at": (j.data or {}).get("started_at"),
              "stages": (j.data or {}).get("stages")} for j in done])
     data = job.data or {}
     try:
-        est = eta.estimate(job.params or {}, (job.charged_seconds or 0) + (job.credit_seconds or 0), data.get("started_at"),
+        est = eta.estimate(job.params or {}, credits.video_seconds(job), data.get("started_at"),
                            job.progress or 0, data.get("stages"), _eta_history["rows"], now)
     except Exception:   # an estimate must never break the job view
         est = None
@@ -1257,9 +1260,9 @@ def rerender_quote(s, user_id: int, job: Job, project: dict) -> dict:
                and (j.status in ("queued", "running", "done") or (j.data or {}).get("started_at")))
     free_left = max(0, FREE_RERENDERS - used)
     minutes = float(project.get("source_duration") or 0) / 60.0
-    cost_min = 0 if free_left > 0 else max(1, math.ceil(RERENDER_PERCENT / 100.0 * minutes - 1e-9))
-    return {"used": used, "free_total": FREE_RERENDERS, "free_left": free_left, "cost_seconds": cost_min * 60, "cost_minutes": cost_min,
-            "percent": RERENDER_PERCENT}
+    cost_cr = 0 if free_left > 0 else max(1, math.ceil(RERENDER_PERCENT / 100.0 * minutes * credits.rate(job.params) - 1e-9))   # credits
+    return {"used": used, "free_total": FREE_RERENDERS, "free_left": free_left, "cost_seconds": cost_cr * 60, "cost_credits": cost_cr,
+            "cost_minutes": cost_cr, "percent": RERENDER_PERCENT}
 
 
 @app.get("/api/jobs/{job_id}/edit-price")
@@ -1404,7 +1407,8 @@ def rerender(job_id: str, body: RerenderBody, user: User = Depends(auth.current_
                 taken = s.execute(update(User).where(User.id == user.id, User.credit_seconds >= credit_part - 1e-6)
                                   .values(credit_seconds=User.credit_seconds - credit_part)).rowcount
                 if not taken:
-                    raise HTTPException(status_code=402, detail="Your available minutes are not enough for this edit. Please top up minutes to make it.")
+                    raise HTTPException(status_code=402, detail="Your available credits are not enough for this edit. Please top up credits to make it.")
+        params["video_seconds"] = round(float(project.get("source_duration") or 0), 2)   # the real length (the charge is in credits)
         s.add(Job(id=new_id, user_id=user.id, status="queued", params=params, data={},
                   input_key=job.input_key, logo_key=job.logo_key, charged_seconds=charged, credit_seconds=credit_part))
     if voxcpm_tts.is_vox(project.get("tts_model")):

@@ -151,13 +151,13 @@ def finish(job_id):
 b0 = left(); r = upload(fresh("api_ok.mp4", 16)); j = finish(r.json()["job_id"])
 ok(r.status_code == 200 and j["status"] == "done", f"honest 16 s upload finishes ({r.status_code} {j.get('error')})")
 ok(not any("says it is" in w for w in (j["result"].get("warnings") or [])), "... no length warning")
-ok(abs((b0 - left()) - 16) < 1.5, f"... billed ~16 s ({b0 - left():.1f})")
+ok(abs((b0 - left()) / 2 - 16) < 1.5, f"... billed ~16 s at 2 credits a minute ({b0 - left():.1f} credit-seconds)")
 
 # 4b. moderate mismatch: billed + processed 20 s, warning on the result
 uploads_before = set(os.listdir(f"{tmp}/up"))
 b0 = left(); r = upload(fresh("api_mod.mkv", 30, declared=20)); j = finish(r.json()["job_id"])
 ok(r.status_code == 200 and j["status"] == "done", f"mkv with header 20 s / content 30 s is accepted and finishes ({r.status_code} {j.get('error')})")
-ok(abs((b0 - left()) - 20) < 1.5, f"... billed ~20 s, not 30 ({b0 - left():.1f})")
+ok(abs((b0 - left()) / 2 - 20) < 1.5, f"... billed ~20 s, not 30, at 2 credits a minute ({b0 - left():.1f} credit-seconds)")
 ok(abs(seen["length"] - 20) < 1.2, f"... the transcription step got a ~20 s file ({seen['length']:.1f} s)")
 ok(seen["max"] is not None and abs(seen["max"] - (seen["length"] + 2.0)) < 1.5, f"... and was told max_seconds={seen['max']:.1f} (billed length + 2)")
 warns = j["result"].get("warnings") or []

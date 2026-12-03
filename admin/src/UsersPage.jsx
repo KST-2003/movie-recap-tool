@@ -203,8 +203,8 @@ function CreateForm({ defaultMinutes, defaultMonthly, superadmin, onClose, onCre
         )}
         {isTrial ? <TrialMinutes value={trialMin} onChange={setTrialMin} /> : <>
         <DevicePolicy value={devices} onChange={setDevices} />
-        <label className="block text-xs text-ink-soft">{tr('Daily minutes')}<input className={`${field} mt-1`} type="number" min="0" value={minutes} onChange={(e) => setMinutes(e.target.value)} required /></label>
-        <label className="block text-xs text-ink-soft">{tr('Monthly minutes')}<input className={`${field} mt-1`} type="number" min="0" value={monthly} onChange={(e) => setMonthly(e.target.value)} required /></label>
+        <label className="block text-xs text-ink-soft">{tr('Daily credits')}<input className={`${field} mt-1`} type="number" min="0" value={minutes} onChange={(e) => setMinutes(e.target.value)} required /></label>
+        <label className="block text-xs text-ink-soft">{tr('Monthly credits')}<input className={`${field} mt-1`} type="number" min="0" value={monthly} onChange={(e) => setMonthly(e.target.value)} required /></label>
         </>}
         {superadmin && <RolePicker value={role} onChange={setRole} />}
         {error && <p className="text-sm text-rose-500">{trs(error)}</p>}
@@ -288,8 +288,8 @@ function EditSheet({ user, me, superadmin, onClose, onSaved, onCredentials, defa
         {trial && !user.is_admin && <TrialMinutes value={trialMin} onChange={setTrialMin} />}
         {!(trial && !user.is_admin) && <DevicePolicy value={devices} onChange={setDevices} />}
         {!(trial && !user.is_admin) && <>
-        <label className="block text-xs text-ink-soft">{tr('Daily minutes')}<input className={`${field} mt-1`} type="number" min="0" value={minutes} onChange={(e) => setMinutes(e.target.value)} required /></label>
-        <label className="block text-xs text-ink-soft">{tr('Monthly minutes')}<input className={`${field} mt-1`} type="number" min="0" value={monthly} onChange={(e) => setMonthly(e.target.value)} required /></label>
+        <label className="block text-xs text-ink-soft">{tr('Daily credits')}<input className={`${field} mt-1`} type="number" min="0" value={minutes} onChange={(e) => setMinutes(e.target.value)} required /></label>
+        <label className="block text-xs text-ink-soft">{tr('Monthly credits')}<input className={`${field} mt-1`} type="number" min="0" value={monthly} onChange={(e) => setMonthly(e.target.value)} required /></label>
         </>}
         {user.is_superadmin
           ? <p className="rounded-2xl bg-violet-500/10 px-3 py-2 text-xs text-violet-600">{tr('Superadmin (owner): sees everything, including Settings.')}</p>
@@ -348,9 +348,9 @@ function EditSheet({ user, me, superadmin, onClose, onSaved, onCredentials, defa
         )}
 
         <div className="rounded-2xl border border-violet-100 p-3">
-          <p className="text-sm font-medium">{tr('Bought minutes')}: <span className="text-violet-600">{credit} {tr('min')}</span></p>
+          <p className="text-sm font-medium">{tr('Bought credits')}: <span className="text-violet-600">{credit} {tr('credits')}</span></p>
           <div className="mt-2 flex gap-2">
-            <input className={field} type="number" step="1" placeholder={tr('Minutes to add (negative takes back)')} value={addMin} onChange={(e) => setAddMin(e.target.value)} />
+            <input className={field} type="number" step="1" placeholder={tr('Credits to add (negative takes back)')} value={addMin} onChange={(e) => setAddMin(e.target.value)} />
             <button type="button" className={btnGhost} disabled={busy || !Number(addMin)} onClick={() => run(async () => { const { data } = await axios.post(`/api/admin/users/${user.id}/credit`, { minutes: Number(addMin) }); setCredit(data.credit_minutes); setAddMin(''); })}>{tr('Add')}</button>
           </div>
         </div>
@@ -386,8 +386,8 @@ export default function UsersPage({ me, superadmin, openJobsFor }) {
 
   useEffect(() => { const t = setTimeout(() => { setQuery(q); setPage(1); }, 300); return () => clearTimeout(t); }, [q]);
   const items = data?.items || [];
-  const usage = (u) => tr('{used} / {limit} min', { used: u.used_minutes_today, limit: u.daily_minutes });
-  const monthUsage = (u) => tr('{used} / {limit} min', { used: u.used_minutes_month ?? 0, limit: u.monthly_minutes });
+  const usage = (u) => tr('{used} / {limit} credits', { used: u.used_minutes_today, limit: u.daily_minutes });
+  const monthUsage = (u) => tr('{used} / {limit} credits', { used: u.used_minutes_month ?? 0, limit: u.monthly_minutes });
   const pct = (u) => Math.min(100, u.daily_minutes ? (u.used_minutes_today / u.daily_minutes) * 100 : 100);
   const monthPct = (u) => Math.min(100, u.monthly_minutes ? ((u.used_minutes_month ?? 0) / u.monthly_minutes) * 100 : 100);
   const bar = (p) => <div className="mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-violet-50"><div className={`h-full ${p > 90 ? 'bg-red-500 text-white' : 'bg-violet-500 text-white'}`} style={{ width: `${p}%` }} /></div>;

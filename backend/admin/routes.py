@@ -5,6 +5,7 @@ import re
 import secrets
 from datetime import datetime, timedelta, timezone
 
+import credits
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -604,7 +605,7 @@ def list_jobs(status: str = "", user_id: int | None = None, page: int = 1, per_p
         cost = usage_log.cost_thb(data.get("usage"), table, rate) if data.get("usage") else None
         items.append({"cost_thb": round(cost["thb"], 2) if cost else None, "cost_complete": cost["complete"] if cost else None,"id": job.id, "user_id": job.user_id, "email": email, "status": job.status, "stage": job.stage,
                       "progress": job.progress, "error": job.error, "mode": params.get("mode"), "output": params.get("output"),
-                      "video_minutes": round(((job.charged_seconds or 0) + (job.credit_seconds or 0)) / 60, 1), "run_seconds": data.get("run_seconds"),
+                      "video_minutes": round(credits.video_seconds(job) / 60, 1), "credits": round(((job.charged_seconds or 0) + (job.credit_seconds or 0)) / 60, 1), "run_seconds": data.get("run_seconds"),
                       "created_at": _iso(job.created_at), "finished_at": _iso(job.finished_at)})
     return {"total": total, "page": page, "per_page": per_page, "items": items}
 
@@ -752,7 +753,8 @@ def costs(period: str = "30d"):
         u = (data or {}).get("usage")
         if not u:
             continue
-        minutes = ((charged or 0) + (credit or 0)) / 60   # the allowance part + the part paid with bought minutes
+        p = params or {}   # video minutes of NEW videos (an edit has none); the charge itself is in credits (credits.py)
+        minutes = 0.0 if p.get("edit") else (float(p["video_seconds"]) if p.get("video_seconds") is not None else (charged or 0) + (credit or 0)) / 60
         for model, v in u.items():
             m = per_model.setdefault(model, {"model": model, "calls": 0, "in": 0, "audio_in": 0, "out": 0, "audio_out": 0, "chars": 0, "est": 0})
             for k in ("calls", "in", "audio_in", "out", "audio_out", "chars", "est"):

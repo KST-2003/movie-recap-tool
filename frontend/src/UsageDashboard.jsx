@@ -16,13 +16,13 @@ function Allowance({ title, used, limit, note }) {
   return (
     <div className="rounded-2xl border border-violet-100 bg-white p-4">
       <p className="text-xs text-ink-soft">{title}</p>
-      <p className="mt-1 text-2xl font-semibold text-ink">{fmt(used)} <span className="text-sm font-normal text-ink-soft">/ {limit} {tr('min')}</span></p>
+      <p className="mt-1 text-2xl font-semibold text-ink">{fmt(used)} <span className="text-sm font-normal text-ink-soft">/ {limit} {tr('credits')}</span></p>
       <div className="mt-3 h-2 rounded-full bg-violet-50 overflow-hidden">
         <div className={`h-full rounded-full ${state === 'full' ? 'bg-red-500 text-white' : state === 'warn' ? 'bg-amber-400' : 'bg-violet-400 text-white'}`} style={{ width: `${pct}%` }} />
       </div>
       <p className="mt-2 text-xs text-ink-soft">
         {state === 'full' ? `⛔ ${tr('Limit reached')} · ` : state === 'warn' ? `⚠ ${tr('Almost used up')} · ` : ''}
-        {tr('{n} min left', { n: fmt(left) })} · {note}
+        {tr('{n} credits left', { n: fmt(left) })} · {note}
       </p>
     </div>
   );
@@ -39,8 +39,8 @@ function DayChart({ days, limit }) {
     <div className="rounded-2xl border border-violet-100 bg-white p-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold text-ink">{tr('Minutes used per day (last 30 days)')}</h3>
-          <p className="text-xs text-ink-soft mt-0.5">{limit == null ? tr('Total {n} min', { n: fmt(total) }) : tr('Total {n} min · daily limit {limit} min', { n: fmt(total), limit })}</p>
+          <h3 className="text-sm font-semibold text-ink">{tr('Credits used per day (last 30 days)')}</h3>
+          <p className="text-xs text-ink-soft mt-0.5">{limit == null ? tr('Total {n} credits', { n: fmt(total) }) : tr('Total {n} credits · daily limit {limit} credits', { n: fmt(total), limit })}</p>
         </div>
         <button type="button" onClick={() => setTable(!table)} className="text-xs px-2.5 py-1 rounded-lg bg-violet-50 hover:bg-violet-100 text-ink-soft shrink-0">
           {table ? tr('Show chart') : tr('Show table')}
@@ -52,14 +52,14 @@ function DayChart({ days, limit }) {
           <div className="relative mt-4 h-40 flex items-end gap-[3px] border-b border-violet-200" onMouseLeave={() => setHover(null)}>
             {active && (
               <div className="absolute -top-1 right-0 z-10 rounded-lg bg-violet-50 border border-violet-200 px-2.5 py-1 text-xs text-ink shadow">
-                {shortDate(active.date)} · <b>{fmt(active.minutes)}</b> {tr('min')}
+                {shortDate(active.date)} · <b>{fmt(active.minutes)}</b> {tr('credits')}
               </div>
             )}
             {days.map((d, i) => (
               <div
                 key={d.date} className="flex-1 h-full flex items-end cursor-pointer"
                 onMouseEnter={() => setHover(i)} onClick={() => setHover(i)}
-                role="img" aria-label={`${shortDate(d.date)}: ${fmt(d.minutes)} ${tr('min')}`}
+                role="img" aria-label={`${shortDate(d.date)}: ${fmt(d.minutes)} ${tr('credits')}`}
               >
                 <div
                   className={`w-full rounded-t ${hover === i ? 'bg-violet-300' : 'bg-violet-400 text-white'}`}
@@ -75,7 +75,7 @@ function DayChart({ days, limit }) {
       ) : (
         <div className="mt-3 max-h-56 overflow-y-auto rounded-lg border border-violet-100">
           <table className="w-full text-xs">
-            <thead className="text-ink-soft bg-violet-50/50 sticky top-0"><tr><th className="text-left px-3 py-1.5">{tr('Date')}</th><th className="text-right px-3 py-1.5">{tr('Minutes')}</th></tr></thead>
+            <thead className="text-ink-soft bg-violet-50/50 sticky top-0"><tr><th className="text-left px-3 py-1.5">{tr('Date')}</th><th className="text-right px-3 py-1.5">{tr('Credits')}</th></tr></thead>
             <tbody>
               {[...days].reverse().map((d) => (
                 <tr key={d.date} className="border-t border-violet-100"><td className="px-3 py-1.5 text-ink-soft">{shortDate(d.date)}</td><td className="px-3 py-1.5 text-right text-ink">{fmt(d.minutes)}</td></tr>
@@ -107,7 +107,7 @@ function SubscriptionCard({ expiresAt }) {
         {ended ? tr('Ended') : tr('{n} days left', { n: days })}
       </p>
       <p className={`mt-2 text-xs ${ended || soon ? 'text-rose-700' : 'text-ink-soft'}`}>
-        {tr('After this date you are on the Free plan for 7 days. If the account is not renewed within those 7 days, it is suspended and all its videos, data and bought minutes will be lost. Contact the admin to renew it.')}
+        {tr('After this date you are on the Free plan for 7 days. If the account is not renewed within those 7 days, it is suspended and all its videos, data and bought credits will be lost. Contact the admin to renew it.')}
       </p>
     </div>
   );
@@ -159,8 +159,8 @@ export default function UsageDashboard({ apiBase, refreshKey, active = true, exp
         {[
           [tr('Videos this month'), data.month_videos],
           [tr('Videos made in total'), data.total_videos],
-          [tr('Average per video'), `${fmt(data.month_videos ? monthUsed / data.month_videos : 0)} ${tr('min')}`],
-          [tr('Average per day'), `${fmt(monthUsed / dayOfMonth)} ${tr('min')}`],
+          [tr('Average per video'), `${fmt(data.month_videos ? monthUsed / data.month_videos : 0)} ${tr('credits')}`],
+          [tr('Average per day'), `${fmt(monthUsed / dayOfMonth)} ${tr('credits')}`],
         ].map(([label, value]) => (
           <div key={label} className="rounded-2xl border border-violet-100 bg-white p-3">
             <p className="text-xs text-ink-soft">{label}</p>
@@ -178,7 +178,7 @@ export default function UsageDashboard({ apiBase, refreshKey, active = true, exp
             const v = data.minutes_by_kind[k] || 0;
             return (
               <div key={k}>
-                <div className="flex justify-between text-xs text-ink-soft mb-1"><span>{tr(label)}</span><span>{fmt(v)} {tr('min')}</span></div>
+                <div className="flex justify-between text-xs text-ink-soft mb-1"><span>{tr(label)}</span><span>{fmt(v)} {tr('credits')}</span></div>
                 <div className="h-2 rounded-full bg-violet-50 overflow-hidden"><div className="h-full rounded-full bg-violet-400 text-white" style={{ width: `${(v / kindTotal) * 100}%` }} /></div>
               </div>
             );
@@ -188,7 +188,7 @@ export default function UsageDashboard({ apiBase, refreshKey, active = true, exp
 
       <div className="rounded-2xl border border-violet-100 bg-white p-4">
         <h3 className="text-sm font-semibold text-ink mb-1">{tr('Recent videos')}</h3>
-        <p className="text-xs text-ink-faint mb-3">{tr('Each video gets 3 free re-renders. After that, a re-render uses 40% of the video\'s minutes.')}</p>
+        <p className="text-xs text-ink-faint mb-3">{tr('Each video gets 3 free re-renders. After that, a re-render uses 40% of the video\'s credits.')}</p>
         {data.recent.length === 0 ? (
           <p className="text-sm text-ink-soft">{tr('No videos yet.')}</p>
         ) : (
@@ -198,7 +198,7 @@ export default function UsageDashboard({ apiBase, refreshKey, active = true, exp
                 <span className="text-ink-soft w-36">{new Date(j.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
                 <span className="text-ink">{j.kind === 'edit' ? tr('Edit / re-render') : tr(KINDS.find(([k]) => k === j.kind)?.[1] || j.kind)}</span>
                 <span className="text-ink-faint">{j.aspect === 'original' ? tr('Original') : j.aspect}</span>
-                <span className="ml-auto text-ink">{j.kind === 'edit' ? tr('free') : `${fmt(j.minutes)} ${tr('min')}`}</span>
+                <span className="ml-auto text-ink">{j.kind === 'edit' ? tr('free') : `${fmt(j.minutes)} ${tr('credits')}`}</span>
                 <span className={`px-2 py-0.5 rounded-full ${j.status === 'done' ? 'bg-emerald-50/50 text-emerald-700' : j.status === 'error' ? 'bg-rose-100/50 text-rose-600' : 'bg-violet-50 text-ink-soft'}`}>
                   {j.status === 'done' ? '✓ ' : j.status === 'error' ? '✕ ' : ''}{tr(j.status)}
                 </span>

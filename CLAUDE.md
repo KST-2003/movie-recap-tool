@@ -975,6 +975,22 @@ then a full-pipeline test like the budget plan.
 - Policy (Profile) + FAQ + website texts updated. Live account `freeuser` was made under the old rule (plan Free, any devices, huge minutes): switch it to Trial in Manage if it is the shared login.
 Tests: `test_plans.py` (Free Azure refused / Nara allowed / full movie Nara / one device; trial per-device time, privacy between phones, admin minutes per device), `test_trial.py`, `profile.test.jsx`.
 
+### Credits instead of minutes (2026-12-03, owner; costs in `docs/Recat_Credits_and_Costs.pdf`)
+- **Rates** (`backend/credits.py`): a video costs length x credits per minute of its voice: Standard Nara voices (Hla Hla, Nwe Nwe, Zayar,
+  Kaung) **1**, Standard Azure voices (Moe Moe, Ko Ko) **2**, High quality (Gemini or GPU) **2**, subtitles only **0.5**; charged by the second.
+  Edits keep the video's rate; editor re-renders after the 3 free ones = 40% of the video's credits (at least 1). Plus / Pro 100 a day, 2000 a
+  month; Free 10 a day (admin Settings -> Free plan).
+- **Storage did not change shape:** `users.daily_minutes` / `monthly_minutes` now mean CREDITS, `jobs.charged_seconds` / `credit_seconds` and
+  `users.credit_seconds` are CREDIT-seconds (60 = 1 credit), so all allowance arithmetic stays. The real video length is in `params.video_seconds`
+  (+ `params.credit_rate`); `credits.video_seconds(job)` falls back to the old charge for older jobs (they were 1 credit a minute). ETA, the budget
+  gate (`capacity._video_s`) and admin cost per video minute use the real length. The global daily ceiling counts credits.
+- **Top-up:** `price_per_minute_thb` now means THB per CREDIT (default 2.5), packs 60 / 120 / 200 / 400 credits (150 / 300 / 500 / 1,000 THB); the
+  API field names (`minutes`, `price_per_minute`, `credit_minutes`) were kept. No user had bought minutes on the live server, so nothing was converted
+  (rule if needed: 1 bought minute = 2 credits).
+- **UI:** user app, admin and FAQ / policy say credits (Burmese ခရက်ဒစ်, AI-written); video LENGTHS stay in minutes. The Create page's trim panel divides
+  the credits left by the chosen voice's rate. NOT changed yet: the marketing website (`site.config.js` price / packs, Terms still say minutes).
+  Test: `test_credits.py`; tests that upload High-quality videos now expect 2 credits a minute.
+
 ### Standard voices: Nara first, free Azure tier first (2026-12-03, owner)
 - **Nara is the Standard default**: `standard_voices.voices()` lists Nara first (Hla Hla, Nwe Nwe, Zayar, Kaung), then Moe Moe / Ko Ko; the app's
   `standardFor` prefers a Nara voice of the chosen gender and swaps the untouched default `Kore` for Hla Hla when the server has Nara. Full movie on
@@ -1031,6 +1047,8 @@ now make accounts; their videos use our server CPU (detection, Nara voice, rende
 - Policy (Profile), FAQ ("My account says it is suspended...") and the website Terms say the same. Tests: `test_expiry.py` (grace on Free, 10/10 minutes, stored plan kept, not deletable in grace, suspended after 7 days), `src/planEndNotice.test.jsx`.
 
 ## 8. Changelog
+
+- 2026-12-03: minutes become credits: Nara 1 a minute, Azure / High 2, subtitles 0.5; 2.5 THB a credit, packs 60-400; user app, admin and FAQ reworded; costing PDF in docs.
 
 - 2026-12-03: Standard defaults to the Nara voices (free for us); Azure lines go to a free (F0) Speech resource first when one is set up, paid only as overflow.
 

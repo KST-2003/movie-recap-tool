@@ -88,7 +88,7 @@ export default function JobDetail({ id, onClose }) {
               [tr('Status'), `${tr(d.status)} · ${d.status === 'running' ? `${d.progress}% · ` : ''}${trs(d.stage)}`],
               [tr('Started'), fmtTime(d.created_at)], [tr('Finished'), fmtTime(d.finished_at)],
               [tr('Took'), d.run_seconds == null ? '–' : `${Math.round(d.run_seconds)} s`],
-              [tr('Minutes charged'), `${d.charged_minutes} ${tr('allowance')} + ${d.bought_minutes} ${tr('bought')}`],
+              [tr('Credits charged'), `${d.charged_minutes} ${tr('allowance')} + ${d.bought_minutes} ${tr('bought')}`],
               [tr('Cost'), d.cost_thb == null ? '–' : `${d.cost_thb} THB${d.cost_complete ? '' : ' *'}`],
               ...Object.entries(d.usage || {}).filter(([m]) => m.startsWith('nara/')).map(([m, u]) => [
                 tr('Voice on our CPU (Nara)'), `${m.slice(5)} · ${Number(u.chars || 0).toLocaleString('en-US')} ${tr('chars')} · ${Math.round(u.cpu_s || 0)} ${tr('CPU s')} · 0 THB`]),

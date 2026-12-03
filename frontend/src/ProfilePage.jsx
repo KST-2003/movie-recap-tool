@@ -30,10 +30,12 @@ const VOICE_TEXT = {
 };
 
 const POLICY = [
-  ['Accounts are made by the admin team. Do not share your password: you are responsible for what is done with your account.',
-    'အကောင့်များကို Admin အဖွဲ့က ဖွင့်ပေးပါသည်။ စကားဝှက်ကို မမျှဝေပါနှင့်။ အကောင့်ဖြင့် လုပ်သမျှအတွက် ပိုင်ရှင်က တာဝန်ယူရပါမည်။'],
-  ['Each video uses minutes for its length. A video that has started keeps its minutes even if it fails or is cancelled; a video still waiting in line gives them back.',
-    'ဗီဒီယိုတစ်ခုစီသည် ၎င်း၏ အရှည်အလိုက် မိနစ်သုံးပါသည်။ စတင်ပြီးသော ဗီဒီယို မအောင်မြင်လျှင် သို့မဟုတ် Cancel လုပ်လျှင် မိနစ် ပြန်မရပါ။ တန်းစီနေဆဲ ဗီဒီယိုမှာ ပြန်ရပါသည်။'],
+  ['Anyone can create a Free account on the login page; Plus and Pro are set up by the admin team. Forgot your password? Ask the admin. Do not share your password or make several accounts to get around the Free limits.',
+    'Login စာမျက်နှာမှ Free အကောင့်ကို ကိုယ်တိုင် ဖွင့်နိုင်ပါသည်။ Plus နှင့် Pro ကို Admin အဖွဲ့က ဖွင့်ပေးပါသည်။ စကားဝှက် မေ့လျှင် Admin ထံ မေးပါ။ စကားဝှက်ကို မမျှဝေပါနှင့်။ Free ကန့်သတ်ချက်ကို ရှောင်ရန် အကောင့်များစွာ မဖွင့်ပါနှင့်။'],
+  ['The Free plan needs your own Gemini API key (add it on this page). It is stored encrypted and used only for your videos. Google may use what is sent with a free key. If the key runs out during a video, the video stops and its minutes are not given back.',
+    'Free plan တွင် ကိုယ်ပိုင် Gemini API key လိုပါသည် (ဤစာမျက်နှာတွင် ထည့်ပါ)။ Key ကို စာဝှက်၍ သိမ်းပြီး သင့်ဗီဒီယိုများအတွက်သာ သုံးပါသည်။ အခမဲ့ key ဖြင့် ပို့သော အချက်အလက်ကို Google က သုံးနိုင်ပါသည်။ ဗီဒီယို လုပ်နေစဉ် key ကန့်သတ်ချက် ကုန်သွားလျှင် ဗီဒီယို ရပ်သွားပြီး မိနစ် ပြန်မရပါ။'],
+  ['Each video uses credits for its length: 1 credit a minute with the Standard voices Hla Hla, Nwe Nwe, Zayar and Kaung, 2 with High quality or Moe Moe / Ko Ko, 0.5 for subtitles only. A video that has started keeps its credits even if it fails or is cancelled; a video still waiting in line gives them back.',
+    'ဗီဒီယိုတစ်ခုစီသည် ၎င်း၏ အရှည်အလိုက် ခရက်ဒစ် သုံးပါသည် - Standard အသံ လှလှ၊ နွယ်နွယ်၊ ဇေယျာ၊ ကောင်း ဖြင့် တစ်မိနစ်လျှင် ၁ ခရက်ဒစ်၊ High quality သို့မဟုတ် မိုးမိုး / ကိုကို ဖြင့် ၂ ခရက်ဒစ်၊ စာတန်းထိုးသာ ၀.၅ ခရက်ဒစ်။ စတင်ပြီးသော ဗီဒီယို မအောင်မြင်လျှင် သို့မဟုတ် Cancel လုပ်လျှင် ခရက်ဒစ် ပြန်မရပါ။ တန်းစီနေဆဲ ဗီဒီယိုမှာ ပြန်ရပါသည်။'],
   ['Only upload videos you have the right to use. Do not upload content that is illegal, sexual, hateful or harms others.',
     'အသုံးပြုခွင့်ရှိသော ဗီဒီယိုများကိုသာ တင်ပါ။ ဥပဒေနှင့် မညီသော၊ လိင်ပိုင်းဆိုင်ရာ၊ အမုန်းစကား သို့မဟုတ် အခြားသူကို ထိခိုက်စေသော အကြောင်းအရာများ မတင်ပါနှင့်။'],
   ['Finished videos are kept for 14 days. Download the ones you want to keep.',
@@ -42,8 +44,8 @@ const POLICY = [
     'Free plan တွင် Standard အသံ လှလှ၊ နွယ်နွယ်၊ ဇေယျာ၊ ကောင်း ကိုသာ သုံးနိုင်ပါသည်။ မိုးမိုး၊ ကိုကို နှင့် အခြားအသံများသည် Plus နှင့် Pro တွင် ပါဝင်ပါသည်။'],
   ['Trial logins are limited per device. Trying to get around the limit (clearing the app, many devices) can get the device or network blocked.',
     'စမ်းသပ် login များကို စက်တစ်လုံးချင်းစီအလိုက် ကန့်သတ်ထားပါသည်။ ကန့်သတ်ချက်ကို ရှောင်ရန် ကြိုးစားခြင်း (app ကို ရှင်းခြင်း၊ စက်များစွာ သုံးခြင်း) သည် စက် သို့မဟုတ် ကွန်ရက်ကို ပိတ်ခံရနိုင်ပါသည်။'],
-  ['When your plan ends, your account moves to the Free plan for 7 days. If you do not renew within those 7 days, the account is suspended and all its videos, data and bought minutes will be lost. A yellow notice warns you 7 days before the end.',
-    'Plan သက်တမ်းကုန်လျှင် အကောင့်သည် ၇ ရက်ကြာ Free plan သို့ ပြောင်းသွားပါမည်။ ထို ၇ ရက်အတွင်း သက်တမ်းမတိုးပါက အကောင့်ကို ရပ်ဆိုင်းမည်ဖြစ်ပြီး ဗီဒီယိုများ၊ ဒေတာများ နှင့် ဝယ်ထားသော မိနစ်များ အားလုံး ဆုံးရှုံးပါမည်။ သက်တမ်းမကုန်မီ ၇ ရက်အလိုတွင် အဝါရောင် သတိပေးချက် ပြပါမည်။'],
+  ['When your plan ends, your account moves to the Free plan for 7 days. If you do not renew within those 7 days, the account is suspended and all its videos, data and bought credits will be lost. A yellow notice warns you 7 days before the end.',
+    'Plan သက်တမ်းကုန်လျှင် အကောင့်သည် ၇ ရက်ကြာ Free plan သို့ ပြောင်းသွားပါမည်။ ထို ၇ ရက်အတွင်း သက်တမ်းမတိုးပါက အကောင့်ကို ရပ်ဆိုင်းမည်ဖြစ်ပြီး ဗီဒီယိုများ၊ ဒေတာများ နှင့် ဝယ်ထားသော ခရက်ဒစ်များ အားလုံး ဆုံးရှုံးပါမည်။ သက်တမ်းမကုန်မီ ၇ ရက်အလိုတွင် အဝါရောင် သတိပေးချက် ပြပါမည်။'],
   ['Fake or repeated payment slips are refused and the account can be suspended.',
     'အတု သို့မဟုတ် ထပ်ခါတင်သော ငွေလွှဲပြေစာများကို ငြင်းပယ်ပြီး အကောင့်ကို ရပ်ဆိုင်းနိုင်ပါသည်။'],
 ];
@@ -161,7 +163,7 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
         <div className="grid grid-cols-3 gap-2 text-center">
           {[[L('Videos this month', 'ယခုလ ဗီဒီယို'), usage ? usage.month_videos : '–'],
             [L('Videos in total', 'ဗီဒီယို စုစုပေါင်း'), usage ? usage.total_videos : '–'],
-            [L('Minutes this month', 'ယခုလ မိနစ်'), usage ? Math.round(minutes(usage.month_used_seconds)) : '–']].map(([k, v]) => (
+            [L('Credits this month', 'ယခုလ ခရက်ဒစ်'), usage ? Math.round(minutes(usage.month_used_seconds)) : '–']].map(([k, v]) => (
             <div key={k} className="rounded-2xl bg-page p-3"><p className="text-xl font-bold text-ink">{v}</p><p className="mt-0.5 text-[11px] text-ink-soft">{k}</p></div>
           ))}
         </div>
@@ -174,10 +176,10 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
       {account && !free && (
         <Card title={L('Limits', 'ကန့်သတ်ချက်များ')}>
           <div className="space-y-3">
-            <Bar label={tr('Today')} used={minutes(account.used_seconds)} limit={account.daily_minutes} unit={tr('min')} />
-            {!account.usage_by_key && <Bar label={tr('This month')} used={minutes(account.month_used_seconds)} limit={account.monthly_minutes} unit={tr('min')} />}
-            {!isNative && <div className="flex justify-between text-xs text-ink-soft"><span>{tr('Bought minutes')}</span><span className="font-medium text-ink">{Math.floor(minutes(account.credit_seconds))} {tr('min')}</span></div>}
-            {!account.usage_by_key && <p className="text-[11px] text-ink-faint">{L('Free editor re-renders: 3 per video, then 40% of the video\'s minutes.', 'Editor ဖြင့် ပြန်လုပ်ခြင်း: ဗီဒီယိုတစ်ခုလျှင် ၃ ကြိမ် အခမဲ့၊ ထို့နောက် ဗီဒီယိုမိနစ်၏ ၄၀% သုံးပါသည်။')}</p>}
+            <Bar label={tr('Today')} used={minutes(account.used_seconds)} limit={account.daily_minutes} unit={tr('credits')} />
+            {!account.usage_by_key && <Bar label={tr('This month')} used={minutes(account.month_used_seconds)} limit={account.monthly_minutes} unit={tr('credits')} />}
+            {!isNative && <div className="flex justify-between text-xs text-ink-soft"><span>{tr('Bought credits')}</span><span className="font-medium text-ink">{Math.floor(minutes(account.credit_seconds))} {tr('credits')}</span></div>}
+            {!account.usage_by_key && <p className="text-[11px] text-ink-faint">{L('Free editor re-renders: 3 per video, then 40% of the video\'s credits.', 'Editor ဖြင့် ပြန်လုပ်ခြင်း: ဗီဒီယိုတစ်ခုလျှင် ၃ ကြိမ် အခမဲ့၊ ထို့နောက် ဗီဒီယို၏ ခရက်ဒစ် ၄၀% သုံးပါသည်။')}</p>}
           </div>
         </Card>
       )}
@@ -207,8 +209,8 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
                   )}
                   <ul className="mt-2 space-y-1 text-xs text-ink-soft">
                     <li>• {p.usage === 'key'
-                      ? L(`${p.minutes_day} min a day, with your own key`, `တစ်ရက် ${p.minutes_day} မိနစ်၊ ကိုယ်ပိုင် key ဖြင့်`)
-                      : L(`${p.minutes_day} min a day, ${p.minutes_month} a month`, `တစ်ရက် ${p.minutes_day} မိနစ်၊ တစ်လ ${p.minutes_month} မိနစ်`)}</li>
+                      ? L(`${p.minutes_day} credits a day, with your own key`, `တစ်ရက် ${p.minutes_day} ခရက်ဒစ်၊ ကိုယ်ပိုင် key ဖြင့်`)
+                      : L(`${p.minutes_day} credits a day, ${p.minutes_month} a month`, `တစ်ရက် ${p.minutes_day} ခရက်ဒစ်၊ တစ်လ ${p.minutes_month} ခရက်ဒစ်`)}</li>
                     {p.id === 'free'
                       ? <li>• {L('Standard voices: Hla Hla, Nwe Nwe, Zayar, Kaung', 'Standard အသံ: လှလှ၊ နွယ်နွယ်၊ ဇေယျာ၊ ကောင်း')}</li>
                       : p.voices.map((v) => <li key={v}>• {VOICE_TEXT[v][my ? 1 : 0]}</li>)}

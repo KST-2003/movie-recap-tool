@@ -91,7 +91,7 @@ for i in range(3):
         j.status = "done"      # finished, so it counts and the next one can start (max 2 active)
         s.commit()
 q = c.get("/api/jobs/orig00000001/edit-price", headers=H["amy"]).json()
-ok(q["free_left"] == 0 and q["cost_minutes"] == 4 and q["cost_seconds"] == 240, "4th re-render of a 10 min video = 40% = 4 min")
+ok(q["free_left"] == 0 and q["cost_minutes"] == 2 and q["cost_seconds"] == 120, "4th re-render of a 10 min subtitles video = 40% of 5 credits = 2 credits")
 r = c.post("/api/jobs/orig00000001/rerender", json={**body, "fallback": True}, headers=H["amy"])
 ok(r.status_code == 400, "ordinary jobs cannot claim a free device fallback")
 with Session() as s:
@@ -108,11 +108,11 @@ with Session() as s:
     ok(r.status_code == 200 and j.charged_seconds == 0, "unchanged device-render fallback is free")
     j.status = "done"; s.commit()
 ok(c.post("/api/jobs/orig00000001/rerender", json=fallback, headers=H["amy"]).status_code == 409, "fallback cannot be repeated")
-ok(c.get("/api/jobs/orig00000001/edit-price", headers=H["amy"]).json()["cost_minutes"] == 4, "fallback is not counted either")
+ok(c.get("/api/jobs/orig00000001/edit-price", headers=H["amy"]).json()["cost_minutes"] == 2, "fallback is not counted either")
 r = c.post("/api/jobs/orig00000001/rerender", json=body, headers=H["amy"])
 with Session() as s:
     j = s.get(Job, r.json()["job_id"])
-    ok(r.status_code == 200 and j.charged_seconds == 240 and j.credit_seconds == 0, "4th re-render is charged 4 min from the allowance")
+    ok(r.status_code == 200 and j.charged_seconds == 120 and j.credit_seconds == 0, "4th re-render is charged 2 credits from the allowance")
     j.status = "done"; s.commit()
 # short video: 2 min -> 40% = 0.8 -> rounded up to 1 min
 project2 = {**project, "source_duration": 120.0}
@@ -124,7 +124,7 @@ with Session() as s:
     for i in range(3):
         s.add(Job(id=f"e2{i:010d}", user_id=amy.id, status="done", params={"edit": {"segments": []}}, data={}, input_key=src + "2"))
     s.commit()
-ok(c.get("/api/jobs/orig00000002/edit-price", headers=H["amy"]).json()["cost_minutes"] == 1, "2 min video: 0.8 rounds up to 1 min")
+ok(c.get("/api/jobs/orig00000002/edit-price", headers=H["amy"]).json()["cost_minutes"] == 1, "2 min subtitles video: 40% of 1 credit, at least 1 credit")
 # no minutes -> 402
 with Session() as s:
     u = s.query(User).filter_by(email="amy").one(); u.daily_minutes = 0; u.credit_seconds = 0; s.commit()
@@ -155,7 +155,7 @@ ok(c.get("/api/presets/last", headers=H["amy"]).json()["settings"] is None, "ano
 # Concurrent paid edits must not reserve the same allowance twice.
 from concurrent.futures import ThreadPoolExecutor
 with Session() as s:
-    racer = User(email="racer", password_hash="x", daily_minutes=4, monthly_minutes=4)
+    racer = User(email="racer", password_hash="x", daily_minutes=2, monthly_minutes=2)   # one 2-credit edit fits
     s.add(racer); s.commit()
     race_headers = {"Authorization": f"Bearer {auth.make_token(racer)}"}
     s.add(Job(id="raceoriginal", user_id=racer.id, status="done", params={"output": "subtitles"}, data={"result": {"project": project}}, input_key=src))

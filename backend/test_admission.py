@@ -60,7 +60,7 @@ def make(path, seconds):
 
 with Session() as s:
     s.add_all([User(email="amy", password_hash="x", daily_minutes=1000, monthly_minutes=100000),
-               User(email="bo", password_hash="x", daily_minutes=1, monthly_minutes=100000),     # 60 s of allowance, no bought minutes
+               User(email="bo", password_hash="x", daily_minutes=2, monthly_minutes=100000),     # 2 credits; a 40 s High video costs 80 credit-seconds, no bought minutes
                User(email="ko", password_hash="x", daily_minutes=1000, monthly_minutes=100000)])
     s.commit()
     H = {u.email: {"Authorization": f"Bearer {auth.make_token(u)}"} for u in s.query(User).all()}
@@ -93,8 +93,8 @@ forty = open(f"{tmp}/forty.mp4", "rb").read()
 with ThreadPoolExecutor(max_workers=5) as pool:
     codes = list(pool.map(lambda _: upload("bo", forty), range(5)))
 charged = sum((j.charged_seconds or 0) + (j.credit_seconds or 0) for j in jobs_of("bo"))
-check(codes.count(200) == 1 and codes.count(402) == 4, f"2. five simultaneous 40 s uploads on 60 s of allowance: exactly one fits {sorted(codes)}")
-check(charged <= 60.5, f"2. nobody overspent the allowance (charged {charged:.1f} s of 60)")
+check(codes.count(200) == 1 and codes.count(402) == 4, f"2. five simultaneous 40 s uploads on 60 s of allowance: exactly one fits (2 credits, 1.33 each) {sorted(codes)}")
+check(charged <= 120.5, f"2. nobody overspent the allowance (charged {charged:.1f} credit-seconds of 120)")
 main.MAX_ACTIVE_JOBS_PER_USER = 2
 RUN["on"] = False
 
@@ -147,7 +147,7 @@ add("errornever001", "error", {})
 check(price("koserver0001")["free_left"] == 1, "4. one that failed before starting does not")
 add("donejob00001", "done", {})
 q = price("koserver0001")
-check(q["free_left"] == 0 and q["cost_minutes"] == 4, f"4. after 3 used the next one costs 4 minutes (40 % of 10): {q['cost_minutes']}")
+check(q["free_left"] == 0 and q["cost_minutes"] == 2, f"4. after 3 used the next one costs 2 credits (40 % of a 10-min subtitles video = 5 credits): {q['cost_minutes']}")
 
 print(f"\n{'ALL OK' if not FAILS else 'FAILED: ' + str(len(FAILS)) + ' check(s)'}", flush=True)
 sys.stdout.flush()

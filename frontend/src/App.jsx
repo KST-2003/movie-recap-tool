@@ -245,7 +245,7 @@ function ProcessingPanel({ upload, progress, elapsed, subsOnly, deviceJob }) {
           </li>
         )}
       </ol>
-      <p className="mt-2 text-[11px] text-ink-faint">{tr('Longer videos can take a few minutes. If you cancel after it has started, the minutes are still used.')}</p>
+      <p className="mt-2 text-[11px] text-ink-faint">{tr('Longer videos can take a few minutes. If you cancel after it has started, the credits are still used.')}</p>
     </div>
   );
 }
@@ -530,7 +530,9 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   const allowedSeconds = (() => {
     const cap = account?.max_video_seconds || 600;
     if (!account) return cap;
-    const left = account.free ? account.free.left : account.remaining_seconds;   // trial (shared login): time left on this device
+    // credits (2026-12-03): remaining_seconds are CREDIT-seconds; a minute of this voice costs `rate` credits (server: backend/credits.py)
+    const rate = outputKind === 'subtitles' ? 0.5 : (standard && String(voiceType).startsWith('nara:') && (filmMode !== 'full' || standardFullNara || account.plan === 'free')) ? 1 : 2;
+    const left = account.free ? account.free.left : account.remaining_seconds / rate;   // trial (shared login): time left on this device
     return Number.isFinite(left) ? Math.max(0, Math.min(cap, left)) : cap;
   })();
   const trimByMinutes = allowedSeconds < (account?.max_video_seconds || 600);
@@ -730,7 +732,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       return;
     }
     if (videoFile && srcSeconds && allowedSeconds < 1) {
-      setErrorMessage(tr('Your available minutes are not enough for this video.'));
+      setErrorMessage(tr('Your available credits are not enough for this video.'));
       return;
     }
 
@@ -867,8 +869,8 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     // Users get calm notices, never raw errors: texts written for users (limits, busy, paused) come through; anything else (network, 500, code errors) is a generic notice. The admin sees the real error in the job log.
     const status = error.response?.status;
     const detail = error.response?.data?.detail;
-    const userText = typeof detail === 'string' && [400, 402, 403, 413, 429, 503].includes(status) ? detail : (!error.response && error.message && /busy|refunded|minutes/i.test(error.message) ? error.message : '');
-    const shown = isNative ? userText.replace(/\s*Please top up minutes to make it\./, '') : userText;   // the store app has no top-up: no call to buy
+    const userText = typeof detail === 'string' && [400, 402, 403, 413, 429, 503].includes(status) ? detail : (!error.response && error.message && /busy|refunded|minutes|credits/i.test(error.message) ? error.message : '');
+    const shown = isNative ? userText.replace(/\s*Please top up (?:minutes|credits) to make it\./, '') : userText;   // the store app has no top-up: no call to buy
     setErrorMessage(shown ? trs(shown) : tr('We could not complete this just now. Our team has been notified. Please try again a little later.'));
   };
 
@@ -1293,7 +1295,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
                 )}
               </div>}
               {videoFile && srcSeconds && allowedSeconds < 1 && (
-                <p className="mt-3 rounded-2xl bg-rose-50 px-3 py-2 text-xs text-rose-700">{tr('You have no minutes left for a new video.')}</p>
+                <p className="mt-3 rounded-2xl bg-rose-50 px-3 py-2 text-xs text-rose-700">{tr('You have no credits left for a new video.')}</p>
               )}
               {needsTrim && trimRange && (
                 <TrimPanel sourceUrl={sourceUrl} duration={srcSeconds} allowed={Math.floor(allowedSeconds) - 0.5} byMinutes={trimByMinutes} range={trimRange} onRange={setTrimRange}

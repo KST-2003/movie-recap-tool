@@ -46,15 +46,15 @@ export default function TopupsPage({ onChanged }) {
                 : <a href={`${API}${r.slip_url}`} target="_blank" rel="noreferrer"><img src={`${API}${r.slip_url}`} alt="slip" className="h-40 w-28 rounded-lg border border-violet-200 object-cover" /></a>)}
               <div className="min-w-0 flex-1 text-sm">
                 <p className="break-all font-medium">{r.email}</p>
-                <p className="mt-1 text-lg font-semibold">{r.minutes} {tr('min')} · {Number(r.amount_thb).toLocaleString('en-US')} THB</p>
-                <p className="text-xs text-ink-soft">{fmtTime(r.created_at)} · {r.price_per_minute} THB/{tr('min')}</p>
+                <p className="mt-1 text-lg font-semibold">{r.minutes} {tr('credits')} · {Number(r.amount_thb).toLocaleString('en-US')} THB</p>
+                <p className="text-xs text-ink-soft">{fmtTime(r.created_at)} · {r.price_per_minute} THB/{tr('credits')}</p>
                 {r.note && <p className="mt-1 text-xs text-ink-soft">“{r.note}”</p>}
                 <span className={`mt-2 inline-block rounded-full px-2 py-0.5 text-[11px] ${STYLE[r.status]}`}>{tr(r.status)}</span>
                 {r.status !== 'pending' && <p className="mt-1 text-xs text-ink-faint">{r.decided_by} · {fmtTime(r.decided_at)}{r.admin_note ? ` · ${r.admin_note}` : ''}</p>}
               </div>
               {r.status === 'pending' && (
                 <div className="flex w-full flex-col gap-2 sm:w-48">
-                  <button className={btnPrimary} disabled={busy === r.id} onClick={() => { if (window.confirm(tr('Add {n} minutes to {email}? Check that the slip amount matches {amount} THB.', { n: r.minutes, email: r.email, amount: r.amount_thb }))) decide(r.id, 'approve'); }}><Check size={15} />{tr('Approve + add minutes')}</button>
+                  <button className={btnPrimary} disabled={busy === r.id} onClick={() => { if (window.confirm(tr('Add {n} credits to {email}? Check that the slip amount matches {amount} THB.', { n: r.minutes, email: r.email, amount: r.amount_thb }))) decide(r.id, 'approve'); }}><Check size={15} />{tr('Approve + add minutes')}</button>
                   {rejecting === r.id ? (
                     <>
                       <input className={field} placeholder={tr('Reason (the user sees it)')} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />

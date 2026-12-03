@@ -157,7 +157,7 @@ check(c.get("/api/auth/me", headers=H["plus"]).json()["usage_by_key"] is False, 
 check(upload().status_code == 200, "a Free user with 0 account minutes still makes a 30 s video (the Free cap applies)")
 S.update(free_daily_minutes=0.5, user_key_daily_requests=10000)   # the admin lowers the Free cap: 30 s a day, already used (key has plenty)
 r = upload()
-check(r.status_code == 402 and "minutes" in r.json()["detail"], f"over the Free daily cap set in admin Settings: refused ({r.status_code} {r.json().get('detail')})")
+check(r.status_code == 402 and "credits" in r.json()["detail"], f"over the Free daily cap set in admin Settings: refused ({r.status_code} {r.json().get('detail')})")
 S.update(free_daily_minutes=None, user_key_daily_requests=None)
 free_plan = [p for p in c.get("/api/plans", headers=H["free"]).json()["plans"] if p["id"] == "free"][0]
 check(free_plan.get("usage") == "key" and free_plan["minutes_day"] == 10, "the plans list says Free = 10 min a day + your key")

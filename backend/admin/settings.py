@@ -90,12 +90,12 @@ def video_crf() -> int:
 
 
 # Pay as you go: the user buys video minutes (packs), pays by QR + slip, the admin approves.
-DEFAULT_PACKS = [30, 60, 100, 200]
+DEFAULT_PACKS = [60, 120, 200, 400]   # CREDITS since 2026-12-03 (credits.py): 150 / 300 / 500 / 1,000 THB at 2.5 THB a credit
 
 
 def price_per_minute_thb() -> float:
     value = _load().get("price_per_minute_thb")
-    return float(os.getenv("PRICE_PER_MINUTE_THB", "5")) if value is None else float(value)
+    return float(os.getenv("PRICE_PER_MINUTE_THB", "2.5")) if value is None else float(value)   # THB per CREDIT since 2026-12-03
 
 
 def topup_packs() -> list[int]:

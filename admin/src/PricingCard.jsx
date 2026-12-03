@@ -41,10 +41,10 @@ export default function PricingCard({ settings, onSaved }) {
 
   return (
     <Card title={tr('Pricing & payment (pay as you go)')}>
-      <p className="mb-3 text-sm text-ink-soft">{tr('Users buy video minutes. They pay by the QR code below and send you the slip; you check it on the Top-ups page and the minutes are added. Bought minutes are used only after a user\'s daily or monthly allowance is used up.')}</p>
+      <p className="mb-3 text-sm text-ink-soft">{tr('Users buy credits. A Standard minute (Hla Hla, Nwe Nwe, Zayar, Kaung) uses 1 credit, High quality and Moe Moe / Ko Ko 2, subtitles only 0.5. Users pay by the QR code below and send you the slip; you check it on the Top-ups page and the credits are added. Bought credits are used only after a user\'s daily or monthly allowance is used up.')}</p>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block text-xs text-ink-soft">{tr('Price per video minute (THB)')}<input className={`${field} mt-1`} type="number" min="0.01" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
-        <label className="block text-xs text-ink-soft">{tr('Minute packs (comma separated)')}<input className={`${field} mt-1`} value={packs} onChange={(e) => setPacks(e.target.value)} placeholder="30, 60, 100, 200" /></label>
+        <label className="block text-xs text-ink-soft">{tr('Price per credit (THB)')}<input className={`${field} mt-1`} type="number" min="0.01" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
+        <label className="block text-xs text-ink-soft">{tr('Credit packs (comma separated)')}<input className={`${field} mt-1`} value={packs} onChange={(e) => setPacks(e.target.value)} placeholder="60, 120, 200, 400" /></label>
       </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <label className="block text-xs text-ink-soft">{tr('Plus plan, MMK per month')}<input className={`${field} mt-1`} type="number" min="0" step="1000" value={plusKs} onChange={(e) => setPlusKs(e.target.value)} /></label>
@@ -66,21 +66,22 @@ export default function PricingCard({ settings, onSaved }) {
       <div className="mt-3 overflow-x-auto rounded-2xl border border-violet-100">
         <table className="w-full text-sm">
           <thead className="bg-white text-left text-xs text-ink-soft"><tr><th className="px-3 py-2">{tr('Pack')}</th><th className="px-3 py-2">{tr('Users pay')}</th>
-            <th className="px-3 py-2">{tr('Our cost (High quality)')}</th><th className="px-3 py-2">{tr('Our cost (Standard)')}</th></tr></thead>
+            <th className="px-3 py-2">{tr('Our cost (High quality, 2 credits a minute)')}</th><th className="px-3 py-2">{tr('Our cost (Standard, 1 credit a minute)')}</th></tr></thead>
           <tbody className="divide-y divide-violet-100">
             {packs.split(/[ ,]+/).filter((m) => Number(m) >= 1).map((m) => (
-              <tr key={m}><td className="px-3 py-2">{m} {tr('min')}</td><td className="px-3 py-2">{thb(Number(m) * priceNum)}</td>
-                <td className="px-3 py-2 text-ink-soft">{thb(Number(m) * data.cost_per_minute.premium)}</td><td className="px-3 py-2 text-ink-soft">{thb(Number(m) * data.cost_per_minute.standard)}</td></tr>
+              <tr key={m}><td className="px-3 py-2">{m} {tr('credits')}</td><td className="px-3 py-2">{thb(Number(m) * priceNum)}</td>
+                <td className="px-3 py-2 text-ink-soft">{thb(Number(m) * data.cost_per_minute.premium / 2)}</td><td className="px-3 py-2 text-ink-soft">{thb(Number(m) * data.cost_per_minute.standard)}</td></tr>
             ))}
           </tbody>
         </table>
       </div>
       <dl className="mt-3 grid gap-2 text-xs text-ink-soft sm:grid-cols-2">
         {['premium', 'standard'].map((q) => {
-          const margin = priceNum > 0 ? Math.round(((priceNum - data.cost_per_minute[q]) / priceNum) * 1000) / 10 : null;
+          const perCredit = data.cost_per_minute[q] / (q === 'premium' ? 2 : 1);   // a High minute uses 2 credits, a Standard (Nara) minute 1
+          const margin = priceNum > 0 ? Math.round(((priceNum - perCredit) / priceNum) * 1000) / 10 : null;
           return (
             <div key={q} className="rounded-2xl bg-violet-50/60 px-3 py-2">
-              <dt>{q === 'premium' ? tr('High quality') : tr('Standard')}: {tr('cost per video minute')} {thb(data.cost_per_minute[q])} {data.cost_measured[q] ? tr('(measured)') : tr('(estimate, set in Budget)')}</dt>
+              <dt>{q === 'premium' ? tr('High quality') : tr('Standard')}: {tr('cost per credit')} {thb(perCredit)} {data.cost_measured[q] ? tr('(measured)') : tr('(estimate, set in Budget)')}</dt>
               <dd className={`mt-0.5 text-sm ${margin == null ? '' : margin < 50 ? 'text-amber-700' : 'text-emerald-700'}`}>{tr('Margin')}: {margin == null ? '–' : `${margin}%`}</dd>
             </div>
           );

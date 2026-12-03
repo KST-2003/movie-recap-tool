@@ -93,7 +93,7 @@ export default function SettingsPage() {
       <Card title={tr('Free plan')}>
         <p className="mb-3 text-sm text-ink-soft">{tr("Free accounts make videos with their own Gemini API key. They also have a daily minute limit, and we stop a key before it reaches Google's free daily request limit.")}</p>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block text-xs text-ink-soft">{tr('Video minutes a day')}<input className={`${field} mt-1`} type="number" min="0" step="1" value={freeMin} onChange={(e) => setFreeMin(e.target.value)} /></label>
+          <label className="block text-xs text-ink-soft">{tr('Credits a day')}<input className={`${field} mt-1`} type="number" min="0" step="1" value={freeMin} onChange={(e) => setFreeMin(e.target.value)} /></label>
           <label className="block text-xs text-ink-soft">{tr('Key requests a day (at most)')}<input className={`${field} mt-1`} type="number" min="1" step="1" value={keyReq} onChange={(e) => setKeyReq(e.target.value)} /></label>
         </div>
         <p className="mt-2 text-xs text-ink-faint">{tr('A 1-minute video uses about 7 key requests, a 10-minute one about 50. When Google names a smaller daily limit for a key, that key uses the smaller number.')}</p>

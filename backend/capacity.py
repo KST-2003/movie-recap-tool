@@ -45,11 +45,17 @@ def configured_cost(quality: str) -> float:
     return S.cost_per_minute_standard_thb() if quality == "standard" else S.cost_per_minute_thb()
 
 
+def _video_s(charged, credit, params) -> float:
+    """A job's real video length: params.video_seconds (charges are in credits since 2026-12-03, credits.py), else the old charge."""
+    p = params or {}
+    return float(p["video_seconds"]) if p.get("video_seconds") is not None else (charged or 0.0) + (credit or 0.0)
+
+
 def measured_cost_per_minute(s, quality: str = "premium") -> float | None:
     """Real THB per charged video minute over the last 30 finished videos of this voice quality whose cost is fully priced (None before 3)."""
     import usage
     table, rate = usage.prices(), S.usd_thb()
-    rows = [(c + (cr or 0.0), d) for c, cr, d, p in s.execute(select(Job.charged_seconds, Job.credit_seconds, Job.data, Job.params).where(Job.status == "done", Job.charged_seconds + func.coalesce(Job.credit_seconds, 0.0) > 0)
+    rows = [(_video_s(c, cr, p), d) for c, cr, d, p in s.execute(select(Job.charged_seconds, Job.credit_seconds, Job.data, Job.params).where(Job.status == "done", Job.charged_seconds + func.coalesce(Job.credit_seconds, 0.0) > 0)
                                            .order_by(Job.finished_at.desc()).limit(200)).all() if quality_of(p) == quality][:30]
     cost = minutes = 0.0
     n = 0
@@ -69,7 +75,7 @@ def spent_thb(s, since) -> tuple[float, int, int]:
     per_min = {q: measured_cost_per_minute(s, q) or configured_cost(q) for q in ("premium", "standard")}
     total, real, est_n = 0.0, 0, 0
     for status, charged, credit, data, params in s.execute(select(Job.status, Job.charged_seconds, Job.credit_seconds, Job.data, Job.params).where(Job.created_at >= since)).all():
-        estimate = ((charged or 0.0) + (credit or 0.0)) / 60 * per_min[quality_of(params)]
+        estimate = _video_s(charged, credit, params) / 60 * per_min[quality_of(params)]
         c = usage.cost_thb((data or {}).get("usage"), table, rate) if (data or {}).get("usage") else None
         actual = c["thb"] if c and c["complete"] else None
         if status in ("queued", "running"):
