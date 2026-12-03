@@ -4,7 +4,7 @@ import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import JSON, Boolean, Column, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint, create_engine, func, inspect, select, text
+from sqlalchemy import JSON, Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine, func, inspect, select, text
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 from config import DATABASE_URL, DEFAULT_DAILY_MINUTES, DEFAULT_MONTHLY_MINUTES
@@ -59,6 +59,15 @@ class User(Base):
     referral_code_id = Column(Integer, index=True)                  # the admin's referral code this account came with (referrals.py); empty = none
     referred_at = Column(DateTime(timezone=True))                   # when the code was attached
     plan = Column(String(8), default="pro", nullable=False)          # free | plus | pro (plans.py); accounts made before plans existed are "pro"
+    # Free plan: the user's own Gemini API key (user_keys.py): encrypted, last 4 shown, test result, requests sent today (Pacific day)
+    gemini_key_enc = Column(Text)
+    gemini_key_last4 = Column(String(8))
+    gemini_key_status = Column(String(8))            # ok | failed
+    gemini_key_error = Column(String(300))           # the user text of the last failed test
+    gemini_key_checked_at = Column(DateTime(timezone=True))
+    gemini_key_day = Column(String(10))              # Pacific date of gemini_key_used
+    gemini_key_used = Column(Integer, default=0, nullable=False)
+    gemini_key_blocked_day = Column(String(10))      # Google said the daily quota is used up (Pacific date)
     created_at = Column(DateTime(timezone=True), default=utcnow)
 
 
@@ -275,7 +284,11 @@ for _col, _ddl in (("is_superadmin", "is_superadmin BOOLEAN NOT NULL DEFAULT 0" 
                    ("is_trial", "is_trial BOOLEAN NOT NULL DEFAULT 0" if DATABASE_URL.startswith("sqlite") else "is_trial BOOLEAN NOT NULL DEFAULT FALSE"),
                    ("referral_code_id", "referral_code_id INTEGER"), ("referred_at", "referred_at TIMESTAMP"),
                    ("plan", "plan VARCHAR(8) NOT NULL DEFAULT 'pro'"),
-                   ("trial_device_seconds", "trial_device_seconds INTEGER NOT NULL DEFAULT 120")):
+                   ("trial_device_seconds", "trial_device_seconds INTEGER NOT NULL DEFAULT 120"),
+                   ("gemini_key_enc", "gemini_key_enc TEXT"), ("gemini_key_last4", "gemini_key_last4 VARCHAR(8)"),
+                   ("gemini_key_status", "gemini_key_status VARCHAR(8)"), ("gemini_key_error", "gemini_key_error VARCHAR(300)"),
+                   ("gemini_key_checked_at", "gemini_key_checked_at TIMESTAMP"), ("gemini_key_day", "gemini_key_day VARCHAR(10)"),
+                   ("gemini_key_used", "gemini_key_used INTEGER NOT NULL DEFAULT 0"), ("gemini_key_blocked_day", "gemini_key_blocked_day VARCHAR(10)")):
     if _col not in _user_cols:
         with engine.begin() as _conn:
             _conn.execute(text(f"ALTER TABLE users ADD COLUMN {_ddl}"))

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import PlanEndNotice from './PlanEndNotice.jsx';
+import GeminiKeyCard from './GeminiKeyCard.jsx';
 import axios from 'axios';
 import { LangSwitch, useI18n } from './i18n.jsx';
 import { isNative, nativeVersionLabel } from './native.js';
@@ -103,7 +104,7 @@ function Bar({ label, used, limit, unit }) {
   );
 }
 
-export default function ProfilePage({ apiBase, account, active = true, refreshKey, onUsage, onHelp, onLogout, onDeleteAccount, onInvite, children }) {
+export default function ProfilePage({ apiBase, account, active = true, refreshKey, onUsage, onHelp, onLogout, onDeleteAccount, onInvite, onAccountChanged, children }) {
   const { tr, lang } = useI18n();
   const my = lang === 'my';
   const L = (en, mm) => (my ? mm : en);
@@ -165,6 +166,9 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
           ))}
         </div>
       </Card>
+
+      {/* Free plan: the user's own Gemini API key (shown only when the server says it is needed) */}
+      {account?.gemini_key && <GeminiKeyCard apiBase={apiBase} info={account.gemini_key} onChanged={onAccountChanged} />}
 
       {/* limits */}
       {account && !free && (

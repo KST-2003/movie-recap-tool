@@ -1309,12 +1309,27 @@ def _requeue(job_id: str):
         print(f"[job {job_id}] could not be put back in line: {exc}", flush=True)
 
 
+def _use_user_key(job_id: str):
+    import user_keys
+    from db import Session as _S, Job as _J, User as _U
+    with _S() as s:
+        job = s.get(_J, job_id)
+        owner = s.get(_U, job.user_id) if job else None
+        key = user_keys.decrypt(owner.gemini_key_enc) if owner else None
+    if not key:
+        raise user_keys.KeyFailed("the user's Gemini key is missing (removed or changed after upload)")
+    user_keys.use(owner.id, key)
+    print("  Gemini text on the user's own key (Free plan)", flush=True)
+
+
 def _run_job_by_id(job_id: str, params: dict, input_key, logo_key):
     video_path = logo_path = None
     usage.install()
     joblog.install()   # keep what is printed for this video, shown in the admin's video details
     usage.start(job_id)   # every Gemini / Claude answer from here on is counted for this video
     try:
+        if params.get("user_key"):   # Free plan: this video's Gemini text requests go on the user's OWN key (user_keys.py), never ours
+            _use_user_key(job_id)
         video_path = storage.fetch(input_key)
         logo_path = storage.fetch(logo_key, LOGOS_DIR) if logo_key else None
         run_job(job_id, video_path, logo_path, params)

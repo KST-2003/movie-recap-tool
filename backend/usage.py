@@ -111,7 +111,11 @@ def record_generate_content(resp, model: str | None):
             audio_in += int(getattr(d, "token_count", 0) or 0)
     prompt = int(getattr(u, "prompt_token_count", 0) or 0) + int(getattr(u, "tool_use_prompt_token_count", 0) or 0)
     out = int(getattr(u, "candidates_token_count", 0) or 0) + int(getattr(u, "thoughts_token_count", 0) or 0)   # thinking is billed as output
-    add(model or getattr(resp, "model_version", "") or "unknown", inp=max(prompt - audio_in, 0), audio_in=audio_in, out=out)
+    name = model or getattr(resp, "model_version", "") or "unknown"
+    import user_keys
+    if user_keys.current() is not None:   # paid with a Free user's own key: shown, but costs us nothing
+        name = user_keys.PREFIX + name
+    add(name, inp=max(prompt - audio_in, 0), audio_in=audio_in, out=out)
 
 
 def record_interaction(interaction, model: str):
@@ -184,6 +188,8 @@ def prices() -> dict:
 
 
 def _price_for(model: str, table: dict) -> dict | None:
+    if model.startswith("userkey/"):   # a Free user's own Gemini key paid for it (user_keys.py)
+        return {"in": 0.0}
     if model in table:
         return table[model]
     if model.startswith("cloud/") and model[6:] in table:

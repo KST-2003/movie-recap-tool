@@ -1084,6 +1084,19 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       {/* top banner: our own "What are we recapping today?" card first, then the pictures the admin posted (Posts), swiped sideways.
           Every slide is 16:9, the shape the admin uploads. */}
       <PlanEndNotice account={account} className="max-w-3xl mx-auto mb-4" />
+      {(() => {   // Free plan: videos need the user's own working Gemini key (user_keys.py); say so before they set up a video
+        const k = account?.gemini_key;
+        if (!k?.needed || (k.set && k.status === 'ok' && !k.blocked)) return null;
+        const text = !k.set ? tr('On the Free plan, videos are made with your own Gemini API key. Please add it in Profile first.')
+          : k.blocked ? tr("Your Gemini API key has used today's free requests. Please try again after it resets.")
+          : tr('Your Gemini API key did not work the last time it was tested. Please test it again or add a new one in Profile.');
+        return (
+          <div className="max-w-3xl mx-auto mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-testid="gemini-key-notice">
+            <span className="min-w-0 flex-1">{text}</span>
+            <button type="button" onClick={() => setView('profile')} className="shrink-0 rounded-full bg-violet-500 px-4 py-2 text-xs font-semibold text-white">{tr('Open Profile')}</button>
+          </div>
+        );
+      })()}
       <PostBanner apiBase={API_BASE} className={`max-w-3xl mx-auto mb-5 ${step > 1 ? 'hidden' : ''}`}>
         <div className="relative flex h-full w-full flex-col justify-center overflow-hidden bg-gradient-to-br from-violet-500 via-purple-400 to-pink-300 p-5 pr-32 sm:p-10 sm:pr-64 text-white">
           <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-16 h-56 w-56 sm:h-96 sm:w-96 rounded-full border border-white/20" />
@@ -1717,7 +1730,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       {view === 'help' && <FaqPage />}
       {(view === 'profile' || visitedPages.profile) && <div hidden={view !== 'profile'}>
         <ProfilePage apiBase={API_BASE} account={account} active={view === 'profile'} refreshKey={usageKey} onUsage={() => setView('usage')} onHelp={() => setView('help')}
-          onLogout={() => logout()} onDeleteAccount={() => setShowDelete(true)} onInvite={makeInvite}>
+          onLogout={() => logout()} onDeleteAccount={() => setShowDelete(true)} onInvite={makeInvite} onAccountChanged={refreshAccount}>
           {account && !account.is_admin && <ReferralBox account={account} />}
         </ProfilePage></div>}
       {(view === 'usage' || visitedPages.usage) && <div hidden={view !== 'usage'}>

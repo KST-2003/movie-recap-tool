@@ -36,6 +36,7 @@ import topup
 import ranged
 import reviews
 import unlock
+import user_keys
 from common import media_duration, real_media_duration, tts_provider
 from guard import RequestGuard
 from db import ended as db_ended, grace_until as db_grace_until
@@ -243,7 +244,82 @@ def _plan_view(user: User, device_id: str | None, ip: str) -> dict:
     if plans.is_shared(user):   # trial (shared) login: seconds per device ("free" = the device's time left)
         with Session() as s:
             out["free"] = plans.free_left(s, user, device_id, ip)
+    if user_keys.needed(user):   # Free plan: videos run on the user's own Gemini key
+        out["gemini_key"] = user_keys.view(user)
     return out
+
+
+# ---------- Free plan: the user's own Gemini API key (user_keys.py) ----------
+
+class GeminiKeyBody(BaseModel):
+    key: str = Field(max_length=300)
+
+
+def _key_user(user: User) -> None:
+    if not user_keys.needed(user):
+        raise HTTPException(status_code=400, detail="Only the Free plan uses your own Gemini API key.")
+    wait = ratelimit._store.take(f"gemini-key:user:{user.id}", *user_keys.TESTS_PER_USER)
+    if wait:
+        raise HTTPException(status_code=429, detail="Too many key tests. Please wait a few minutes and try again.", headers={"Retry-After": str(wait)})
+
+
+@app.get("/api/gemini-key")
+def gemini_key_view(user: User = Depends(auth.current_user)):
+    return user_keys.view(user)
+
+
+@app.put("/api/gemini-key")
+def gemini_key_save(body: GeminiKeyBody, user: User = Depends(auth.current_user)):
+    """Test the key with one tiny request; save it (encrypted) only when it works. A key that fails is not saved (the old one stays)."""
+    _key_user(user)
+    key = user_keys.clean(body.key)
+    if not key:
+        raise HTTPException(status_code=400, detail=user_keys.BAD_FORMAT)
+    ok, message = user_keys.test(key)
+    if not ok:
+        raise HTTPException(status_code=400, detail=message)
+    with Session() as s:
+        u = s.get(User, user.id)
+        changed = user_keys.decrypt(u.gemini_key_enc) != key
+        u.gemini_key_enc, u.gemini_key_last4 = user_keys.encrypt(key), key[-4:]
+        u.gemini_key_status, u.gemini_key_error, u.gemini_key_checked_at = "ok", None, utcnow()
+        if changed:   # another key: its own day count (Google counts per key)
+            u.gemini_key_day, u.gemini_key_used, u.gemini_key_blocked_day = None, 0, None
+        s.commit()
+        s.refresh(u)
+    user_keys.count(user.id)   # the test request
+    with Session() as s:
+        return {"ok": True, **user_keys.view(s.get(User, user.id))}
+
+
+@app.post("/api/gemini-key/test")
+def gemini_key_test(user: User = Depends(auth.current_user)):
+    """Test the saved key again (one tiny request) and keep the result."""
+    _key_user(user)
+    key = user_keys.decrypt(user.gemini_key_enc)
+    if not key:
+        raise HTTPException(status_code=400, detail=user_keys.NEED_KEY)
+    ok, message = user_keys.test(key)
+    with Session() as s:
+        u = s.get(User, user.id)
+        u.gemini_key_status, u.gemini_key_error, u.gemini_key_checked_at = ("ok" if ok else "failed"), message, utcnow()
+        if ok and u.gemini_key_blocked_day:   # it answers again: Google's quota came back (e.g. reset earlier than we thought)
+            u.gemini_key_blocked_day = None
+        s.commit()
+    if message != user_keys.ERR_INVALID:
+        user_keys.count(user.id)
+    with Session() as s:
+        return {"ok": ok, "message": message, **user_keys.view(s.get(User, user.id))}
+
+
+@app.delete("/api/gemini-key")
+def gemini_key_remove(user: User = Depends(auth.current_user)):
+    with Session() as s:
+        u = s.get(User, user.id)
+        u.gemini_key_enc = u.gemini_key_last4 = u.gemini_key_status = u.gemini_key_error = None
+        u.gemini_key_checked_at = None
+        s.commit()
+        return user_keys.view(u)
 
 
 @app.get("/api/plans")
@@ -689,6 +765,8 @@ def create_job(
                 raise HTTPException(status_code=402, detail=plans.IP_USED)
         if active_jobs(s, user.id) >= MAX_ACTIVE_JOBS_PER_USER:
             raise HTTPException(status_code=429, detail="You already have videos processing. Wait for one to finish.")
+        if user_keys.needed(user):   # Free plan: say it before the whole file is uploaded (checked again with the real length below)
+            user_keys.check_admission(s, s.get(User, user.id), 1.0, mode)
 
     if video_file:
         video_path = save_upload(video_file, UPLOAD_DIR, MAX_UPLOAD_MB)
@@ -722,6 +800,8 @@ def create_job(
                 if params.get("trimmed_from") and extra.get("trimmed_from"):
                     extra["trimmed_from"] = params["trimmed_from"]   # the length the user uploaded, also when the 10-minute cut came first
                 params = {**params, **extra}
+            if user_keys.needed(user):   # Free plan: the user's own Gemini key must cover this video's text requests today
+                params = {**params, "user_key": True, "user_key_requests": user_keys.check_admission(s, user, seconds, mode)}
             month_used, used = used_seconds_month(s, user.id), used_seconds_today(s, user.id)
             daily_min, monthly_min = plans.allowance_minutes(user)
             free = max(0.0, min(daily_min * 60 - used, monthly_min * 60 - month_used))   # allowance left right now
@@ -824,6 +904,13 @@ def friendly_error(raw: str | None) -> str | None:
     low = raw.lower()
     if "no fallback voice on this plan" in low:   # pipeline.PlanVoiceFailed: always the calm "couldn't finish" notice
         return FRIENDLY_FAILED
+    if "user's gemini key" in low:   # Free plan, the user's own key (user_keys.KeyFailed): say what to do
+        import user_keys
+        if "missing" in low:
+            return user_keys.KEY_GONE
+        if "not valid" in low:
+            return user_keys.KEY_FAILED
+        return user_keys.KEY_USED_UP
     return FRIENDLY_BUSY if any(w in low for w in _BUSY_WORDS) else FRIENDLY_FAILED
 
 

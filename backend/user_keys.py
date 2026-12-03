@@ -1,0 +1,295 @@
+"""Free plan: the user's OWN Gemini API key pays for the video's Gemini text requests (owner, 2026-12-03).
+
+Who: accounts whose plan is Free (stored plan "free", not a trial / shared login, not a paid plan in its grace days, not admins).
+They save a key in Profile; it is tested with one tiny request before it is saved, kept ENCRYPTED (Fernet, derived from the app's
+SECRET), and never sent back to the browser (only its last 4 characters).
+
+What it pays for: every Gemini text request of that user's videos (transcribe + translate, speaker pass, fit rewrites). The voice of a
+Free video is Nara on our CPU, so no voice requests. A video made with the user's key NEVER falls back to our key: the clients in
+gemini_tts follow the context variable set here, and text_models tries only USER_KEY_MODELS (free-tier models) with cooldowns kept
+per key (a user's empty quota never blocks our own key).
+
+Can it cover the video: Google does not tell us a free key's quota left, so we count the requests we send with it per Pacific day
+(Google's reset) in the users table and compare with USER_KEY_DAILY_REQUESTS (500, Flash-Lite's free daily limit). Before a video
+starts, its requests are estimated (estimate()); videos of this user still queued / running reserve theirs. When Google answers that
+the key's DAILY quota is used up, the key is blocked until the next Pacific midnight. Requests are paced at USER_KEY_RPM per minute
+(free keys allow only a few per minute; pacing beats 429s).
+"""
+import base64
+import contextvars
+import hashlib
+import math
+import os
+import threading
+import time
+from collections import deque
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from cryptography.fernet import Fernet, InvalidToken
+from sqlalchemy import select, update
+
+from db import Job, Session, User, utcnow
+
+DAILY_REQUESTS = max(1, int(os.getenv("USER_KEY_DAILY_REQUESTS", "500")))
+RPM = max(1, int(os.getenv("USER_KEY_RPM", "10")))
+MODELS = [m.strip() for m in os.getenv("USER_KEY_MODELS", "gemini-3.1-flash-lite,gemini-3.5-flash-lite,gemini-3.8-flash").split(",") if m.strip()]
+TEST_TIMEOUT_MS = int(os.getenv("USER_KEY_TEST_TIMEOUT_MS", "30000"))
+TESTS_PER_USER = (int(os.getenv("USER_KEY_TESTS", "10")), 600)   # key saves / tests per user per 10 minutes
+PREFIX = "userkey/"   # usage rows of requests paid with a user's key (priced 0 for us)
+
+# --- texts the user reads (Burmese rules in frontend/src/i18n.jsx) ---
+NEED_KEY = "On the Free plan, videos are made with your own Gemini API key. Please add it in Profile first."
+KEY_FAILED = "Your Gemini API key did not work the last time it was tested. Please test it again or add a new one in Profile."
+KEY_USED_UP = "Your Gemini API key has used today's free requests. Please try again after it resets."
+NOT_ENOUGH = "Your Gemini API key does not have enough free requests left today for this video. Please choose a shorter part, or try again after it resets."
+KEY_GONE = "Your Gemini API key was removed or changed while this video was waiting. Please add it in Profile and try again."
+BAD_FORMAT = "That does not look like a Gemini API key. Copy the whole key from Google AI Studio."
+ERR_INVALID = "Google says this key is not valid. Check that you copied the whole key."
+ERR_DENIED = "This key cannot use Gemini. Make sure the Gemini API is enabled for it in Google AI Studio."
+ERR_QUOTA = "This key works, but it has used today's free requests. It can be used again after it resets."
+ERR_BUSY = "Google is busy for this key right now. Please try again in a minute."
+ERR_OTHER = "We could not reach Gemini with this key. Please try again in a minute."
+
+
+class KeyFailed(RuntimeError):
+    """The video's own key cannot continue (daily quota used up, key invalid). Never retried with our key."""
+
+
+# ---------- who needs a key ----------
+
+def needed(user: User | None) -> bool:
+    if user is None or user.is_admin or user.is_trial:
+        return False
+    import plans
+    # stored plan Free: a paid plan in its 7 grace days is shown as Free too, but keeps using our key
+    return getattr(user, "plan", None) == "free" and plans.plan_of(user) == "free"
+
+
+# ---------- storing the key ----------
+
+def _fernet() -> Fernet:
+    import auth
+    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(b"recat-user-gemini-key:" + auth.SECRET).digest()))
+
+
+def encrypt(key: str) -> str:
+    return _fernet().encrypt(key.encode()).decode()
+
+
+def decrypt(token: str | None) -> str | None:
+    if not token:
+        return None
+    try:
+        return _fernet().decrypt(token.encode()).decode()
+    except (InvalidToken, ValueError):
+        return None   # SECRET changed: the user has to enter the key again
+
+
+def clean(key: str | None) -> str | None:
+    """Trimmed key, or None when it cannot be an API key (letters, digits, - _ . only, 20-200 characters)."""
+    key = (key or "").strip()
+    if not (20 <= len(key) <= 200) or not all(c.isalnum() or c in "-_." for c in key):
+        return None
+    return key
+
+
+def tag(key: str) -> str:
+    """Short, non-reversible name of a key (cooldowns, logs)."""
+    return "k" + hashlib.sha256(key.encode()).hexdigest()[:10]
+
+
+# ---------- the key of the video being made (context variable: copied into the pipeline's worker threads) ----------
+
+_ctx: contextvars.ContextVar[tuple[int, str] | None] = contextvars.ContextVar("user_gemini_key", default=None)
+
+
+def use(user_id: int, key: str):
+    _ctx.set((user_id, key))
+
+
+def current() -> tuple[int, str] | None:
+    return _ctx.get()
+
+
+def current_key() -> str | None:
+    c = _ctx.get()
+    return c[1] if c else None
+
+
+def cool_prefix() -> str:
+    c = _ctx.get()
+    return tag(c[1]) + ":" if c else ""
+
+
+# ---------- daily count (Pacific day, like Google) ----------
+
+def today() -> str:
+    return datetime.now(ZoneInfo("America/Los_Angeles")).date().isoformat()
+
+
+def resets_at() -> datetime:
+    """Next Pacific midnight, as UTC."""
+    pac = ZoneInfo("America/Los_Angeles")
+    now = datetime.now(pac)
+    nxt = datetime(now.year, now.month, now.day, tzinfo=pac) + timedelta(days=1)
+    return nxt.astimezone(ZoneInfo("UTC"))
+
+
+def used_today(user: User) -> int:
+    return int(user.gemini_key_used or 0) if user.gemini_key_day == today() else 0
+
+
+def blocked(user: User) -> bool:
+    return user.gemini_key_blocked_day == today()
+
+
+def count(user_id: int, n: int = 1) -> None:
+    d = today()
+    with Session() as s:
+        s.execute(update(User).where(User.id == user_id, (User.gemini_key_day.is_(None)) | (User.gemini_key_day != d))
+                  .values(gemini_key_day=d, gemini_key_used=0))
+        s.execute(update(User).where(User.id == user_id).values(gemini_key_used=User.gemini_key_used + n))
+        s.commit()
+
+
+def mark_blocked(user_id: int) -> None:
+    with Session() as s:
+        s.execute(update(User).where(User.id == user_id).values(gemini_key_blocked_day=today()))
+        s.commit()
+
+
+def reserved(s, user_id: int, exclude_job: str | None = None) -> int:
+    """Requests still reserved by this user's queued / running own-key videos (what they have already sent is in the daily count)."""
+    total = 0
+    for j in s.execute(select(Job).where(Job.user_id == user_id, Job.status.in_(("queued", "running")))).scalars():
+        p = j.params or {}
+        if p.get("user_key") and j.id != exclude_job:
+            total += int(p.get("user_key_requests") or 0)
+    return total
+
+
+def left(s, user: User) -> int:
+    if blocked(user):
+        return 0
+    return max(0, DAILY_REQUESTS - used_today(user) - reserved(s, user.id))
+
+
+def estimate(seconds: float, mode: str | None = None) -> int:
+    """Gemini text requests one video sends: transcription parts (75 s each), pre-fit + 2 fit rounds (~20 lines per request, a line
+    every ~3 s), the whole-film speaker pass and merge (full movie), +30% for retries and refused parts that are split."""
+    seconds = max(1.0, float(seconds))
+    chunks = math.ceil(seconds / 75.0)
+    batches = math.ceil(seconds / 3.0 / 20.0)
+    n = chunks + 3 * batches + (3 if mode == "full" else 0)
+    return int(math.ceil(n * 1.3)) + 2
+
+
+def check_admission(s, user: User, seconds: float, mode: str | None) -> int:
+    """Raise 402 (user text) unless the key is saved, works and has enough requests left today; returns the video's estimate."""
+    from fastapi import HTTPException
+    if not user.gemini_key_enc:
+        raise HTTPException(status_code=402, detail=NEED_KEY)
+    if user.gemini_key_status != "ok":
+        raise HTTPException(status_code=402, detail=KEY_FAILED)
+    if blocked(user):
+        raise HTTPException(status_code=402, detail=KEY_USED_UP)
+    need = estimate(seconds, mode)
+    if left(s, user) < need:
+        raise HTTPException(status_code=402, detail=NOT_ENOUGH)
+    return need
+
+
+# ---------- pacing (free keys allow only a few requests a minute) ----------
+
+_lock = threading.Lock()
+_recent: dict[str, deque] = {}
+_sleep = time.sleep   # tests replace this
+
+
+def before_request() -> None:
+    """Called before every Gemini text request of an own-key video: wait for a slot in this key's per-minute window, then count it."""
+    c = _ctx.get()
+    if not c:
+        return
+    user_id, key = c
+    t = tag(key)
+    while True:
+        with _lock:
+            q = _recent.setdefault(t, deque())
+            now = time.monotonic()
+            while q and now - q[0] >= 60.0:
+                q.popleft()
+            if len(q) < RPM:
+                q.append(now)
+                break
+            wait = 60.0 - (now - q[0]) + 0.05
+        _sleep(max(0.05, wait))
+    count(user_id)
+
+
+def on_error(kind: str, exc: Exception) -> None:
+    """text_models reports every failed request of an own-key video here: a used-up day or an invalid key stops the video at once."""
+    c = _ctx.get()
+    if not c:
+        return
+    low = str(exc).lower()
+    if kind == "quota":
+        mark_blocked(c[0])
+        raise KeyFailed("the user's Gemini key has used its free requests for today") from exc
+    if "api key not valid" in low or "api_key_invalid" in low:
+        with Session() as s:
+            s.execute(update(User).where(User.id == c[0]).values(gemini_key_status="failed", gemini_key_error=ERR_INVALID))
+            s.commit()
+        raise KeyFailed("the user's Gemini key is not valid") from exc
+
+
+# ---------- testing a key ----------
+
+def _client(key: str, timeout_ms: int):
+    from google import genai
+    from google.genai import types
+    from gemini_tts import _http_args
+    return genai.Client(api_key=key, http_options=types.HttpOptions(
+        timeout=timeout_ms, retry_options=types.HttpRetryOptions(attempts=1), **_http_args()))
+
+
+def explain(exc: Exception) -> str:
+    low = str(exc).lower()
+    if "api key not valid" in low or "api_key_invalid" in low or "invalid api key" in low:
+        return ERR_INVALID
+    if "per day" in low or "perday" in low or "per_day" in low:
+        return ERR_QUOTA
+    if "permission_denied" in low or "403" in low or "not been used" in low or "disabled" in low:
+        return ERR_DENIED
+    if "429" in low or "resource_exhausted" in low or "503" in low or "unavailable" in low or "overloaded" in low:
+        return ERR_BUSY
+    if "400" in low and "api key" in low:
+        return ERR_INVALID
+    return ERR_OTHER
+
+
+def test(key: str) -> tuple[bool, str | None]:
+    """One tiny request on the first free-tier model. (ok, user text when it failed). The request counts toward the key's day."""
+    from google.genai import types
+    import text_models
+    try:
+        resp = _client(key, TEST_TIMEOUT_MS).models.generate_content(
+            model=MODELS[0], contents="Reply with the single word OK.",
+            config=types.GenerateContentConfig(temperature=0.0, max_output_tokens=8, **text_models.thinking_off(types, True)))
+        return (True, None) if (resp.text or "").strip() else (False, ERR_OTHER)
+    except Exception as exc:
+        return False, explain(exc)
+
+
+def view(user: User) -> dict:
+    """What Profile / Create show (never the key itself)."""
+    with Session() as s:
+        res = reserved(s, user.id)
+    used = used_today(user)
+    return {"needed": needed(user), "set": bool(user.gemini_key_enc), "last4": user.gemini_key_last4,
+            "status": user.gemini_key_status, "error": user.gemini_key_error,
+            "checked_at": user.gemini_key_checked_at.isoformat() if user.gemini_key_checked_at else None,
+            "used_today": used, "reserved": res, "limit": DAILY_REQUESTS,
+            "left": 0 if blocked(user) else max(0, DAILY_REQUESTS - used - res),
+            "blocked": blocked(user), "resets_at": resets_at().isoformat()}

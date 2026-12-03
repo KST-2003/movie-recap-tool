@@ -114,8 +114,30 @@ def _http_args() -> dict:
     return {"client_args": {"transport": httpx.HTTPTransport(local_address="0.0.0.0")}}
 
 
+_user_clients: dict = {}   # (kind, key tag) -> client for a Free user's own key (user_keys.py)
+
+
+def _user_client(kind: str, timeout_ms: int):
+    """The client of the video's OWN key (Free plan), or None when the video uses ours. Never mixed: a video with a user key gets only
+    clients made with that key."""
+    import user_keys
+    key = user_keys.current_key()
+    if not key:
+        return None
+    k = (kind, user_keys.tag(key))
+    if k not in _user_clients:
+        from google import genai
+        from google.genai import types
+        _user_clients[k] = genai.Client(api_key=key, http_options=types.HttpOptions(
+            timeout=timeout_ms, retry_options=types.HttpRetryOptions(attempts=1), **_http_args()))
+    return _user_clients[k]
+
+
 def _get_client():
     global _client
+    own = _user_client("main", int(os.getenv("GEMINI_HTTP_TIMEOUT_MS", "60000")))
+    if own is not None:
+        return own
     if _client is None:
         from google import genai
         from google.genai import types
@@ -134,6 +156,9 @@ _text_client = None
 def get_text_client():
     """Client for text/transcription requests: these legitimately take longer than a voice request (default 180 s)."""
     global _text_client
+    own = _user_client("text", int(os.getenv("GEMINI_TEXT_TIMEOUT_MS", "180000")))
+    if own is not None:
+        return own
     if _text_client is None:
         from google import genai
         from google.genai import types

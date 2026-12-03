@@ -78,13 +78,16 @@ def kind(exc: Exception) -> str:
 
 
 def _set_cool(model: str, seconds: float):
+    import user_keys
+    name = user_keys.cool_prefix() + model   # a Free user's own key cools down on its own: never blocks our key
     with _lock:
-        _cool[model] = max(_cool.get(model, 0.0), time.monotonic() + seconds)
+        _cool[name] = max(_cool.get(name, 0.0), time.monotonic() + seconds)
 
 
 def _cooling(model: str) -> bool:
+    import user_keys
     with _lock:
-        return _cool.get(model, 0.0) > time.monotonic()
+        return _cool.get(user_keys.cool_prefix() + model, 0.0) > time.monotonic()
 
 
 def generate(call, *, label: str = "Gemini", order: list[str] | None = None, rounds: int | None = None,
@@ -92,7 +95,9 @@ def generate(call, *, label: str = "Gemini", order: list[str] | None = None, rou
     """call(model, thinking: bool) -> result (raise ValueError for an empty / unusable answer).
     Returns (result, model_used). Empty answers usually mean the CONTENT was refused, which other models mostly refuse too:
     after `empty_models` models answered only empty, EmptyAnswer is raised at once (the caller can split the audio)."""
-    order = order or models()
+    import user_keys
+    own_key = user_keys.current() is not None
+    order = list(user_keys.MODELS) if own_key else (order or models())   # a Free user's key: free-tier models only
     rounds = rounds or ROUNDS
     tries = tries or TRIES_PER_MODEL
     no_thinking_cfg: set[str] = set()
@@ -108,6 +113,8 @@ def generate(call, *, label: str = "Gemini", order: list[str] | None = None, rou
             for attempt in range(tries + 1):   # +1: room for the one re-ask without thinking_config
                 tried_any = True
                 try:
+                    if own_key:
+                        user_keys.before_request()   # pace to the key's per-minute limit and count it for today
                     result = call(model, model not in no_thinking_cfg)
                     if model != order[0] or rnd or attempt:
                         print(f"  {label}: answered by {model} (round {rnd + 1}, try {attempt + 1})", flush=True)
@@ -115,6 +122,8 @@ def generate(call, *, label: str = "Gemini", order: list[str] | None = None, rou
                 except Exception as exc:
                     last = exc
                     k = kind(exc)
+                    if own_key:
+                        user_keys.on_error(k, exc)   # the key's day is used up / the key is invalid: stop now (raises KeyFailed)
                     if k != "empty":
                         only_empty = False
                     short = str(exc).replace("\n", " ")[:140]

@@ -975,6 +975,32 @@ then a full-pipeline test like the budget plan.
 - Policy (Profile) + FAQ + website texts updated. Live account `freeuser` was made under the old rule (plan Free, any devices, huge minutes): switch it to Trial in Manage if it is the shared login.
 Tests: `test_plans.py` (Free Azure refused / Nara allowed / full movie Nara / one device; trial per-device time, privacy between phones, admin minutes per device), `test_trial.py`, `profile.test.jsx`.
 
+### Free plan: the user's own Gemini API key (2026-12-03, owner)
+Free-plan videos are made with the USER'S OWN Gemini API key (`backend/user_keys.py`); paid plans, trial (shared) logins, paid plans in their 7 grace days
+and admins keep using ours (`user_keys.needed`: stored plan `free` and not trial / admin).
+- **Profile** (`frontend/src/GeminiKeyCard.jsx`, shown when `/api/auth/me` has `gemini_key`): paste the key -> "Test & save" = `PUT /api/gemini-key` (one tiny
+  request on the first free-tier model; saved ONLY when it works, the old key stays otherwise), "Test key" = `POST /api/gemini-key/test`, "Remove" =
+  `DELETE /api/gemini-key`, `GET /api/gemini-key`. 10 tests / 10 min per user. Stored ENCRYPTED in `users.gemini_key_enc` (Fernet key derived from the
+  app SECRET: changing `SECRET_KEY` makes saved keys unreadable, users re-enter them); only the last 4 characters are ever sent back. Shows requests used /
+  reserved / left today and the reset time. Link to Google AI Studio; note that Google may use what is sent with a free key.
+- **Upload** (`main.create_job`): no key / last test failed / key blocked today / not enough requests left = 402 with a user text before anything is charged
+  (`NEED_KEY`, `KEY_FAILED`, `KEY_USED_UP`, `NOT_ENOUGH`). The video's requests are estimated (`user_keys.estimate`: 75 s transcription parts + pre-fit + 2 fit
+  rounds at ~20 lines a request + 3 for a full movie, +30% +2; 1 min ~7, 10 min ~52) and reserved in `params.user_key_requests` while it is queued / running.
+  Create page shows an amber notice with "Open Profile" while the key is missing / failed / used up.
+- **During the video** (`pipeline._use_user_key` sets a context variable, copied into the pipeline's thread pools): `gemini_tts._get_client` /
+  `get_text_client` return clients made with the user's key; `text_models.generate` tries only `USER_KEY_MODELS` (3.1 Flash-Lite, 3.5 Flash-Lite, 3.8 Flash),
+  paces to `USER_KEY_RPM` (10) and counts every request in `users.gemini_key_used` (Pacific day, like Google); cooldowns are kept per key (a user's quota never
+  cools our key). Google's "per day" answer blocks the key until the reset (`gemini_key_blocked_day`) and stops the video at once (`KeyFailed`; user sees
+  `KEY_USED_UP`); "API key not valid" marks it failed. NEVER falls back to our key. Tokens are recorded as `userkey/<model>`, priced 0 (cost complete).
+  The voice of a Free video is Nara on our CPU, so the key only pays for text. Free minutes (10 / 10) still apply.
+- **Limits of this design:** the daily budget is OUR count (`USER_KEY_DAILY_REQUESTS`, 500 = Flash-Lite's free daily limit when checked): Google does not
+  report a key's remaining quota, and the same key used elsewhere (another app) uses the same quota, so a video can still stop half way (minutes kept,
+  no-refund rule). Free keys allow only a few requests a minute: long videos are slower on a free key (pacing). Free keys may not reach every model.
+- These texts name Gemini / Google AI Studio on purpose (the user must create the key there), an exception to the "no provider names" rule of Profile / FAQ.
+- Tests: `test_user_keys.py` (46 checks), `src/geminiKey.test.jsx`; `test_plans.py` gives its Free account a key. NOT verified: a real free key end to end,
+  real free-tier per-minute limits on these models, Burmese texts (AI-written), the card on a phone. Existing Free accounts (e.g. live `freeuser`) cannot make
+  videos until they add a key.
+
 ### Plan end: yellow warning 7 days before, 7 grace days on the Free plan, then suspended (2026-12-03, owner)
 - **Warning:** when 7 days or less are left (`expires_at`), a yellow box (`frontend/src/PlanEndNotice.jsx`) shows on the Create page and the Profile page: "Your plan ends in N days ... After that you are on the Free plan for 7 days. If you do not renew within those 7 days, your account is suspended and all your videos and data will be lost. Contact the admin to renew." Profile header and the account box always show the days left (amber in the last 7). Usage details -> Subscription card says the same.
 - **Grace:** `db.GRACE_DAYS` (env `EXPIRY_GRACE_DAYS`, 7). `db.ended` = past the end date; `db.in_grace` = ended but before `grace_until` = end + 7 days; `db.expired` = after `grace_until` (= the old "suspended": 401 on open sessions, 403 on login, new text "...was not renewed within 7 days. Its videos and data may be deleted..."). During grace `plans.plan_of` returns **free** (Free voices, no editor) and `plans.allowance_minutes` gives the Free plan's 10 / 10 minutes (trial keeps its per-device rule); the stored `users.plan` is NOT changed, so renewing (Manage -> add months, counted from today) brings the paid plan back at once. `/api/auth/me` adds `plan_ended`, `paid_plan`, `grace_until`; the box then says "Your Plus plan has ended. You are on the Free plan until <date>...".
@@ -983,6 +1009,8 @@ Tests: `test_plans.py` (Free Azure refused / Nara allowed / full movie Nara / on
 - Policy (Profile), FAQ ("My account says it is suspended...") and the website Terms say the same. Tests: `test_expiry.py` (grace on Free, 10/10 minutes, stored plan kept, not deletable in grace, suspended after 7 days), `src/planEndNotice.test.jsx`.
 
 ## 8. Changelog
+
+- 2026-12-03: Free plan videos run on the user's own Gemini API key (Profile: test & save, requests left today; upload refused when the key cannot cover the video). GPU price override in admin Settings set to the 4090 rate.
 
 - 2026-12-03: GPU voice priced at the RTX 4090 serverless rate; live GPU cost test (voicing ~0.04 THB/min, start-ups are the cost).
 

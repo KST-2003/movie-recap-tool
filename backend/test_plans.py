@@ -60,8 +60,10 @@ with Session() as s:
             u.plan, u.device_limit = plan, 1
         if name == "fr":   # the shared TRIAL login (2026-12-03: per-device minutes moved from the Free plan to trial accounts)
             u.is_trial, u.device_limit, u.trial_device_seconds = True, 0, 120
-        if name == "ff":   # a normal Free-plan account: 10 / 10 minutes, one device
+        if name == "ff":   # a normal Free-plan account: 10 / 10 minutes, one device, its own working Gemini key (user_keys.py)
             u.daily_minutes, u.monthly_minutes = 10, 10
+            import user_keys
+            u.gemini_key_enc, u.gemini_key_last4, u.gemini_key_status = user_keys.encrypt("AIzaSyTEST-plans-key-00000000000000abcd"), "abcd", "ok"
         s.add(u)
     s.add(User(email="boss", password_hash=auth.hash_password(PW), is_admin=True, is_superadmin=True, daily_minutes=1000, monthly_minutes=100000))
     s.commit()
