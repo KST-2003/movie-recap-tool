@@ -30,8 +30,8 @@ check(c.get("/api/auth/options").json() == {"free_signup": True}, "the login pag
 r = c.post("/api/auth/signup", json={"username": "  Mg.Mg ", "password": "my-password-1", "device_id": "dev-a"}, headers={"X-Forwarded-For": "1.1.1.1"})
 body = r.json()
 check(r.status_code == 200 and body["token"] and body["email"] == "mg.mg", f"a new user signs up and is logged in at once ({r.status_code})")
-check(body["plan"] == "free" and body["gemini_key"]["needed"] and body["usage_by_key"] and not body["expires_at"],
-      "...on the Free plan, own Gemini key needed, no minute limit, no end date")
+check(body["plan"] == "free" and body["gemini_key"]["needed"] and not body["gemini_key"]["activated"] and not body["usage_by_key"] and not body["expires_at"],
+      "...on the Free plan, not activated yet (no key in use), no end date")
 with Session() as s:
     u = s.query(User).filter_by(email="mg.mg").one()
     check(u.plan == "free" and not u.is_admin and not u.is_trial and u.device_limit == 1 and u.status == "active", "stored as a normal Free account, one device")

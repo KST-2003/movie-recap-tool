@@ -122,7 +122,7 @@ export const C = {
       plansSub: 'Pick the voices you need. Pay by bank transfer; the admin team turns your plan on.',
       perMonth: '/ month', monthsLabel: '{n} months', saveLabel: 'Save {n}%',
       plansList: [
-        { id: 'free', name: 'Free', f: ['Activated by our team, uses your own Gemini API key', '{freeDay} free video minutes a day with Hla Hla, Nwe Nwe, Zayar, Kaung', 'Every other voice and the editor with credits'] },
+        { id: 'free', name: 'Free', f: ['Activated by our team one month at a time, uses your own Gemini API key', '10 credits each activated month', '{freeDay} free video minutes a day with Hla Hla, Nwe Nwe, Zayar, Kaung', 'Every other voice and the editor with credits'] },
         { id: 'plus', name: 'Plus', f: ['{credits} credits a month', 'Standard + natural narrator and character voices', 'Editor'] },
         { id: 'pro', name: 'Pro', f: ['{credits} credits a month', 'Every voice, also High quality with emotion', 'Editor'] },
       ],
@@ -272,7 +272,7 @@ export const C = {
       plansSub: 'လိုအပ်သော အသံများကို ရွေးပါ။ ဘဏ်မှ ငွေလွှဲပြီး Admin အဖွဲ့က plan ဖွင့်ပေးပါမည်။',
       perMonth: '/ လ', monthsLabel: '{n} လ', saveLabel: '{n}% သက်သာ',
       plansList: [
-        { id: 'free', name: 'အခမဲ့', f: ['ကျွန်ုပ်တို့အဖွဲ့က အသက်သွင်းပေးပြီး သင့်ကိုယ်ပိုင် Gemini API key ကို သုံးသည်', 'လှလှ၊ နွယ်နွယ်၊ ဇေယျာ၊ ကောင်း ဖြင့် တစ်ရက် ဗီဒီယို {freeDay} မိနစ် အခမဲ့', 'အခြားအသံများနှင့် Editor ကို ခရက်ဒစ်ဖြင့်'] },
+        { id: 'free', name: 'အခမဲ့', f: ['ကျွန်ုပ်တို့အဖွဲ့က တစ်ကြိမ်လျှင် တစ်လ အသက်သွင်းပေးပြီး သင့်ကိုယ်ပိုင် Gemini API key ကို သုံးသည်', 'အသက်သွင်းသော လတိုင်း ခရက်ဒစ် ၁၀', 'လှလှ၊ နွယ်နွယ်၊ ဇေယျာ၊ ကောင်း ဖြင့် တစ်ရက် ဗီဒီယို {freeDay} မိနစ် အခမဲ့', 'အခြားအသံများနှင့် Editor ကို ခရက်ဒစ်ဖြင့်'] },
         { id: 'plus', name: 'Plus', f: ['တစ်လ {credits} ခရက်ဒစ်', 'Standard + သဘာဝကျသော ဇာတ်ကြောင်းပြော နှင့် ဇာတ်ကောင် အသံများ', 'Editor'] },
         { id: 'pro', name: 'Pro', f: ['တစ်လ {credits} ခရက်ဒစ်', 'ခံစားချက်ပါ High quality အပါအဝင် အသံအားလုံး', 'Editor'] },
       ],

@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from datetime import timedelta, timezone
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import case, delete, func, select, update
 
 import alerts
 import auth
@@ -40,7 +40,7 @@ import user_keys
 import credits
 from common import media_duration, real_media_duration, tts_provider
 from guard import RequestGuard
-from db import ended as db_ended, grace_until as db_grace_until
+from db import ended as db_ended
 from db import Job, PreviewRequest, Session, User, admission_session, active_jobs, failure_wait_seconds, keeps_minutes, month_start, refund_credit, user_role, used_seconds_month, used_seconds_today, utcnow
 from voices import VOICES, VOICE_NAMES
 
@@ -165,7 +165,7 @@ def _quota(user: User) -> dict:
             "monthly_minutes": monthly_min, "month_used_seconds": round(month_used),
             "month_remaining_seconds": round(month_left), "day_remaining_seconds": round(day_left),
             "upload_blocked_seconds": 0 if user.is_admin else round(blocked),
-            "usage_by_key": user_keys.needed(user),   # Free plan: videos on the own key, credits only from activation / top-ups
+            "usage_by_key": user_keys.in_use(user),   # active Free plan: videos on the own key, credits only from activation / top-ups
             "free_video": None if free_video is None else {"daily_minutes": _free_day_minutes(), "left_seconds": round(free_video)},
             "max_upload_mb": MAX_UPLOAD_MB, "max_video_seconds": MAX_VIDEO_MINUTES * 60,   # the app trims / shrinks a video to these before uploading
             "referral_code": None if user.is_admin else referrals.code_of(user),
@@ -300,12 +300,17 @@ def owns(job: Job | None, user: User) -> bool:
     return (job.params or {}).get("trial_device") == getattr(user, "request_device", None)
 
 
+def _activation_after(spent: float):
+    """SQL value of users.activation_credit_seconds after spending `spent` credit-seconds: activation credits are used first."""
+    return case((User.activation_credit_seconds > spent, User.activation_credit_seconds - spent), else_=0.0)
+
+
 def _plan_view(user: User, device_id: str | None, ip: str) -> dict:
     """The user's plan and, on a trial (shared) account, the seconds left on THIS device (and on this network today)."""
     plan = plans.plan_of(user)
     out = {"plan": plan}
-    if db_ended(user):   # the paid plan ended: Free until grace_until, then suspended (owner, 2026-12-03)
-        out.update({"plan_ended": True, "paid_plan": user.plan or "pro", "grace_until": plans.iso(db_grace_until(user))})
+    if db_ended(user) and not plans.is_shared(user):   # the paid plan's end date passed: a Free account (not activated) until renewed
+        out.update({"plan_ended": True, "paid_plan": user.plan or "pro"})
     if plans.is_shared(user):   # trial (shared) login: seconds per device ("free" = the device's time left)
         with Session() as s:
             out["free"] = plans.free_left(s, user, device_id, ip)
@@ -839,10 +844,12 @@ def create_job(
         if active_jobs(s, user.id) >= MAX_ACTIVE_JOBS_PER_USER:
             raise HTTPException(status_code=429, detail="You already have videos processing. Wait for one to finish.")
         fresh = s.get(User, user.id)
-        if user_keys.needed(fresh):   # Free plan: activated + a working own key, and video minutes left today (checked again below)
+        if user_keys.in_use(fresh):   # active Free plan: a working own key, and video minutes left today (checked again below)
             user_keys.check_admission(s, fresh, 1.0, mode)
             if (plans.free_video_left(s, fresh) or 0) < 1 and (fresh.credit_seconds or 0) < 1:
                 raise HTTPException(status_code=402, detail=plans.FREE_DAY_USED.format(m=_free_day_minutes()))
+        elif plans.plan_of(fresh) == "free" and not plans.is_shared(fresh) and (fresh.credit_seconds or 0) < 1:
+            raise HTTPException(status_code=402, detail=user_keys.NOT_ACTIVATED)   # not active, no credits: activate or top up
 
     if video_file:
         video_path = save_upload(video_file, UPLOAD_DIR, MAX_UPLOAD_MB)
@@ -877,7 +884,8 @@ def create_job(
                     extra["trimmed_from"] = params["trimmed_from"]   # the length the user uploaded, also when the 10-minute cut came first
                 params = {**params, **extra}
             free_part = None   # Free plan: seconds of this video inside today's free minutes (the rest is paid with bought credits)
-            if user_keys.needed(user):   # Free plan: every video runs on the user's own Gemini key (never ours)
+            if user_keys.in_use(user):   # active Free plan: every video runs on the user's own Gemini key (never ours)
+                params = {**params, "user_key": True}   # the Free rates (Nara 0) apply to own-key videos only (credits.rate)
                 left = plans.free_video_left(s, user) or 0.0   # today's free video minutes (admin Settings, 10)
                 paid_rate = credits.RATES[credits.kind_of(params)]   # credit-seconds per video second past the free minutes
                 have = max(0.0, user.credit_seconds or 0.0)
@@ -909,6 +917,8 @@ def create_job(
             if credit_part > 0:
                 have = max(0.0, s.get(User, user.id).credit_seconds or 0.0)
                 if have + 1e-6 < credit_part:
+                    if plans.plan_of(user) == "free" and not user_keys.in_use(user) and not plans.is_shared(user) and have < 1:
+                        raise HTTPException(status_code=402, detail=user_keys.NOT_ACTIVATED)
                     raise HTTPException(status_code=402, detail=(
                         "Your available credits are not enough for this video. Please top up credits to make it."))
             cap = runtime_settings.global_daily_minutes()
@@ -923,7 +933,8 @@ def create_job(
             logo_key = storage.put(logo_path, "logos") if logo_path else None
             if credit_part > 0:   # take the bought minutes in the same step (a second upload at the same moment cannot spend them twice)
                 taken = s.execute(update(User).where(User.id == user.id, User.credit_seconds >= credit_part - 1e-6)
-                                  .values(credit_seconds=User.credit_seconds - credit_part)).rowcount
+                                  .values(credit_seconds=User.credit_seconds - credit_part,
+                                          activation_credit_seconds=_activation_after(credit_part))).rowcount
                 if not taken:
                     raise HTTPException(status_code=402, detail="Your available credits are not enough for this video. Please top up credits to make it.")
             s.add(Job(id=job_id, user_id=user.id, status="queued", params=params, data={},
@@ -1365,6 +1376,11 @@ def rerender(job_id: str, body: RerenderBody, user: User = Depends(auth.current_
             raise HTTPException(status_code=400, detail="A free fallback is only available for an unchanged device-rendered video.")
     params = dict(job.params or {})
     params["plan"] = plans.plan_of(user)   # the plan NOW decides e.g. whether a GPU failure may fall back (pipeline)
+    if user_keys.in_use(user):   # the edit runs on the user's own key only while the Free plan is active; otherwise on ours, with credits
+        params["user_key"] = True
+    else:
+        params.pop("user_key", None)
+    params.pop("user_key_requests", None)
     for k in ("free_seconds", "free_device_row", "free_ip", "trimmed_reason"):   # trial_device stays: the edit belongs to the same device
         params.pop(k, None)   # an edit charges no free-device seconds (the free plan cannot edit at all)
     params.pop("fallback", None)
@@ -1446,7 +1462,8 @@ def rerender(job_id: str, body: RerenderBody, user: User = Depends(auth.current_
             charged = cost - credit_part
             if credit_part > 0:
                 taken = s.execute(update(User).where(User.id == user.id, User.credit_seconds >= credit_part - 1e-6)
-                                  .values(credit_seconds=User.credit_seconds - credit_part)).rowcount
+                                  .values(credit_seconds=User.credit_seconds - credit_part,
+                                          activation_credit_seconds=_activation_after(credit_part))).rowcount
                 if not taken:
                     raise HTTPException(status_code=402, detail="Your available credits are not enough for this edit. Please top up credits to make it.")
         params["video_seconds"] = round(float(project.get("source_duration") or 0), 2)   # the real length (the charge is in credits)

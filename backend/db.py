@@ -73,6 +73,11 @@ class User(Base):
     # payment). Activation opens the key box and adds the activation credits; a key that passed its test is LOCKED (the user cannot
     # change or remove it) until the admin allows one change (gemini_key_editable).
     free_activated_at = Column(DateTime(timezone=True))
+    # Owner, 2026-12-04: activation is for ONE MONTH (500 THB a month): free_active_until = activation + 1 month. After it the key is
+    # removed, the key box disappears and the unused activation credits expire (plans.lapse_free); the admin activates again after the
+    # next payment. activation_credit_seconds = the part of credit_seconds that came from the activation (spent first, expires with it).
+    free_active_until = Column(DateTime(timezone=True))
+    activation_credit_seconds = Column(Float, default=0.0, nullable=False)
     gemini_key_editable = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime(timezone=True), default=utcnow)
 
@@ -84,7 +89,7 @@ def user_role(user: "User") -> str:
 
 STATUSES = ("active", "paused", "deactivated", "banned")
 TRIAL_MESSAGE = "This is a trial account, so videos cannot be made with it. Please ask the admin to upgrade your account."
-EXPIRED_MESSAGE = "Your account is suspended: its plan ended and was not renewed within 7 days. Its videos and data may be deleted. Please contact the admin to renew it."
+EXPIRED_MESSAGE = "This trial account has ended. Please contact the admin."
 
 
 def add_months(start: datetime, months: int) -> datetime:
@@ -95,9 +100,9 @@ def add_months(start: datetime, months: int) -> datetime:
     return start.replace(year=year, month=month, day=min(start.day, calendar.monthrange(year, month)[1]))
 
 
-# Owner, 2026-12-03: after the end date an account is on the FREE plan for GRACE_DAYS (7); not renewed by then = suspended
-# (login refused), and the admin may delete it with all its videos and data. Renewing (Manage -> add months) ends it at once.
-GRACE_DAYS = max(0, int(os.getenv("EXPIRY_GRACE_DAYS", "7")))
+# Owner, 2026-12-04 (replaces the 7 grace days + suspension): when a Plus / Pro plan's end date passes, the account simply becomes a
+# Free account that is NOT activated (plans.plan_of): no plan credits, no own key; bought credits keep working on our key. Nothing is
+# suspended or deleted; renewing (Manage -> add months) brings the paid plan back at once. Only a TRIAL (shared) login is closed at its end.
 
 
 def _end(user: "User") -> datetime | None:
@@ -112,20 +117,9 @@ def ended(user: "User", now: datetime | None = None) -> bool:
     return end is not None and end <= (now or utcnow())
 
 
-def grace_until(user: "User") -> datetime | None:
-    end = _end(user)
-    return end + timedelta(days=GRACE_DAYS) if end is not None else None
-
-
-def in_grace(user: "User", now: datetime | None = None) -> bool:
-    """Ended, but still inside the 7 days on the Free plan."""
-    return ended(user, now) and not expired(user, now)
-
-
 def expired(user: "User", now: datetime | None = None) -> bool:
-    """Ended AND the grace days are over: the account is suspended (login refused)."""
-    until = grace_until(user)
-    return until is not None and until <= (now or utcnow())
+    """Login refused: only a trial (shared) login whose end date passed. Other accounts never close at their end date (see above)."""
+    return bool(user.is_trial) and ended(user, now)
 
 
 def set_status(user: "User", status: str, reason: str | None = None):
@@ -295,12 +289,17 @@ for _col, _ddl in (("is_superadmin", "is_superadmin BOOLEAN NOT NULL DEFAULT 0" 
                    ("gemini_key_status", "gemini_key_status VARCHAR(8)"), ("gemini_key_error", "gemini_key_error VARCHAR(300)"),
                    ("gemini_key_checked_at", "gemini_key_checked_at TIMESTAMP"), ("gemini_key_day", "gemini_key_day VARCHAR(10)"),
                    ("gemini_key_used", "gemini_key_used INTEGER NOT NULL DEFAULT 0"), ("gemini_key_blocked_day", "gemini_key_blocked_day VARCHAR(10)"), ("gemini_key_limit", "gemini_key_limit INTEGER"),
-                   ("free_activated_at", "free_activated_at TIMESTAMP"), ("gemini_key_editable", "gemini_key_editable BOOLEAN NOT NULL DEFAULT FALSE")):
+                   ("free_activated_at", "free_activated_at TIMESTAMP"), ("gemini_key_editable", "gemini_key_editable BOOLEAN NOT NULL DEFAULT FALSE"),
+                   ("free_active_until", "free_active_until TIMESTAMP"), ("activation_credit_seconds", "activation_credit_seconds FLOAT NOT NULL DEFAULT 0")):
     if _col not in _user_cols:
         with engine.begin() as _conn:
             _conn.execute(text(f"ALTER TABLE users ADD COLUMN {_ddl}"))
             if _col == "free_activated_at":   # Free accounts that already had a working key keep working (they were set up before activation existed)
                 _conn.execute(text("UPDATE users SET free_activated_at = created_at WHERE plan = 'free' AND gemini_key_enc IS NOT NULL"))
+            if _col == "free_active_until":   # accounts activated before the monthly rule: one month from their activation
+                for _uid, _at in _conn.execute(text("SELECT id, free_activated_at FROM users WHERE free_activated_at IS NOT NULL")).all():
+                    _at = datetime.fromisoformat(str(_at)) if not isinstance(_at, datetime) else _at
+                    _conn.execute(text("UPDATE users SET free_active_until = :u WHERE id = :i"), {"u": add_months(_at, 1), "i": _uid})
             if _col == "status":   # accounts disabled before statuses existed become "deactivated"
                 _conn.execute(text("UPDATE users SET status = 'deactivated' WHERE is_active = 0 OR is_active = false" if not DATABASE_URL.startswith("sqlite")
                                    else "UPDATE users SET status = 'deactivated' WHERE is_active = 0"))

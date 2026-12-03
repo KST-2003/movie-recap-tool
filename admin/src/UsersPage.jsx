@@ -247,12 +247,13 @@ function EditSheet({ user, me, superadmin, onClose, onSaved, onCredentials, defa
   const otherCode = !referral && user.has_referral;   // set with another admin's code: this admin may not see whose
   const extend = (body, ask) => { if (ask && !window.confirm(ask)) return; run(async () => { const { data } = await axios.patch(`/api/admin/users/${user.id}`, body); setExpires(data.expires_at || null); }); };
   const [activated, setActivated] = useState(!!user.free_activated);
+  const [activeUntil, setActiveUntil] = useState(user.free_active_until || null);
   const [keyChange, setKeyChange] = useState(!!user.key_change);
   const freeKey = !user.is_admin && !user.is_trial && (user.plan || 'pro') === 'free';
   const activate = (on) => {
-    if (on && !window.confirm(tr('Activate this Free account? Do this after the 500 THB entry payment. The activation credits from Settings are added once.'))) return;
-    if (!on && !window.confirm(tr('Take back the activation? The user cannot make videos until you activate it again (credits already added stay).'))) return;
-    run(async () => { const { data } = await axios.patch(`/api/admin/users/${user.id}`, { free_activate: on }); setActivated(!!data.free_activated); setKeyChange(!!data.key_change); setCredit(data.credit_minutes || 0); });
+    if (on && !window.confirm(tr('Activate this Free account for one month? Do this after the 500 THB monthly payment. The activation credits from Settings are added and expire with the month.'))) return;
+    if (!on && !window.confirm(tr('End the activation now? The key is removed and unused activation credits expire (bought credits stay).'))) return;
+    run(async () => { const { data } = await axios.patch(`/api/admin/users/${user.id}`, { free_activate: on }); setActivated(!!data.free_activated); setActiveUntil(data.free_active_until || null); setKeyChange(!!data.key_change); setCredit(data.credit_minutes || 0); });
   };
   const allowKeyChange = (on) => run(async () => { const { data } = await axios.patch(`/api/admin/users/${user.id}`, { key_change: on }); setKeyChange(!!data.key_change); });
   const [addMin, setAddMin] = useState('');
@@ -329,10 +330,10 @@ function EditSheet({ user, me, superadmin, onClose, onSaved, onCredentials, defa
         {freeKey && (
           <div className="rounded-2xl border border-violet-100 p-3" data-testid="free-activation">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-medium">{tr('Free plan activation')}: {activated ? <span className="text-emerald-600">{tr('Activated')}</span> : <span className="text-amber-600">{tr('Not activated')}</span>}</p>
-              <button type="button" className={activated ? btnGhost : btnPrimary} disabled={busy || locked} onClick={() => activate(!activated)}>{activated ? tr('Take back') : tr('Activate')}</button>
+              <p className="text-sm font-medium">{tr('Free plan activation')}: {activated ? <span className="text-emerald-600">{tr('Activated')}{activeUntil ? ` · ${tr('Active until {d}', { d: fmtDay(activeUntil) })}` : ''}</span> : <span className="text-amber-600">{tr('Not activated')}</span>}</p>
+              <button type="button" className={activated ? btnGhost : btnPrimary} disabled={busy || locked} onClick={() => activate(!activated)}>{activated ? tr('End now') : tr('Activate')}</button>
             </div>
-            <p className="mt-1 text-[11px] text-ink-faint">{tr('A new Free account makes nothing until you activate it (after the 500 THB entry payment). Activation opens the Gemini API key box in the app and adds the activation credits set in Settings.')}</p>
+            <p className="mt-1 text-[11px] text-ink-faint">{tr('Activation lasts one month (500 THB a month). It opens the Gemini API key box in the app and adds the activation credits set in Settings. When the month ends, the key is removed, unused activation credits expire, and the user asks you to activate again.')}</p>
             {activated && (
               <div className="mt-3 border-t border-violet-100 pt-3">
                 <p className="text-xs text-ink-soft">{tr('Gemini API key')}: {user.gemini_key ? <span className="font-mono text-ink">••••{user.gemini_key.last4}</span> : tr('Not added')}{user.gemini_key && user.gemini_key.status !== 'ok' ? ` · ${tr('Not working')}` : ''}</p>
@@ -428,7 +429,7 @@ export default function UsersPage({ me, superadmin, openJobsFor }) {
     {!u.is_admin && !u.is_trial && <PlanTag plan={u.plan} />}
     {u.referral && <span className="inline-flex items-center gap-1 rounded-full bg-pink-500/10 px-2 py-0.5 text-[11px] text-pink-600" title={u.referral.code}><Gift size={11} />{superadmin ? u.referral.admin_label : u.referral.code}</span>}
     {u.status !== 'active' && <StatusChip status={u.status} />}
-    {u.in_grace ? <span className="inline-block rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] text-amber-700">{tr('ended · Free until {d}, then suspended', { d: fmtDay(u.grace_until) })}</span>
+    {u.plan_ended ? <span className="inline-block rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] text-amber-700">{tr('plan ended {d} · now Free', { d: fmtDay(u.expires_at) })}</span>
      : u.expired ? <span className="inline-block rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] text-rose-600">{tr('suspended · ended {d}', { d: fmtDay(u.expires_at) })}</span>
       : u.expires_at && !u.is_admin ? <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] ${daysLeft(u.expires_at) <= 7 ? 'bg-amber-500/15 text-amber-700' : 'bg-violet-50 text-ink-soft'}`}>{tr('until {d}', { d: fmtDay(u.expires_at) })}</span> : null}
   </>);

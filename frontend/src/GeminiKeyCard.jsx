@@ -15,13 +15,13 @@ export default function GeminiKeyCard({ apiBase, info, onChanged }) {
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState(null);   // {ok, text}
   if (!info?.needed) return null;
-  if (info.activated === false) {   // a new Free account: the key box opens after the admin activates it (500 THB entry payment)
+  if (info.activated === false) {   // the key box opens while the admin has activated the account for this month (500 THB a month)
     return (
       <section className="rounded-3xl border border-amber-200 bg-amber-50 p-4 sm:p-5 shadow-card" data-testid="gemini-key-card">
-        <h3 className="text-sm font-semibold text-amber-900">{L('Activate your Free account', 'Free အကောင့်ကို အသက်သွင်းရန်')}</h3>
+        <h3 className="text-sm font-semibold text-amber-900">{L('Activate your Free plan', 'Free plan ကို အသက်သွင်းရန်')}</h3>
         <p className="mt-1 text-xs leading-relaxed text-amber-900" data-testid="not-activated">
-          {L('Your Free account is not activated yet. Please contact the admin to activate it; then add your own Gemini API key here to start making videos.',
-            'သင်၏ Free အကောင့်ကို မအသက်သွင်းရသေးပါ။ Admin ကို ဆက်သွယ်၍ အသက်သွင်းခိုင်းပါ။ ထို့နောက် ဗီဒီယိုစတင်ပြုလုပ်ရန် ဤနေရာတွင် သင့်ကိုယ်ပိုင် Gemini API key ကို ထည့်ပါ။')}
+          {L('Your Free plan is not active. Pay 500 THB and ask the admin to activate it for one month: you can then add your own Gemini API key here and get 10 credits for that month. You can also make videos with bought credits at the normal rates.',
+            'သင်၏ Free plan ကို အသက်သွင်းမထားပါ။ ၅၀၀ ဘတ် ပေးချေပြီး တစ်လ အသက်သွင်းပေးရန် admin ကို ဆက်သွယ်ပါ။ ထို့နောက် ဤနေရာတွင် ကိုယ်ပိုင် Gemini API key ထည့်နိုင်ပြီး ထိုလအတွက် ခရက်ဒစ် ၁၀ ရပါမည်။ ဝယ်ထားသော ခရက်ဒစ်ဖြင့်လည်း ပုံမှန်နှုန်းဖြင့် ဗီဒီယို ပြုလုပ်နိုင်ပါသည်။')}
         </p>
       </section>
     );
@@ -60,6 +60,14 @@ export default function GeminiKeyCard({ apiBase, info, onChanged }) {
         {L('On the Free plan your videos are made with your own free Gemini API key. Get one free at Google AI Studio, then paste it here. We test it before saving and keep it encrypted.',
           'Free plan တွင် သင်၏ဗီဒီယိုများကို သင့်ကိုယ်ပိုင် အခမဲ့ Gemini API key ဖြင့် ပြုလုပ်ပါသည်။ Google AI Studio တွင် အခမဲ့ရယူပြီး ဤနေရာတွင် ထည့်ပါ။ မသိမ်းမီ စမ်းသပ်ပြီး encrypt လုပ်၍ သိမ်းဆည်းပါသည်။')}
       </p>
+      {info.active_until && (
+        <p className="mt-2 rounded-2xl bg-violet-50 px-3 py-2 text-xs text-ink-soft" data-testid="active-until">
+          {L(`Free plan active until ${new Date(info.active_until).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}`,
+            `Free plan အသက်ဝင်သည့် နောက်ဆုံးရက် ${new Date(info.active_until).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}`)}
+          {info.activation_credits > 0 && L(` · ${info.activation_credits} activation credits left`, ` · အသက်သွင်း ခရက်ဒစ် ${info.activation_credits} ကျန်`)}
+          {L('. After that the key is removed and unused activation credits expire.', '။ ထို့နောက် key ကို ဖယ်ရှားပြီး မသုံးရသေးသော အသက်သွင်း ခရက်ဒစ်များ ကုန်ဆုံးပါမည်။')}
+        </p>
+      )}
       <a href={AISTUDIO} target="_blank" rel="noreferrer" className="mt-1 inline-block text-xs font-semibold text-violet-600 hover:underline">{L('Get a free key at Google AI Studio →', 'Google AI Studio တွင် အခမဲ့ key ရယူရန် →')}</a>
 
       {info.set && (

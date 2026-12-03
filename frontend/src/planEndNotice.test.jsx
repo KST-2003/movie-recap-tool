@@ -15,16 +15,22 @@ describe('plan end notice', () => {
     expect(planEndState({})).toBeNull();
     expect(planEndState({ is_admin: true, expires_at: iso(DAY) })).toBeNull();
   });
-  it('yellow box with days left and the data-loss warning within 7 days', () => {
+  it('yellow box within 7 days: the plan becomes Free, nothing is deleted', () => {
     render(<LangProvider><PlanEndNotice account={{ plan: 'pro', expires_at: iso(3 * DAY - 1000) }} /></LangProvider>);
     expect(screen.getByTestId('plan-end-notice').textContent).toMatch(/ends in 3 days/);
-    expect(screen.getByTestId('plan-end-notice').textContent).toMatch(/Free plan for 7 days.*all your videos and data will be lost/);
+    expect(screen.getByTestId('plan-end-notice').textContent).toMatch(/Free account that is not activated.*nothing is deleted/);
   });
-  it('during the grace days: on the Free plan until the grace date', () => {
-    const st = planEndState({ plan: 'free', plan_ended: true, paid_plan: 'plus', expires_at: iso(-DAY), grace_until: iso(6 * DAY - 1000) });
-    expect(st.ended).toBe(true);
-    expect(st.days).toBe(6);
-    render(<LangProvider><PlanEndNotice account={{ plan: 'free', plan_ended: true, paid_plan: 'plus', expires_at: iso(-DAY), grace_until: iso(6 * DAY - 1000) }} /></LangProvider>);
-    expect(screen.getByTestId('plan-end-notice').textContent).toMatch(/Plus plan has ended.*Free plan until/);
+  it('after the end: a Free account, bought credits keep working, no suspension', () => {
+    const acc = { plan: 'free', plan_ended: true, paid_plan: 'plus', expires_at: iso(-30 * DAY) };
+    expect(planEndState(acc).ended).toBe(true);
+    render(<LangProvider><PlanEndNotice account={acc} /></LangProvider>);
+    const t = screen.getByTestId('plan-end-notice').textContent;
+    expect(t).toMatch(/Plus plan has ended.*bought credits/);
+    expect(t).not.toMatch(/suspend/);
+  });
+  it('a Free plan month ending: the key is removed and activation credits expire', () => {
+    render(<LangProvider><PlanEndNotice account={{ plan: 'free', gemini_key: { needed: true, activated: true, active_until: iso(2 * DAY - 1000) } }} /></LangProvider>);
+    expect(screen.getByTestId('plan-end-notice').textContent).toMatch(/Free plan ends in 2 days.*key is removed.*500 THB/);
+    expect(planEndState({ plan: 'free', gemini_key: { active_until: iso(20 * DAY) } })).toBeNull();
   });
 });

@@ -59,24 +59,24 @@ def set_end(uid, when):
         s.commit()
 
 
-# ---- grace: 7 days on the Free plan after the end date (owner, 2026-12-03) ----
+# ---- end date (owner, 2026-12-04): the account becomes a Free account that is NOT activated; never suspended ----
 set_end(amy, utcnow() - timedelta(minutes=1))
 r = c.get("/api/auth/me", headers=H)
 me = r.json()
-ok(r.status_code == 200 and me["plan"] == "free" and me.get("plan_ended") is True and me.get("paid_plan") == "pro", "just after the end date the account still works, on the Free plan")
-ok(6.9 <= days_left(me["grace_until"]) <= 7.01 and me["daily_minutes"] == 10 and me["monthly_minutes"] == 10, "for 7 days, with the Free plan's minutes")
-ok(login("amy", pw).status_code == 200, "logging in still works during the grace days")
+ok(r.status_code == 200 and me["plan"] == "free" and me.get("plan_ended") is True and me.get("paid_plan") == "pro", "just after the end date the account works, on the Free plan")
+ok(me["daily_minutes"] == 0 and me["monthly_minutes"] == 0 and "grace_until" not in me, "...with no plan credits (bought credits only)")
 row = [u for u in c.get("/api/admin/users?q=amy", headers=B).json()["items"] if u["email"] == "amy"][0]
-ok(row["in_grace"] is True and row["expired"] is False and row["plan"] == "pro", "admin list: in grace, not suspended, the STORED plan is still shown")
-ok(c.delete(f"/api/admin/users/{amy}", headers=B).status_code == 400, "an account in its grace days cannot be deleted yet")
-set_end(amy, utcnow() - timedelta(days=7, minutes=1))
-r = c.get("/api/auth/me", headers=H)
-ok(r.status_code == 401 and "not renewed within 7 days" in r.json()["detail"], "after the 7 grace days an open session is stopped with a clear text")
-r = login("amy", pw)
-ok(r.status_code == 403 and "suspended" in r.json()["detail"], "and a new login is refused (suspended)")
-ok(login("amy", "wrong-password").status_code == 401 and "Wrong" in login("amy", "wrong-password").json()["detail"], "a wrong password still only says wrong password")
-row = [u for u in c.get("/api/admin/users?q=amy", headers=B).json()["items"] if u["email"] == "amy"][0]
-ok(row["expired"] is True, "the admin list marks the account as expired")
+ok(row["plan_ended"] is True and row["expired"] is False and row["plan"] == "pro", "admin list: plan ended, not suspended, the STORED plan is still shown")
+set_end(amy, utcnow() - timedelta(days=40))
+ok(c.get("/api/auth/me", headers=H).status_code == 200 and login("amy", pw).status_code == 200, "40 days later: still no suspension, login works")
+ok(c.delete(f"/api/admin/users/{amy}", headers=B).status_code == 400, "an ended (still active) account is not deletable without suspending it first")
+with Session() as s:
+    tr = User(email="tri", password_hash=auth.hash_password(pw), is_trial=True, plan="free", expires_at=utcnow() - timedelta(minutes=1))
+    s.add(tr); s.commit()
+    HT = {"Authorization": f"Bearer {auth.make_token(tr)}"}
+r = c.get("/api/auth/me", headers=HT)
+ok(r.status_code == 401 and r.json()["detail"] == db.EXPIRED_MESSAGE, "a TRIAL (shared) login is closed at its end date")
+ok(login("tri", pw).status_code == 403, "...and a new trial login is refused")
 
 r = c.patch(f"/api/admin/users/{amy}", headers=B, json={"extend_months": 1}).json()
 ok(27 <= days_left(r["expires_at"]) <= 32 and r["expired"] is False, "renewing an EXPIRED account counts from today")
@@ -123,7 +123,9 @@ ok(log.target_label == "amy" and log.details["videos"] == 1 and log.details["top
 ok(login("amy", pw).status_code == 401, "the deleted login no longer exists")
 ok(c.post("/api/admin/users", headers=B, json={"username": "amy"}).status_code == 200, "the username is free again")
 set_end(r0["id"], utcnow() - timedelta(days=8))
-ok(c.delete(f"/api/admin/users/{r0['id']}", headers=B).status_code == 200, "an account whose time has ended counts as suspended: it can be deleted")
+ok(c.delete(f"/api/admin/users/{r0['id']}", headers=B).status_code == 400, "an account whose time has ended is NOT suspended: it cannot be deleted as it is")
+c.patch(f"/api/admin/users/{r0['id']}", headers=B, json={"status": "paused"})
+ok(c.delete(f"/api/admin/users/{r0['id']}", headers=B).status_code == 200, "...after suspending it, it can")
 c.patch(f"/api/admin/users/{ra['id']}", headers=B, json={"status": "paused"})
 with Session() as s:
     s.add(User(email="helper2", password_hash="x", is_admin=True)); s.commit()

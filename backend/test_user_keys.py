@@ -12,7 +12,8 @@ Run: python test_user_keys.py"""
 import os
 import subprocess
 import tempfile
-from datetime import timedelta
+from datetime import timedelta, timezone
+from sqlalchemy import update
 
 tmp = tempfile.mkdtemp()
 os.environ.update(DATA_DIR=f"{tmp}/data", UPLOAD_DIR=f"{tmp}/up", OUTPUT_DIR=f"{tmp}/out", TTS_PROVIDER="fake", DUB_PROVIDER="gemini",
@@ -32,7 +33,7 @@ import pipeline  # noqa: E402
 import text_models  # noqa: E402
 import usage  # noqa: E402
 import user_keys  # noqa: E402
-from db import Job, Session, User, utcnow  # noqa: E402
+from db import AuditLog, Job, Session, User, utcnow  # noqa: E402
 
 jobs_queue.enqueue = lambda job_id: None
 nara_tts.enabled = lambda: True
@@ -63,7 +64,7 @@ with Session() as s:
         u = User(email=name, password_hash=auth.hash_password(PW), daily_minutes=1000, monthly_minutes=100000, plan=plan)
         if name == "trial":
             u.is_trial = True
-        if name == "grace":   # paid plan ended 2 days ago: Free for the 7 grace days
+        if name == "grace":   # paid plan ended 2 days ago: a Free account that is not activated (credits only, our key)
             u.expires_at = utcnow() - timedelta(days=2)
         s.add(u)
     s.add(User(email="boss", password_hash=auth.hash_password(PW), is_admin=True, is_superadmin=True, plan="free"))
@@ -108,7 +109,7 @@ check(abs(user("free").credit_seconds - 300 * 60) < 1e-6, "...and the activation
 c.patch(f"/api/admin/users/{U['free'].id}", json={"free_activate": True}, headers=H["boss"])
 check(abs(user("free").credit_seconds - 300 * 60) < 1e-6, "activating twice does not add the credits twice")
 S.update(free_activation_credits=None)
-check(S.free_activation_credits() == 0, "the activation credits default to 0")
+check(S.free_activation_credits() == 10, "the activation credits default to 10")
 check(c.patch(f"/api/admin/users/{U['plus'].id}", json={"free_activate": False}, headers=H["boss"]).status_code == 200, "nothing to take back on a paid account")
 r = upload()
 check(r.status_code == 402 and r.json()["detail"] == user_keys.NEED_KEY, "activated but no key: still nothing (never our key)")
@@ -226,7 +227,18 @@ r = upload(who="trial")
 check(r.status_code == 200, "the trial login still makes videos on our key")
 with Session() as s:
     check(not s.get(Job, r.json()["job_id"]).params.get("user_key"), "...and its video is not marked own-key")
-check(upload(who="grace").status_code == 200, "a paid plan in its grace days makes videos without a key")
+r = upload(who="grace")
+check(r.status_code == 402 and r.json()["detail"] == user_keys.NOT_ACTIVATED, "a paid plan past its end date, no credits: refused (activate or top up)")
+with Session() as s:
+    s.get(User, U["grace"].id).credit_seconds = 100 * 60
+    s.commit()
+r = upload(who="grace")
+check(r.status_code == 200, f"...with bought credits it makes videos on OUR key ({r.status_code} {r.text[:90]})")
+with Session() as s:
+    j = s.get(Job, r.json()["job_id"])
+    check(not j.params.get("user_key") and j.credit_seconds == 30 * 2, "...not own-key, Nara at the normal 2 credits a minute")
+    j.status = "done"
+    s.commit()
 user_keys.mark_blocked(U["free"].id)
 r = upload()
 check(r.status_code == 402 and r.json()["detail"] == user_keys.KEY_USED_UP, "after Google said the key's day is used up: nothing until the reset")
@@ -303,6 +315,63 @@ except user_keys.KeyFailed:
     check(True, "a video whose key was removed while it waited fails instead of using our key")
 
 # ---------------------------------------------------------------- 6. editing on the Free plan needs the working key too
-check(c.get("/api/admin/settings", headers=H["boss"]).json().get("free_activation_credits") == 0, "activation credits are an admin setting")
+check(c.get("/api/admin/settings", headers=H["boss"]).json().get("free_activation_credits") == 10, "activation credits are an admin setting")
+
+# ---------------------------------------------------------------- 7. activation is for ONE month (owner, 2026-12-04)
+import plans  # noqa: E402
+with Session() as s:
+    s.add(User(email="monthly", password_hash=auth.hash_password(PW), daily_minutes=0, monthly_minutes=0, plan="free", credit_seconds=5 * 60))
+    s.commit()
+    mid = s.query(User).filter_by(email="monthly").one().id
+    H["monthly"] = {"Authorization": f"Bearer {auth.make_token(s.get(User, mid))}"}
+U["monthly"] = user("monthly")
+r = c.patch(f"/api/admin/users/{mid}", json={"free_activate": True}, headers=H["boss"]).json()
+m = user("monthly")
+until = m.free_active_until if m.free_active_until.tzinfo else m.free_active_until.replace(tzinfo=timezone.utc)
+check(r["free_activated"] is True and 27 <= (until - utcnow()).days <= 31, "activation lasts one month")
+check(abs(m.credit_seconds - 15 * 60) < 1e-6 and abs(m.activation_credit_seconds - 10 * 60) < 1e-6, "...and adds 10 activation credits (5 bought stay)")
+g = c.get("/api/gemini-key", headers=H["monthly"]).json()
+check(g["activated"] and g["can_edit"] and g["active_until"] and g["activation_credits"] == 10, "/gemini-key shows the month and the activation credits")
+user_keys.test = lambda k: (True, None)
+check(c.put("/api/gemini-key", json={"key": KEY}, headers=H["monthly"]).status_code == 200, "the user adds a key during the month")
+check(c.get("/api/auth/me", headers=H["monthly"]).json()["usage_by_key"] is True, "...and its videos run on the own key")
+with Session() as s:   # spend 4 credits: activation credits go first
+    s.execute(update(User).where(User.id == mid).values(credit_seconds=User.credit_seconds - 240, activation_credit_seconds=main._activation_after(240)))
+    s.commit()
+check(abs(user("monthly").activation_credit_seconds - 6 * 60) < 1e-6, "spending uses the activation credits first")
+with Session() as s:   # the month ends
+    s.get(User, mid).free_active_until = utcnow() - timedelta(minutes=1)
+    s.commit()
+me = c.get("/api/auth/me", headers=H["monthly"]).json()
+m = user("monthly")
+check(m.gemini_key_enc is None and m.free_activated_at is None and m.free_active_until is None, "after the month: the key is removed and activation ends")
+check(abs(m.credit_seconds - 5 * 60) < 1e-6 and m.activation_credit_seconds == 0, "...the 6 unused activation credits expire, the 5 bought stay")
+check(me["gemini_key"]["activated"] is False and me["gemini_key"]["can_edit"] is False and me["usage_by_key"] is False, "...the key box is gone")
+check(c.put("/api/gemini-key", json={"key": KEY}, headers=H["monthly"]).json().get("detail") == user_keys.NOT_ACTIVATED, "...and a key cannot be added")
+with Session() as s:
+    check(s.query(AuditLog).filter_by(action="free.lapse", target_id=str(mid)).count() == 1, "...written in the audit log")
+r = upload(who="monthly")
+check(r.status_code == 200, f"bought credits still make videos, on our key ({r.status_code} {r.text[:90]})")
+with Session() as s:
+    j = s.get(Job, r.json()["job_id"])
+    check(not j.params.get("user_key") and abs(j.credit_seconds - 60) < 1e-6, "...at the normal rate (Nara 2 a minute)")
+    j.status = "done"
+    s.add(j)
+    s.get(User, mid).credit_seconds = 0
+    s.commit()
+r = upload(who="monthly")
+check(r.status_code == 402 and r.json()["detail"] == user_keys.NOT_ACTIVATED, "no credits and not active: ask the admin to activate (or top up)")
+c.patch(f"/api/admin/users/{mid}", json={"free_activate": True}, headers=H["boss"])
+m = user("monthly")
+check(user_keys.activated(m) and abs(m.credit_seconds - 10 * 60) < 1e-6 and m.gemini_key_editable, "the admin activates again: a new month, 10 credits, the key box opens")
+c.patch(f"/api/admin/users/{mid}", json={"free_activate": False}, headers=H["boss"])
+m = user("monthly")
+check(not user_keys.activated(m) and m.credit_seconds == 0 and m.activation_credit_seconds == 0, "turning activation off takes the activation credits back")
+with Session() as s:
+    busy = s.get(User, mid)
+    busy.free_activated_at, busy.free_active_until, busy.gemini_key_enc = utcnow(), utcnow() - timedelta(minutes=1), user_keys.encrypt(KEY)
+    s.add(Job(id="busy0000mo", user_id=mid, status="running", params={"user_key": True}, data={}))
+    s.commit()
+check(plans.lapse_free(mid) is False and user("monthly").gemini_key_enc, "the key is not removed while an own-key video is still running")
 print("ALL OK" if not FAILS else f"{len(FAILS)} FAILED: {FAILS}")
 raise SystemExit(1 if FAILS else 0)

@@ -20,13 +20,13 @@ import capacity
 import usage as usage_log
 from . import settings as runtime_settings
 import storage
-from db import STATUSES as USER_STATUSES, add_months, expired, in_grace, grace_until, AuditLog, ReferralCode, user_role, Job, Session, TopupRequest, UnlockRequest, User, UserDevice, month_start, set_status, update_job, used_seconds_month, used_seconds_today, utcnow
+from db import STATUSES as USER_STATUSES, add_months, ended, expired, AuditLog, ReferralCode, user_role, Job, Session, TopupRequest, UnlockRequest, User, UserDevice, month_start, set_status, update_job, used_seconds_month, used_seconds_today, utcnow
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 STATUSES = ("queued", "running", "done", "error", "cancelled")
 AUDIT_ACTIONS = ("user.create", "user.update", "user.device", "topup.approve", "topup.reject", "credit.adjust", "job.cancel", "settings.update",
                  "user.delete", "user.self_delete", "post.create", "post.update", "post.delete", "preset.create", "preset.update", "preset.delete",
-                 "unlock.approve", "unlock.reject", "referral.create", "referral.update", "referral.delete", "referral.use")
+                 "unlock.approve", "unlock.reject", "referral.create", "referral.update", "referral.delete", "referral.use", "free.lapse")
 USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._@+-]{2,63}$")
 PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789"   # no 0/O/1/l/I: easy to read out or type from a message
 
@@ -61,6 +61,24 @@ def _audit(s, admin: User, action: str, target_type: str, target_id, target_labe
 
 def _day_start():
     return utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def _end_free_month(user) -> float:
+    """Close a Free account's month (admin turns activation off / re-activates after a lapse): the key is removed and the unused activation
+    credits expire. Returns the credit-seconds that expired. Same as plans.lapse_free, inside the caller's session."""
+    gone = min(max(0.0, user.activation_credit_seconds or 0.0), max(0.0, user.credit_seconds or 0.0))
+    user.credit_seconds = max(0.0, (user.credit_seconds or 0.0) - gone)
+    user.free_activated_at = user.free_active_until = None
+    user.activation_credit_seconds = 0.0
+    user.gemini_key_enc = user.gemini_key_last4 = user.gemini_key_status = user.gemini_key_error = user.gemini_key_checked_at = None
+    user.gemini_key_day, user.gemini_key_used, user.gemini_key_blocked_day, user.gemini_key_limit = None, 0, None, None
+    user.gemini_key_editable = False
+    return gone
+
+
+def _free_active(u) -> bool:
+    import user_keys
+    return user_keys.activated(u)
 
 
 def _iso(dt):
@@ -192,9 +210,9 @@ def _user_row(u: User, used_seconds: float, month_seconds: float = 0.0, devices:
     last = devices[0] if devices else None
     return {"id": u.id, "email": u.email, "daily_minutes": u.daily_minutes, "monthly_minutes": u.monthly_minutes,
             "is_admin": u.is_admin, "is_superadmin": u.is_superadmin, "role": user_role(u), "is_trial": bool(u.is_trial), "trial_device_minutes": round(plans.device_seconds(u) / 60, 2),
-            "free_activated": u.free_activated_at is not None, "free_activated_at": _iso(u.free_activated_at), "key_change": bool(u.gemini_key_editable),
+            "free_activated": _free_active(u), "free_activated_at": _iso(u.free_activated_at), "free_active_until": _iso(u.free_active_until), "key_change": bool(u.gemini_key_editable),
             "gemini_key": ({"set": True, "last4": u.gemini_key_last4, "status": u.gemini_key_status} if u.gemini_key_enc else None), "plan": "pro" if u.is_admin else (u.plan if u.plan in plans.PLANS else "pro"), "is_active": u.is_active, "status": u.status, "status_reason": u.status_reason,
-            "expires_at": _iso(u.expires_at), "expired": expired(u), "in_grace": in_grace(u), "grace_until": _iso(grace_until(u)),
+            "expires_at": _iso(u.expires_at), "expired": expired(u), "plan_ended": bool(ended(u) and not u.is_trial),
             "device_limit": u.device_limit, "device_count": len(devices), "credit_minutes": round(max(0.0, u.credit_seconds or 0.0) / 60, 1),
             "last_seen": _iso(last.last_seen) if last else None, "last_ip": last.ip if last else None,
             "last_device": last.name if last else None, "last_browser": last.browser if last else None, "last_os": last.os if last else None,
@@ -430,16 +448,21 @@ def patch_user(user_id: int, body: UserPatch, admin: User = Depends(require_admi
         if body.free_activate is not None:
             if user.is_admin or user.is_trial:
                 raise HTTPException(status_code=400, detail="Only a Free plan account is activated.")
-            if body.free_activate and user.free_activated_at is None:
-                user.free_activated_at = utcnow()
+            import user_keys
+            if body.free_activate and not user_keys.activated(user):
+                if user.free_active_until is not None:   # the previous month ended but was not cleaned up yet: its key and credits go first
+                    _end_free_month(user)
+                now = utcnow()
+                user.free_activated_at, user.free_active_until = now, add_months(now, 1)   # ONE month (500 THB a month, owner 2026-12-04)
                 user.gemini_key_editable = not bool(user.gemini_key_enc)   # first key: the user may save it; an existing key stays locked
-                add = round(max(0.0, runtime_settings.free_activation_credits()) * 60, 3)   # credit-seconds (credits.py)
-                if add:
-                    user.credit_seconds = max(0.0, user.credit_seconds or 0.0) + add
-                changes["free_activated"] = {"from": False, "to": True, **({"credits_added": add / 60} if add else {})}
+                add = round(max(0.0, runtime_settings.free_activation_credits()) * 60, 3)   # credit-seconds (credits.py), expire with the month
+                user.credit_seconds = max(0.0, user.credit_seconds or 0.0) + add
+                user.activation_credit_seconds = add
+                changes["free_activated"] = {"from": False, "to": True, "until": user.free_active_until.isoformat(),
+                                             **({"credits_added": add / 60} if add else {})}
             elif body.free_activate is False and user.free_activated_at is not None:
-                user.free_activated_at = None
-                changes["free_activated"] = {"from": True, "to": False}
+                gone = _end_free_month(user)
+                changes["free_activated"] = {"from": True, "to": False, "credits_expired": round(gone / 60, 2)}
         if body.key_change is not None and bool(body.key_change) != bool(user.gemini_key_editable):
             changes["key_change"] = {"from": bool(user.gemini_key_editable), "to": bool(body.key_change)}
             user.gemini_key_editable = bool(body.key_change)
@@ -873,7 +896,7 @@ class SettingsPatch(BaseModel):
     topup_packs: list[int] | None = Field(None, min_length=1, max_length=8)   # pack sizes in credits
     topup_pack_prices: dict[str, float] | None = None   # THB per pack, keyed by its credits ("75": 150)
     payment_note: str | None = Field(None, max_length=500)           # shown next to the QR (account name, what to write on the slip...)
-    free_entry_thb: int | None = Field(None, ge=0, le=1_000_000)   # Free plan: one-time entry payment, Thai baht
+    free_entry_thb: int | None = Field(None, ge=0, le=1_000_000)   # Free plan: monthly payment, Thai baht (activation = one month)
     plus_price_thb: int | None = Field(None, ge=0, le=100_000_000)   # Plus plan, Thai baht per month (shown to users)
     pro_price_thb: int | None = Field(None, ge=0, le=100_000_000)    # Pro plan
     plus_price_2m_thb: int | None = Field(None, ge=0, le=100_000_000)   # price for 2 / 3 months at once (0 = not offered)

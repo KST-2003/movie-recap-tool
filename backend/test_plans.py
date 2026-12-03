@@ -64,7 +64,7 @@ with Session() as s:
             u.daily_minutes, u.monthly_minutes = 10, 10
             import user_keys
             u.gemini_key_enc, u.gemini_key_last4, u.gemini_key_status = user_keys.encrypt("AIzaSyTEST-plans-key-00000000000000abcd"), "abcd", "ok"
-            from db import utcnow as _now; u.free_activated_at = _now()   # activated by the admin (500 THB entry payment)
+            from db import utcnow as _now; u.free_activated_at = _now(); u.free_active_until = _now() + __import__("datetime").timedelta(days=30)   # activated by the admin (500 THB entry payment)
         s.add(u)
     s.add(User(email="boss", password_hash=auth.hash_password(PW), is_admin=True, is_superadmin=True, daily_minutes=1000, monthly_minutes=100000))
     s.commit()

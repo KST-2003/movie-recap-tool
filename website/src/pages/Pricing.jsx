@@ -26,7 +26,7 @@ export default function Pricing() {
               return (
                 <Reveal key={pl.id} delay={i * 90} className={`rounded-3xl p-6 hover:-translate-y-1.5 hover:shadow-lift ${hot ? 'bg-gradient-to-br from-violet-600 to-fuchsia-500 text-white shadow-pop' : 'bg-white shadow-card'}`}>
                   <div className="font-display text-xl font-semibold">{pl.name}</div>
-                  <div className={`mt-2 text-3xl font-semibold ${hot ? '' : 'text-violet-700'}`}>{ks ? <>{ks.toLocaleString('en-US')} <span className="text-sm font-medium">THB {p.perMonth}</span></> : <>{SITE.plans.freeEntryThb} <span className="text-sm font-medium">THB {p.oneTime}</span></>}</div>
+                  <div className={`mt-2 text-3xl font-semibold ${hot ? '' : 'text-violet-700'}`}>{ks ? <>{ks.toLocaleString('en-US')} <span className="text-sm font-medium">THB {p.perMonth}</span></> : <>{SITE.plans.freeEntryThb} <span className="text-sm font-medium">THB {p.perMonth}</span></>}</div>
                   {ks > 0 && Object.entries(SITE.plans.multi?.[pl.id] || {}).map(([n, price]) => {
                     const save = Math.round(100 * (1 - price / (ks * Number(n))));
                     return (

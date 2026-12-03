@@ -133,11 +133,11 @@ function AccountBox({ account, onLogout, onDeleteAccount, onReferral, onInvite, 
           {!account.is_admin && <ReferralBox account={account} onReferral={onReferral} />}
           {!account.is_admin && account.plan !== 'free' && !account.is_trial && onInvite && <InviteBox account={account} onInvite={onInvite} />}
           {account.expires_at && (() => {
-            const graceEnd = account.plan_ended && account.grace_until;   // plan ended: on the Free plan until this date
-            const endAt = graceEnd || account.expires_at;
+            if (account.plan_ended) return null;   // the plan ended: the yellow notice explains it (Free, bought credits)
+            const endAt = account.expires_at;
             const days = Math.ceil((new Date(endAt) - Date.now()) / 86400000);
             return (
-              <div className="flex justify-between gap-2 text-[11px] text-ink-soft"><span>{tr(graceEnd ? 'Free plan until' : 'Valid until')}</span>
+              <div className="flex justify-between gap-2 text-[11px] text-ink-soft"><span>{tr('Valid until')}</span>
                 <span className={`text-right font-medium ${days <= 7 ? 'text-amber-700' : 'text-ink'}`}>{new Date(endAt).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}{` · ${days > 0 ? tr('{n} days left', { n: days }) : tr('Ended')}`}</span></div>
             );
           })()}

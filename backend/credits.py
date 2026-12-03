@@ -45,8 +45,11 @@ def rates_for(plan: str | None) -> dict:
 
 
 def rate(params: dict | None) -> float:
-    """Credits per minute of video for a job with these params (params.plan = the plan when the job was made)."""
-    return rates_for((params or {}).get("plan"))[kind_of(params)]
+    """Credits per minute of video for a job with these params. The Free rates (Nara 0) apply only to videos on the user's OWN key
+    (params.user_key) and to trial logins (params.trial_device); a Free account that is not active pays the normal rates (owner, 2026-12-04)."""
+    p = params or {}
+    free = p.get("plan") == "free" and (p.get("user_key") or p.get("trial_device"))
+    return rates_for("free" if free else None)[kind_of(p)]
 
 
 def units(seconds: float, params: dict | None) -> float:

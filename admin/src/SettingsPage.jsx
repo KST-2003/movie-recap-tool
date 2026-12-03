@@ -92,7 +92,7 @@ export default function SettingsPage() {
         </div>
       </Card>
       <Card title={tr('Free plan')}>
-        <p className="mb-3 text-sm text-ink-soft">{tr("Free accounts make videos only with their own Gemini API key, after you activate them (500 THB entry payment). Hla Hla, Nwe Nwe, Zayar and Kaung use no credits on Free; other voices use credits. A key that fails means no video.")}</p>
+        <p className="mb-3 text-sm text-ink-soft">{tr("You activate a Free account for one month after each 500 THB monthly payment: it then uses its own Gemini API key, Hla Hla, Nwe Nwe, Zayar and Kaung use no credits, and the activation credits below are added (they expire with the month). When the month ends the key is removed. Without activation it can only use bought credits, at the normal rates.")}</p>
         <div className="grid gap-3 sm:grid-cols-3">
           <label className="block text-xs text-ink-soft">{tr('Video minutes a day')}<input className={`${field} mt-1`} type="number" min="0" step="1" value={freeMin} onChange={(e) => setFreeMin(e.target.value)} /></label>
           <label className="block text-xs text-ink-soft">{tr('Key requests a day (at most)')}<input className={`${field} mt-1`} type="number" min="1" step="1" value={keyReq} onChange={(e) => setKeyReq(e.target.value)} /></label>

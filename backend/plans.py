@@ -7,9 +7,11 @@ Voices per plan (enforced HERE for create_job, /rerender and /preview-line; the 
 Subtitles-only output uses no voice: allowed on every plan.
 A Plus video whose GPU voice fails is NOT voiced with Gemini (the video fails cleanly) unless PLUS_GEMINI_FALLBACK=1.
 
-Free plan (owner, 2026-12-03 evening) = anyone may sign up; nothing can be made until the admin ACTIVATES the account (after the 500 THB
-entry payment: user_keys.activated). Videos always run on the user's own Gemini key (a failing key = nothing is made), at most
-free_video_minutes a day (admin Settings, 10) of VIDEO, whatever voice; no credit allowance: credits come from the activation and top-ups.
+Free plan (owner, 2026-12-04) = anyone may sign up. The admin ACTIVATES it for ONE MONTH after the 500 THB monthly payment
+(user_keys.activated): the key box opens and the activation credits (admin Settings, 10) are added. While active, videos run on the
+user's own Gemini key, at most free_video_minutes a day (admin Settings, 10) of VIDEO, Nara voices free. When the month ends
+(lapse_free) the key is removed, the key box disappears and the unused activation credits expire. A Free account that is not active
+(and a Plus / Pro account whose end date passed) can still make videos with BOUGHT credits, on our key, at the normal rates.
 Plus = 2,000 credits a month, Pro = 2,300 (PLAN_CREDITS; the calendar month resets them).
 TRIAL account (users.is_trial) = ONE shared login used by many people: the account limits are huge and any number of devices may sign in
 (nobody is signed out); the real limit is per DEVICE: users.trial_device_seconds (set by the admin, default FREE_DEVICE_SECONDS 120) of video
@@ -36,8 +38,8 @@ FREE_AZURE = "Moe Moe and Ko Ko are part of the Plus and Pro plans. On the Free 
 NEEDS_PLUS = "This voice is part of the Plus and Pro plans. Please choose a Standard voice, or contact the admin to upgrade your plan."
 NEEDS_PRO = "This voice is part of the Pro plan. Please choose another voice, or contact the admin to upgrade your plan."
 FREE_NO_EDIT = "Editing a video is part of the Plus and Pro plans. Please contact the admin to upgrade your plan."
-NOT_ACTIVATED = ("Your Free account is not activated yet. Please contact the admin to activate it; then add your own Gemini API key in Profile "
-                 "to start making videos.")
+NOT_ACTIVATED = ("Your Free plan is not active. To make videos with your own Gemini API key, please contact the admin to activate it "
+                 "(500 THB a month). You can also top up credits to make videos.")
 FREE_DAY_USED = ("The Free plan's {m:g} video minutes for today are used and you have no credits left. Top up credits to keep going, "
                  "try again tomorrow, or contact the admin to upgrade your plan.")
 
@@ -49,21 +51,46 @@ GPU_DOWN_PLUS = "The voice you chose is not available right now. Please try agai
 def plan_of(user: User | None) -> str:
     if user is None or user.is_admin:
         return "pro"
-    if db.in_grace(user):   # the plan ended: Free for the 7 grace days (db.GRACE_DAYS)
+    if db.ended(user):   # the plan's end date passed: a Free account (not activated) until the admin renews it (owner, 2026-12-04)
         return "free"
     p = getattr(user, "plan", None)
     return p if p in PLANS else "pro"
 
 
 def allowance_minutes(user: User) -> tuple[int, int]:
-    """Daily and monthly CREDITS that apply now. Free plan on the user's own key: none (only credits from the activation / top-ups; the
-    daily cap is in VIDEO minutes: free_video_left). The Free plan's credits during the grace days (a trial keeps its shared limits)."""
-    import user_keys
-    if user_keys.needed(user):
+    """Daily and monthly CREDITS that apply now. Free plan (active or not) and a paid plan past its end date: none (only credits from the
+    activation / top-ups; an active Free plan's daily cap is in VIDEO minutes: free_video_left). A trial keeps its shared limits."""
+    if plan_of(user) == "free" and not is_shared(user):
         return 0, 0
-    if db.in_grace(user) and not is_shared(user):
-        return FREE_PLAN_DAILY_MINUTES, FREE_PLAN_MONTHLY_MINUTES
     return user.daily_minutes, user.monthly_minutes
+
+
+def lapse_free(user_id: int) -> bool:
+    """The Free plan's month is over: remove the key (and its counters), close the key box, expire the unused activation credits.
+    Not while one of the user's own-key videos is still waiting / running (it would lose its key half way): done on a later request.
+    Returns True when something was changed."""
+    with db.Session() as s:
+        u = s.get(User, user_id)
+        if u is None or u.free_active_until is None:
+            return False
+        until = u.free_active_until if u.free_active_until.tzinfo else u.free_active_until.replace(tzinfo=timezone.utc)
+        if until > utcnow():
+            return False
+        busy = s.execute(select(Job.params).where(Job.user_id == u.id, Job.status.in_(("queued", "running")))).scalars().all()
+        if any((p or {}).get("user_key") for p in busy):
+            return False
+        gone = min(max(0.0, u.activation_credit_seconds or 0.0), max(0.0, u.credit_seconds or 0.0))
+        u.credit_seconds = max(0.0, (u.credit_seconds or 0.0) - gone)
+        u.activation_credit_seconds = 0.0
+        u.free_activated_at = u.free_active_until = None
+        u.gemini_key_enc = u.gemini_key_last4 = u.gemini_key_status = u.gemini_key_error = u.gemini_key_checked_at = None
+        u.gemini_key_day, u.gemini_key_used, u.gemini_key_blocked_day, u.gemini_key_limit = None, 0, None, None
+        u.gemini_key_editable = False
+        s.add(db.AuditLog(admin_id=u.id, admin_email=u.email, action="free.lapse", target_type="user", target_id=str(u.id),
+                          target_label=u.email, details={"until": until.isoformat(), "credits_expired": round(gone / 60, 2)}))
+        s.commit()
+        print(f"[free] user {u.id}: the Free month ended, key removed, {gone / 60:.2f} activation credits expired", flush=True)
+        return True
 
 
 def free_video_left(s, user: User) -> float | None:
@@ -71,7 +98,7 @@ def free_video_left(s, user: User) -> float | None:
     Counts today's new videos (not editor re-renders); one that failed / was cancelled before it started does not count."""
     import user_keys
     from admin import settings as S
-    if not user_keys.needed(user):
+    if not user_keys.in_use(user):
         return None
     day0 = db.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
     rows = s.execute(select(Job.status, Job.params, Job.data).where(Job.user_id == user.id, Job.created_at >= day0)).all()
@@ -134,11 +161,10 @@ def allows(plan: str, kind: str) -> bool:
 
 
 def check(user: User, kind: str, voice: str | None = None) -> None:
-    """Refuse (403, user text) a voice the user's plan does not include. Free on its own key: every voice (paid with credits). Free on OUR
-    key (a trial / shared login, a paid plan in its grace days): Standard voices on our CPU (Nara) only, as before."""
-    import user_keys
+    """Refuse (403, user text) a voice the user's plan does not include. Free: every voice (paid with credits; Nara free while the own
+    key is active). A trial (shared) login: Standard voices on our CPU (Nara) only, as before."""
     plan = plan_of(user)
-    if plan == "free" and not user_keys.needed(user):
+    if plan == "free" and is_shared(user):
         if kind not in ("none", "standard"):
             raise HTTPException(status_code=403, detail=NEEDS_PLUS)
         if kind == "standard" and voice is not None:
@@ -151,14 +177,12 @@ def check(user: User, kind: str, voice: str | None = None) -> None:
 
 
 def check_edit(user: User, kind: str) -> None:
-    """Editor re-renders and line previews: the video's voice must be in the plan (Free: every voice, paid with credits). A Free account
-    must be activated and have a working own key (if the key fails, nothing can be made)."""
+    """Editor re-renders and line previews: the video's voice must be in the plan (Free: every voice, paid with credits). An active Free
+    account edits on its own key, so the key must work; a Free account that is not active edits with bought credits on our key."""
     import user_keys
-    if plan_of(user) == "free" and not user_keys.needed(user):   # trial / grace days on OUR key: no editing (as before)
+    if is_shared(user):   # trial (shared) login: no editing (as before)
         raise HTTPException(status_code=402, detail=FREE_NO_EDIT)
-    if user_keys.needed(user):
-        if not user_keys.activated(user):
-            raise HTTPException(status_code=402, detail=user_keys.NOT_ACTIVATED)
+    if user_keys.in_use(user):
         if not user.gemini_key_enc:
             raise HTTPException(status_code=402, detail=user_keys.NEED_KEY)
         if not user_keys.working(user):

@@ -19,7 +19,8 @@ def ok(cond, msg):
 import nara_tts  # noqa: E402
 nara_tts.is_nara_voice = lambda v: str(v or "").startswith("nara:")
 ok(credits.rate({"voice_quality": "standard", "voice_type": "nara:shoon"}) == 2, "Standard Nara voice = 2 credits a minute")
-ok(credits.rate({"voice_quality": "standard", "voice_type": "nara:shoon", "plan": "free"}) == 0, "Free plan: Nara voice = 0 credits")
+ok(credits.rate({"voice_quality": "standard", "voice_type": "nara:shoon", "plan": "free", "user_key": True}) == 0, "Free plan on its own key: Nara voice = 0 credits")
+ok(credits.rate({"voice_quality": "standard", "voice_type": "nara:shoon", "plan": "free"}) == 2, "Free plan NOT active (our key, bought credits): Nara = 2 credits")
 ok(credits.rate({"voice_quality": "standard", "voice_type": "Kore"}) == 3, "Standard Azure voice (Moe Moe) = 3 credits a minute")
 ok(credits.rate({"voice_quality": "premium", "voice_type": "Kore"}) == 8, "High quality (Gemini) = 8 credits a minute")
 ok(credits.rate({"voice_quality": "premium", "voice_type": "Kore", "plan": "free"}) == 8, "Free plan: High quality = 8 credits a minute")

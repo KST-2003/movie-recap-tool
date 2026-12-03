@@ -525,8 +525,10 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   }, [sourceUrl]);
   // Part of the chosen video to use (owner, 2026-12-03): a video longer than the user may use (minutes left / the 10-minute
   // limit) is cut on this device to the part they choose, and a file over the upload limit (200 MB) is made smaller first.
-  const notActivated = !!account?.gemini_key?.needed && account.gemini_key.activated === false;   // Free plan: the admin has not activated it (500 THB entry payment)
-  const needKey = !!account?.gemini_key?.needed && !(account.gemini_key.set && account.gemini_key.status === 'ok' && !account.gemini_key.blocked);   // Free plan: no working own key = nothing can be made
+  const notActivated = !!account?.gemini_key?.needed && account.gemini_key.activated === false;   // Free plan: not activated for this month (500 THB a month)
+  const hasCredits = (account?.credit_seconds || 0) >= 60;   // a Free plan that is not active can still make videos with bought credits (our key)
+  const needKey = !!account?.gemini_key?.needed && (notActivated ? !hasCredits
+    : !(account.gemini_key.set && account.gemini_key.status === 'ok' && !account.gemini_key.blocked));   // active Free plan: no working own key = nothing can be made
   const maxUploadMb = account?.max_upload_mb || 200;
   const allowedSeconds = (() => {
     const cap = account?.max_video_seconds || 600;
@@ -535,7 +537,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     // credits per minute (server: backend/credits.py): Nara 2 (0 on the Free plan), Moe Moe / Ko Ko 3, Natural (GPU) 4, High quality 8, subtitles 1
     const nara = standard && String(voiceType).startsWith('nara:') && (filmMode !== 'full' || standardFullNara || account.plan === 'free');
     const gpu = !standard && (String(voiceType).startsWith('NAR-') || String(voiceType).startsWith('look:'));
-    const rate = outputKind === 'subtitles' ? 1 : nara ? (account.plan === 'free' ? 0 : 2) : standard ? 3 : gpu ? 4 : 8;
+    const rate = outputKind === 'subtitles' ? 1 : nara ? (account.usage_by_key ? 0 : 2) : standard ? 3 : gpu ? 4 : 8;
     let left = account.free ? account.free.left : rate > 0 ? account.remaining_seconds / rate : Infinity;   // trial (shared login): time left on this device
     if (account.free_video) {   // Free plan: today's free video minutes first, then bought credits at the normal rate (Nara 2 a minute)
       const paid = outputKind === 'subtitles' ? 1 : nara ? 2 : standard ? 3 : gpu ? 4 : 8;
@@ -1115,8 +1117,9 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       <PlanEndNotice account={account} className="max-w-3xl mx-auto mb-4" />
       {(() => {   // Free plan: videos need the user's own working Gemini key (user_keys.py); say so before they set up a video
         const k = account?.gemini_key;
-        if (!k?.needed || (k.set && k.status === 'ok' && !k.blocked)) return null;
-        const text = k.activated === false ? tr('Your Free account is not activated yet. Please contact the admin to activate it; then add your own Gemini API key in Profile to start making videos.')
+        if (!k?.needed || (k.activated !== false && k.set && k.status === 'ok' && !k.blocked)) return null;
+        const text = k.activated === false ? (hasCredits ? tr('Your Free plan is not active, so videos use your bought credits at the normal rates. To use your own Gemini API key, ask the admin to activate it (500 THB a month).')
+            : tr('Your Free plan is not active. To make videos with your own Gemini API key, please contact the admin to activate it (500 THB a month). You can also top up credits to make videos.'))
           : !k.set ? tr('On the Free plan, videos are made with your own Gemini API key. Please add it in Profile first.')
           : k.blocked ? tr("Your Gemini API key has used today's free requests. Please try again after it resets.")
           : tr('Your Gemini API key did not work the last time it was tested. Please test it again or add a new one in Profile.');
@@ -1657,7 +1660,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
                 className="btn-candy animate-shimmer w-full py-4 font-bold rounded-2xl shadow-pop hover:-translate-y-0.5 cursor-pointer text-white">
                 {notActivated ? tr('Contact the admin to activate your account') : <>🔑 {tr('Insert your own Gemini API Key')}</>}
               </button>
-              <p className="text-center text-xs text-ink-soft">{notActivated ? tr('A Free account makes videos after the admin activates it.') : tr('Add your key in Profile to generate videos on the Free plan, or upgrade your plan.')}{' '}
+              <p className="text-center text-xs text-ink-soft">{notActivated ? tr('Activate the Free plan (500 THB a month) or top up credits to make videos.') : tr('Add your key in Profile to generate videos on the Free plan, or upgrade your plan.')}{' '}
                 <button type="button" onClick={() => setView('profile')} className="font-semibold text-violet-600 hover:underline">{tr('See plans')}</button></p>
             </div>
           ) : (<>

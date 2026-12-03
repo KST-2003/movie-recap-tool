@@ -76,7 +76,7 @@ export default function AuditPage() {
     <div>
       <p className="mb-3 text-sm text-ink-soft">{tr('Every change made from this dashboard: who did it, what changed, and when. Passwords are never recorded.')}</p>
       <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0">
-        {['', ...(data?.actions || ['user.create', 'user.update', 'user.device', 'topup.approve', 'topup.reject', 'unlock.approve', 'unlock.reject', 'credit.adjust', 'job.cancel', 'user.delete', 'user.self_delete', 'post.create', 'post.update', 'post.delete', 'preset.create', 'preset.update', 'preset.delete', 'referral.create', 'referral.update', 'referral.delete', 'referral.use', 'settings.update'])].map((a) => (
+        {['', ...(data?.actions || ['user.create', 'user.update', 'user.device', 'topup.approve', 'topup.reject', 'unlock.approve', 'unlock.reject', 'credit.adjust', 'job.cancel', 'user.delete', 'user.self_delete', 'post.create', 'post.update', 'post.delete', 'preset.create', 'preset.update', 'preset.delete', 'referral.create', 'referral.update', 'referral.delete', 'referral.use', 'free.lapse', 'settings.update'])].map((a) => (
           <button key={a || 'all'} onClick={() => { setAction(a); setPage(1); }}
             className={`flex-shrink-0 rounded-full px-3 py-1.5 text-xs ${action === a ? 'bg-violet-500 text-white' : 'bg-violet-50 text-ink-soft hover:bg-violet-100'}`}>{tr(a || 'all')}</button>
         ))}

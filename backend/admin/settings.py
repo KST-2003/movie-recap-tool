@@ -80,9 +80,10 @@ def free_nokey_monthly_minutes() -> float:
 
 
 def free_activation_credits() -> float:
-    """Credits added when the admin activates a Free account (after the 500 THB entry payment). Owner, 2026-12-03: default 0."""
+    """Credits added when the admin activates a Free account for a month (500 THB a month); they expire with the month.
+    Owner, 2026-12-04: default 10."""
     value = _load().get("free_activation_credits")
-    return float(os.getenv("FREE_ACTIVATION_CREDITS", "0")) if value is None else float(value)
+    return float(os.getenv("FREE_ACTIVATION_CREDITS", "10")) if value is None else float(value)
 
 
 def user_key_daily_requests() -> int:
@@ -135,7 +136,7 @@ def pack_price_thb(credits: int) -> float:
 
 
 PLAN_PRICES_THB = {"plus": 2500, "pro": 3000}   # Thai baht per month (owner, 2026-12-03; was Kyat); editable in Settings -> Pricing
-FREE_ENTRY_THB = 500   # the Free plan's one-time entry payment (the admin then activates the account)
+FREE_ENTRY_THB = 500   # the Free plan's MONTHLY payment (owner, 2026-12-04; was one-time): the admin then activates it for one month
 
 
 def free_entry_thb() -> int:

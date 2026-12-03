@@ -23,7 +23,7 @@ import os
 import threading
 import time
 from collections import deque
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -72,8 +72,8 @@ NEED_KEY = "On the Free plan, videos are made with your own Gemini API key. Plea
 KEY_FAILED = "Your Gemini API key did not work the last time it was tested. Please test it again or add a new one in Profile."
 KEY_USED_UP = "Your Gemini API key has used today's free requests. Please try again after it resets."
 NOT_ENOUGH = "Your Gemini API key does not have enough free requests left today for this video. Please choose a shorter part, or try again after it resets."
-NOT_ACTIVATED = ("Your Free account is not activated yet. Please contact the admin to activate it; then add your own Gemini API key in Profile "
-                 "to start making videos.")
+NOT_ACTIVATED = ("Your Free plan is not active. To make videos with your own Gemini API key, please contact the admin to activate it "
+                 "(500 THB a month). You can also top up credits to make videos.")
 KEY_LOCKED = "Your Gemini API key is locked. To change or remove it, please ask the admin to allow a key change."
 KEY_GONE = "Your Gemini API key was removed or changed while this video was waiting. Please add it in Profile and try again."
 BAD_FORMAT = "That does not look like a Gemini API key. Copy the whole key from Google AI Studio."
@@ -91,8 +91,16 @@ class KeyFailed(RuntimeError):
 # ---------- who needs a key ----------
 
 def activated(user: User | None) -> bool:
-    """A Free account the admin activated (after the 500 THB entry payment): only then can it add a key and make videos."""
-    return bool(user is not None and getattr(user, "free_activated_at", None))
+    """A Free account the admin activated for this month (500 THB a month, owner 2026-12-04): only then can it add / use its own key."""
+    if user is None or not getattr(user, "free_activated_at", None) or not getattr(user, "free_active_until", None):
+        return False
+    until = user.free_active_until if user.free_active_until.tzinfo else user.free_active_until.replace(tzinfo=timezone.utc)
+    return until > datetime.now(timezone.utc)
+
+
+def in_use(user: User | None) -> bool:
+    """This account's videos run on its OWN key now: a Free account that is activated for this month."""
+    return needed(user) and activated(user)
 
 
 def locked(user: User) -> bool:
@@ -102,11 +110,11 @@ def locked(user: User) -> bool:
 
 
 def needed(user: User | None) -> bool:
+    """A Free-plan account (the stored plan): Profile shows its key card (the box opens only while activated). A paid plan past its end
+    date is shown as Free too, but it has no key: it uses bought credits on our key."""
     if user is None or user.is_admin or user.is_trial:
         return False
-    import plans
-    # stored plan Free: a paid plan in its 7 grace days is shown as Free too, but keeps using our key
-    return getattr(user, "plan", None) == "free" and plans.plan_of(user) == "free"
+    return getattr(user, "plan", None) == "free"
 
 
 # ---------- storing the key ----------
@@ -346,7 +354,11 @@ def view(user: User) -> dict:
     with Session() as s:
         res = reserved(s, user.id)
     used = used_today(user)
+    until = getattr(user, "free_active_until", None)
+    act = max(0.0, min(getattr(user, "activation_credit_seconds", 0.0) or 0.0, user.credit_seconds or 0.0)) if activated(user) else 0.0
     return {"needed": needed(user), "activated": activated(user), "locked": locked(user),
+            "active_until": (until if until.tzinfo else until.replace(tzinfo=timezone.utc)).isoformat() if until and activated(user) else None,
+            "activation_credits": round(act / 60, 2),
             "can_edit": activated(user) and not locked(user), "set": bool(user.gemini_key_enc), "last4": user.gemini_key_last4,
             "status": user.gemini_key_status, "error": user.gemini_key_error,
             "checked_at": user.gemini_key_checked_at.isoformat() if user.gemini_key_checked_at else None,

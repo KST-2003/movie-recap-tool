@@ -5,7 +5,7 @@ import os
 import re
 import secrets
 import time
-from datetime import timedelta
+from datetime import timedelta, timezone
 
 import jwt
 from fastapi import Depends, HTTPException, Request
@@ -131,6 +131,10 @@ def register_device(s, user: User, device_id: str, request: Request) -> None:
 _bearer = HTTPBearer(auto_error=False)
 
 
+def _passed(when) -> bool:
+    return (when if when.tzinfo else when.replace(tzinfo=timezone.utc)) <= utcnow()
+
+
 def current_user(request: Request, creds: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> User:
     if creds is None:
         raise HTTPException(status_code=401, detail="Please log in.")
@@ -147,6 +151,10 @@ def current_user(request: Request, creds: HTTPAuthorizationCredentials | None = 
             raise HTTPException(status_code=401, detail=STATUS_MESSAGES.get(user.status, "Account unavailable."))
         if expired(user):   # the months the admin gave are over: signed out everywhere until renewed
             raise HTTPException(status_code=401, detail=EXPIRED_MESSAGE)
+        if user.free_active_until is not None and _passed(user.free_active_until):   # the Free month ended: remove key + activation credits
+            import plans
+            if plans.lapse_free(user.id):
+                s.refresh(user)
         if claims.get("pw") and claims["pw"] != _pw_mark(user):
             raise HTTPException(status_code=401, detail="Your password was changed. Please log in again.")
         did = claims.get("did")

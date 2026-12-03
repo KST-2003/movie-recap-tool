@@ -21,5 +21,5 @@ export const SITE = {
   packPrices: { 75: 150, 400: 750, 550: 1000, 1500: 2500 },
   maxVideoMinutes: 10,
   keepDays: 14,
-  updated: '3 December 2026',
+  updated: '4 December 2026',
 };
