@@ -170,7 +170,6 @@ function AuthScreen({ onAuth, notice }) {
         <input className={`${input} font-mono uppercase placeholder:font-sans placeholder:normal-case`} type="text" autoCapitalize="characters" spellCheck={false} maxLength={40}
           placeholder={tr('Referral code (optional)')} value={referral} onChange={(e) => setReferral(e.target.value)} />
         {error && <p className="rounded-2xl bg-rose-50 px-3 py-2 text-sm text-rose-600 animate-pop">{error}</p>}
-        {signup && <p className="rounded-2xl bg-violet-50 px-3 py-2 text-xs leading-relaxed text-ink-soft" data-testid="signup-note">{tr('New accounts start on the Free plan: videos are made with your own free Gemini API key (add it in Profile). Upgrade to Plus or Pro for more voices and the editor.')}</p>}
         <button disabled={busy} className="btn-candy animate-shimmer w-full py-3 rounded-2xl font-semibold text-white shadow-pop hover:-translate-y-0.5 disabled:opacity-50">{busy ? '…' : tr(signup ? 'Create account' : 'Log in')}</button>
         <p className="text-center text-xs text-ink-faint">{tr(signup ? 'Remember your password: if you forget it, ask the admin for a new one.' : (canSignup ? 'Forgot your password? Ask the admin for a new one.' : 'Your username and password are given to you by the admin.'))}</p>
         {canSignup && (

@@ -246,7 +246,6 @@ const MY = {
   'The two passwords are not the same.': 'စကားဝှက် နှစ်ခု မတူပါ။',
   'Password (at least 8 characters)': 'စကားဝှက် (အနည်းဆုံး စာလုံး ၈ လုံး)',
   'Type the password again': 'စကားဝှက်ကို ထပ်ရိုက်ပါ',
-  'New accounts start on the Free plan: videos are made with your own free Gemini API key (add it in Profile). Upgrade to Plus or Pro for more voices and the editor.': 'အကောင့်အသစ်များသည် Free plan ဖြင့် စတင်ပါသည်။ ဗီဒီယိုများကို သင့်ကိုယ်ပိုင် အခမဲ့ Gemini API key ဖြင့် ပြုလုပ်ပါသည် (Profile တွင် ထည့်ပါ)။ အသံများ ပိုရရန်နှင့် editor သုံးရန် Plus သို့မဟုတ် Pro သို့ အဆင့်မြှင့်ပါ။',
   'I already have an account: Log in': 'အကောင့်ရှိပြီးသား: Log in ဝင်ရန်',
   'Remember your password: if you forget it, ask the admin for a new one.': 'စကားဝှက်ကို မှတ်ထားပါ။ မေ့သွားပါက admin ထံ အသစ်တောင်းပါ။',
   'Forgot your password? Ask the admin for a new one.': 'စကားဝှက် မေ့သွားပါသလား။ admin ထံ အသစ်တောင်းပါ။',

@@ -1002,8 +1002,7 @@ and admins keep using ours (`user_keys.needed`: stored plan `free` and not trial
   videos until they add a key.
 
 ### "Create account" on the login page = a Free account (2026-12-03, owner)
-The login page has a **Create account** button (`AuthScreen` in `App.jsx`: username, password twice, optional referral code, a note that new accounts are
-Free on the user's own Gemini key). `POST /api/auth/signup` (`main.signup`, gated by `FREE_SIGNUP`, default true; `GET /api/auth/options` tells the page)
+The login page has a **Create account** button (`AuthScreen` in `App.jsx`: username, password twice, optional referral code; no extra notice, owner). `POST /api/auth/signup` (`main.signup`, gated by `FREE_SIGNUP`, default true; `GET /api/auth/options` tells the page)
 makes a normal Free-plan account (plan `free`, 1 device, no end date, not trial) and logs it in at once. Same username rule as admin-made logins,
 password >= 8, taken name 409, wrong referral code 400 (no account made), 10 new accounts an hour per IP (`ratelimit.register_attempt`), refused in
 maintenance mode. **No password reset**: the page says "Forgot your password? Ask the admin for a new one." (admin Manage -> password). The old
