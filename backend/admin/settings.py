@@ -79,6 +79,12 @@ def free_nokey_monthly_minutes() -> float:
     return float(os.getenv("FREE_NOKEY_MONTHLY_MINUTES", "3")) if value is None else float(value)
 
 
+def thumbnail_credits() -> float:
+    """Credits one Thumbnail Maker request (3 posters) costs (owner, 2026-12-04; Nano Banana Pro ~15 THB of cost a request)."""
+    value = _load().get("thumbnail_credits")
+    return float(os.getenv("THUMBNAIL_CREDITS", "25")) if value is None else float(value)
+
+
 def free_activation_credits() -> float:
     """Credits added when the admin activates a Free account for a month (500 THB a month); they expire with the month.
     Owner, 2026-12-04: default 10."""
@@ -216,7 +222,7 @@ def view() -> dict:
             "budget_thb": _load().get("budget_thb"), "budget_set_at": budget_set_at(), "cost_per_minute_thb": cost_per_minute_thb(), "cost_per_minute_standard_thb": cost_per_minute_standard_thb(),
             "min_free_minutes": min_free_minutes(), "usd_thb": usd_thb(),
             "keep_result_days": keep_result_days(), "keep_source_days": keep_source_days(), "video_crf": video_crf(),
-            "free_daily_minutes": free_daily_minutes(), "user_key_daily_requests": user_key_daily_requests(), "free_activation_credits": free_activation_credits(),
+            "free_daily_minutes": free_daily_minutes(), "user_key_daily_requests": user_key_daily_requests(), "free_activation_credits": free_activation_credits(), "thumbnail_credits": thumbnail_credits(),
             "free_nokey_daily_minutes": free_nokey_daily_minutes(), "free_nokey_monthly_minutes": free_nokey_monthly_minutes(),
             "price_per_minute_thb": price_per_minute_thb(), "topup_packs": topup_packs(), "topup_pack_prices": {str(k): v for k, v in topup_pack_prices().items()}, "payment_note": payment_note(), "payment_qr_file": payment_qr_file(),
             "free_entry_thb": free_entry_thb(), "plus_price_thb": plan_price_thb("plus"), "pro_price_thb": plan_price_thb("pro"),

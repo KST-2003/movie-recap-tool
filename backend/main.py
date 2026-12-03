@@ -36,6 +36,7 @@ import topup
 import ranged
 import reviews
 import unlock
+import thumbnails
 import user_keys
 import credits
 from common import media_duration, real_media_duration, tts_provider
@@ -82,6 +83,7 @@ app.include_router(presets.admin_router)
 app.include_router(presets.router)
 app.include_router(reviews.router)
 app.include_router(unlock.router)
+app.include_router(thumbnails.router)
 app.include_router(reviews.admin_router)
 import referrals  # noqa: E402  (admins' referral codes: which admin brought which user)
 app.include_router(referrals.router)
@@ -126,6 +128,10 @@ def _fail_orphaned_jobs():
 @app.on_event("startup")
 def _startup():
     _fail_orphaned_jobs()
+    try:
+        thumbnails.cleanup_orphans()
+    except Exception as exc:   # noqa: BLE001
+        print(f"[startup] thumbnails cleanup: {exc}", flush=True)
     if storage.BACKEND == "local":
         threading.Thread(target=_cleanup_loop, daemon=True).start()
 

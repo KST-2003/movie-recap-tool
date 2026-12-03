@@ -896,6 +896,7 @@ class SettingsPatch(BaseModel):
     topup_packs: list[int] | None = Field(None, min_length=1, max_length=8)   # pack sizes in credits
     topup_pack_prices: dict[str, float] | None = None   # THB per pack, keyed by its credits ("75": 150)
     payment_note: str | None = Field(None, max_length=500)           # shown next to the QR (account name, what to write on the slip...)
+    thumbnail_credits: float | None = Field(None, ge=0, le=10_000)   # credits per Thumbnail Maker request (3 posters)
     free_entry_thb: int | None = Field(None, ge=0, le=1_000_000)   # Free plan: monthly payment, Thai baht (activation = one month)
     plus_price_thb: int | None = Field(None, ge=0, le=100_000_000)   # Plus plan, Thai baht per month (shown to users)
     pro_price_thb: int | None = Field(None, ge=0, le=100_000_000)    # Pro plan

@@ -1108,8 +1108,29 @@ https://claude.ai/artifact/YQ8xyGDsNHewYCvwy5nwiq (Top up packs, Create page wit
   natural / high / subtitles` (no provider names). Tests: `test_user_keys.py`, `test_plans.py`, `test_credits.py`, `geminiKey.test.jsx`. NOT verified in a browser.
 - **Prices in Thai baht (same evening):** settings `free_entry_thb` (500), `plus_price_thb` (2,500), `pro_price_thb` (3,000), multi-month `*_price_{2,3}m_thb` (none by default); keys renamed from `_ks` (nothing was saved on the server). **Packs** `topup_packs` [75, 400, 550, 1500] with their own prices `topup_pack_prices` {75: 150, 400: 750, 550: 1000, 1500: 2500} (admin types `credits=THB`); `price_per_minute_thb` = 2.00 THB per credit (Starter rate, used for packs without a price); `bonus_percent` vs that rate (+7 / +10 / +20). Shown on Top up, Profile (`/api/plans` -> `packs`) and the website Pricing page (`site.config.js packPrices`, copied by hand). Website texts beyond plans + packs still talk about minutes.
 
+### Thumbnail Maker (owner, 2026-12-04; deployed, NOT yet tried with real Gemini images)
+Presets page -> "Thumbnail Maker" (`frontend/src/ThumbnailMaker.jsx`, replaces the coming-soon card; samples stay below as "the style we aim for"):
+video up to 30 min (`THUMB_MAX_SECONDS`; files over 200 MB are shrunk on the device by `prepareUpload.js`), caption (empty = none), "write a Burmese
+title for me" switch, "Make 3 thumbnails · uses N credits". Backend `backend/thumbnails.py` (router `/api/thumbnails`, table `thumbnails` = `db.Thumbnail`,
+made by `create_all`), its own thread pool (`THUMB_WORKERS` 3), one request per user at a time (429):
+1. our server picks `THUMB_CANDIDATES` (16) frames, the sharpest of 3 per window (OpenCV Laplacian), skipping the first / last 3%;
+2. Gemini (`text_models.generate`: Flash-Lite first, backups) gets those small frames + the AUDIO only (mono 24 kbit/s, not the video) -> story,
+   `title_my`, 3 poster ideas naming candidate frames;
+3. drawing WITHOUT text: our RunPod GPU first when `THUMB_GPU_ENDPOINT_ID` + `RUNPOD_API_KEY` are set (`runsync`, JSON in/out; the endpoint is NOT built
+   yet), else / on GPU failure `THUMB_IMAGE_MODELS` = gemini-3-pro-image (2K) -> gemini-3.1-flash-image (1K) -> gemini-3.1-flash-lite-image (1K),
+   `THUMB_IMAGE_TRIES` (3) each on busy answers; style references = `backend/thumb_style/*.jpg` (copies of 3 samples); full-size frames of the chosen moments
+   as the people references;
+4. our server writes the title (typed caption, else Gemini's when the switch is on) in gold + outline + glow with Noto Sans Myanmar Bold (`add_title`).
+Credits: admin Settings -> "Thumbnail Maker" `thumbnail_credits` (default 25; env `THUMBNAIL_CREDITS`), taken like a video (allowance first, then bought
+credits; counted in `used_seconds_today / _month`); a request that makes NO picture gives the credits back (`_refund`); a restart fails + refunds running ones
+(`cleanup_orphans`). Tokens are kept per request in `data.usage` (image models priced in `usage.DEFAULT_PRICES`, "out" = image output) but NOT shown on the
+admin Real cost card yet. Results are normal output files (signed links, kept like videos). Measured cost: none yet (the 2026-12-03 tests hit Google's
+"high demand" for hours); estimate ~15 THB a request with Nano Banana Pro. Test: `test_thumbnails.py` (fakes for Gemini). Research script: `thumb_test.py`.
+Open: GPU endpoint (FLUX.2 klein 4B / Qwen-Image-Edit 4-bit), admin cost view, history beyond the latest request, Burmese texts AI-written.
+
 ## 8. Changelog
 
+- 2026-12-04: Thumbnail Maker on the Presets page (3 posters from a video up to 30 min, caption or Burmese auto title, 25 credits, Nano Banana Pro then backups; GPU hook ready).
 - 2026-12-04: Free activation lasts one month (500 THB a month, 10 credits that expire with it, key removed at month end); a paid plan that ends becomes a non-activated Free account that can use bought credits; no grace days or suspension (trial logins still close).
 - 2026-12-03: Gemini key lock no longer opened by a failed "Test key" (lock = key saved + admin has not allowed a change).
 - 2026-12-03: plan prices in Thai baht (Free 500 once, Plus 2,500, Pro 3,000); credit packs 75 / 400 / 550 / 1,500 for 150 / 750 / 1,000 / 2,500 THB on Top up, Profile and the website.

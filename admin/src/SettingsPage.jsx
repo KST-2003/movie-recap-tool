@@ -21,13 +21,14 @@ export default function SettingsPage() {
   const [freeMin, setFreeMin] = useState('');
   const [keyReq, setKeyReq] = useState('');
   const [actCr, setActCr] = useState('');
+  const [thumbCr, setThumbCr] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [confirm, setConfirm] = useState(false);
   useEffect(() => {
     if (data) { setCap(String(data.global_daily_minutes)); setBal(data.budget_thb == null ? '' : String(data.budget_thb)); setCost(String(data.cost_per_minute_thb)); setCostStd(String(data.cost_per_minute_standard_thb)); setFloor(String(data.min_free_minutes)); }
   }, [data]);
-  useEffect(() => { if (data) { setKeepR(String(data.keep_result_days)); setKeepS(String(data.keep_source_days)); setCrf(String(data.video_crf)); setFreeMin(String(data.free_daily_minutes ?? 10)); setKeyReq(String(data.user_key_daily_requests ?? 500)); setActCr(String(data.free_activation_credits ?? 0)); } }, [data]);
+  useEffect(() => { if (data) { setKeepR(String(data.keep_result_days)); setKeepS(String(data.keep_source_days)); setCrf(String(data.video_crf)); setFreeMin(String(data.free_daily_minutes ?? 10)); setKeyReq(String(data.user_key_daily_requests ?? 500)); setActCr(String(data.free_activation_credits ?? 0)); setThumbCr(String(data.thumbnail_credits ?? 25)); } }, [data]);
   if (!data) return error ? <ErrorBox error={error} onRetry={reload} /> : <Loading />;
 
   const save = async (patch, ok) => {
@@ -102,6 +103,13 @@ export default function SettingsPage() {
         <div className="mt-3 flex justify-end">
           <button className={btnPrimary} disabled={busy || freeMin === '' || keyReq === '' || actCr === '' || Number(freeMin) < 0 || Number(keyReq) < 1 || Number(actCr) < 0}
             onClick={() => save({ free_daily_minutes: Number(freeMin), user_key_daily_requests: Math.round(Number(keyReq)), free_activation_credits: Number(actCr) }, tr('Free plan saved.'))}>{tr('Save')}</button>
+        </div>
+      </Card>
+      <Card title={tr('Thumbnail Maker')}>
+        <p className="mb-3 text-sm text-ink-soft">{tr('Credits one request costs (3 thumbnails). Our cost is about 15 THB a request with Nano Banana Pro.')}</p>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="block text-xs text-ink-soft">{tr('Credits per request')}<input className={`${field} mt-1`} type="number" min="0" step="1" value={thumbCr} onChange={(e) => setThumbCr(e.target.value)} /></label>
+          <button className={btnPrimary} disabled={busy || thumbCr === '' || Number(thumbCr) < 0} onClick={() => save({ thumbnail_credits: Number(thumbCr) }, tr('Saved.'))}>{tr('Save')}</button>
         </div>
       </Card>
       <Card title={tr('Keeping videos')}>

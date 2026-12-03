@@ -30,7 +30,8 @@ AUTH_LIMIT = 64 * 1024
 
 # (method or None for any, path pattern, byte limit, must be logged in before the body is read)
 RULES: list[tuple[str | None, "re.Pattern", int, bool]] = [
-    ("POST", re.compile(r"^/api/jobs$"), (MAX_UPLOAD_MB + 25) * MB, True),                       # video + logo (20 MB) + form fields
+    ("POST", re.compile(r"^/api/jobs$"), (MAX_UPLOAD_MB + 25) * MB, True),
+    ("POST", re.compile(r"^/api/thumbnails$"), (MAX_UPLOAD_MB + 2) * MB, True),                  # Thumbnail Maker: the video + 2 form fields                       # video + logo (20 MB) + form fields
     ("POST", re.compile(r"^/api/jobs/[^/]+/device-video$"), (DEVICE_VIDEO_MAX_MB + 5) * MB, True),   # the finished video of an on-device render
     ("POST", re.compile(r"^/api/topup/requests$"), 10 * MB, True),                                # payment slip (8 MB) + form fields
     ("POST", re.compile(r"^/api/admin/posts(/[^/]+)?$"), 6 * MB, True),                           # banner image (4 MB)

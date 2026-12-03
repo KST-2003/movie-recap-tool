@@ -1,0 +1,465 @@
+"""Thumbnail Maker (owner, 2026-12-04): 3 movie-poster thumbnails (9:16) from the user's video, in the style of our samples
+(frontend/public/thumb-samples), with an optional Burmese title.
+
+Steps (one background thread per request, same inline pool idea as videos; no Redis on the live server):
+1. our server picks candidate frames: one per window over the video, the sharpest of a few (OpenCV Laplacian), at most CANDIDATES;
+2. Gemini (text_models backup chain, Flash-Lite first) gets those small frames + the AUDIO only (cheap: no full video) and answers the
+   story, a Burmese title and 3 poster ideas, each naming 2-3 candidate frames;
+3. the picture is drawn WITHOUT text: our RunPod GPU first when THUMB_GPU_ENDPOINT_ID is set (gpu/thumbs/handler.py), else / on any GPU
+   failure the Gemini image models in THUMB_IMAGE_MODELS order (Nano Banana Pro first), each tried several times (Google's image
+   models are often "busy");
+4. our server writes the title with Pillow + our Burmese fonts (image models misspell Myanmar script). Empty caption + auto off = no title.
+
+Cost: credits per request = admin Settings -> thumbnail_credits (default 25), taken like a video's (allowance, then bought credits);
+a request that fails before any picture is made gives its credits back. Tokens are recorded per request (usage.py) in data.usage."""
+import io
+import json
+import os
+import random
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from sqlalchemy import select, update
+
+import auth
+import plans
+import storage
+import usage
+from admin import settings as S
+from config import MAX_UPLOAD_MB, OUTPUT_DIR, UPLOAD_DIR
+from db import Session, Thumbnail, User, admission_session, used_seconds_month, used_seconds_today, utcnow
+
+router = APIRouter()
+
+MAX_SECONDS = float(os.getenv("THUMB_MAX_SECONDS", str(30 * 60)))   # owner: videos up to 30 minutes
+CANDIDATES = int(os.getenv("THUMB_CANDIDATES", "16"))
+WORKERS = int(os.getenv("THUMB_WORKERS", "3"))
+IMAGE_MODELS = [m.strip() for m in os.getenv("THUMB_IMAGE_MODELS", "gemini-3-pro-image,gemini-3.1-flash-image,gemini-3.1-flash-lite-image").split(",") if m.strip()]
+IMAGE_SIZE = {"gemini-3-pro-image": "2K", "gemini-3.1-flash-image": "1K", "gemini-3.1-flash-lite-image": "1K"}
+IMAGE_TRIES = int(os.getenv("THUMB_IMAGE_TRIES", "3"))   # per model, waits 10 / 20 s between
+STYLE_DIR = Path(os.getenv("THUMB_STYLE_DIR", str(Path(__file__).resolve().parent / "thumb_style")))
+FONT = Path(__file__).with_name("fonts") / "NotoSansMyanmar-Bold.ttf"
+GPU_MODEL = "runpod/thumbs"
+
+_pool = ThreadPoolExecutor(WORKERS, thread_name_prefix="thumb")
+
+PLAN_PROMPT = """You design thumbnails for Burmese movie-recap videos on social media.
+You get CANDIDATE frames from one video (numbered from 0, in time order) and its AUDIO.
+Answer ONLY with JSON:
+{"story": "<3-4 sentences in English: what happens, the hook>",
+ "title_my": "<a short, catchy Burmese poster title, at most 25 characters, like a drama title>",
+ "concepts": [{"idea": "<the poster's scene and mood in one sentence>", "frames": [<2 or 3 candidate numbers where the main faces are clear>]}]}
+Give exactly 3 different concepts (for example the emotional core, the danger or conflict, the relationship)."""
+
+DRAW_PROMPT = """Create a vertical 9:16 movie-recap thumbnail poster.
+STYLE: copy the look of the STYLE images: dramatic cinematic poster, several characters layered as a collage, one big emotional
+close-up face at the top, action or conflict in the middle, glowing light effects, rich saturated colours, sharp detail, empty space at
+the bottom quarter reserved for a title.
+PEOPLE: use the FRAME images: keep these real people's faces, hair and clothes recognisable. Do not invent other main characters.
+SCENE: {idea}
+Story for context: {story}
+Do NOT write any text, letters, numbers, logos or watermarks anywhere in the image."""
+
+NOT_ENOUGH = "Your available credits are not enough for thumbnails. Please top up credits to make them."
+TOO_LONG = "Thumbnails can be made from videos up to 30 minutes long."
+FAILED = "We couldn't make thumbnails from this video right now. Your credits were given back. Please try again later."
+
+
+def credits_per_request() -> float:
+    return S.thumbnail_credits()
+
+
+# ---------- frames, audio ----------
+
+def _duration(path: str) -> float:
+    from common import real_media_duration
+    d = real_media_duration(path)
+    if not d:
+        out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
+                             capture_output=True, text=True, timeout=60).stdout.strip()
+        d = float(out or 0)
+    return float(d or 0)
+
+
+def _grab(video: str, t: float, out: str, width: int | None = None) -> bool:
+    vf = ["-vf", f"scale={width}:-2"] if width else []
+    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{max(0.0, t):.2f}", "-i", video, "-frames:v", "1", *vf, "-q:v", "3", out],
+                       capture_output=True, timeout=60)
+    return r.returncode == 0 and os.path.exists(out) and os.path.getsize(out) > 0
+
+
+def _sharpness(path: str) -> float:
+    try:
+        import cv2
+        img = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
+        if img is None:
+            return 0.0
+        return float(cv2.Laplacian(img, cv2.CV_64F).var()) * (0.3 if img.mean() < 25 else 1.0)   # dark frames rarely make a poster
+    except Exception:
+        return 1.0
+
+
+def candidates(video: str, seconds: float, work: str) -> list[tuple[float, str]]:
+    """[(time, small jpg)] in time order: per window the sharpest of 3 tries (skips the first / last 3%: titles, credits)."""
+    start, end = seconds * 0.03, seconds * 0.97
+    n = max(4, min(CANDIDATES, int(seconds // 6) or 4))
+    step = (end - start) / n
+    out = []
+    for i in range(n):
+        best = None
+        for k, f in enumerate((0.25, 0.5, 0.75)):
+            t = start + step * (i + f)
+            p = os.path.join(work, f"cand{i}_{k}.jpg")
+            if _grab(video, t, p, width=480):
+                score = _sharpness(p)
+                if best is None or score > best[0]:
+                    best = (score, t, p)
+        if best:
+            out.append((best[1], best[2]))
+    return out
+
+
+def _audio(video: str, work: str) -> str | None:
+    p = os.path.join(work, "audio.mp3")   # mono 16 kHz 24 kbit/s: ~5 MB for 30 min, inside one request
+    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", video, "-vn", "-ac", "1", "-ar", "16000", "-b:a", "24k", "-t", str(MAX_SECONDS), p],
+                       capture_output=True, timeout=300)
+    return p if r.returncode == 0 and os.path.exists(p) and os.path.getsize(p) > 1000 else None
+
+
+# ---------- Gemini: read ----------
+
+def read_plan(cands: list[tuple[float, str]], audio: str | None) -> tuple[dict, str]:
+    from google.genai import types
+    import gemini_tts
+    import text_models
+    client = gemini_tts.get_text_client()
+    parts = []
+    for i, (t, p) in enumerate(cands):
+        parts += [f"CANDIDATE {i} (at {int(t // 60)}:{int(t % 60):02d})", types.Part.from_bytes(data=Path(p).read_bytes(), mime_type="image/jpeg")]
+    if audio:
+        parts += ["AUDIO of the whole video:", types.Part.from_bytes(data=Path(audio).read_bytes(), mime_type="audio/mp3")]
+    parts.append(PLAN_PROMPT)
+
+    def call(model, thinking):
+        r = client.models.generate_content(model=model, contents=parts, config=types.GenerateContentConfig(
+            response_mime_type="application/json", media_resolution=types.MediaResolution.MEDIA_RESOLUTION_LOW,
+            **text_models.thinking_off(types, thinking)))
+        if not (r.text or "").strip():
+            raise ValueError("empty answer")
+        plan = json.loads(r.text)
+        plan = plan[0] if isinstance(plan, list) and plan else plan
+        if not isinstance(plan, dict) or not plan.get("concepts"):
+            raise ValueError("no concepts")
+        return plan
+
+    plan, model = text_models.generate(call, label="Thumbnail plan")
+    n = len(cands)
+    concepts = []
+    for c in (plan.get("concepts") or [])[:3]:
+        idx = [int(i) for i in (c.get("frames") or []) if str(i).lstrip("-").isdigit() and 0 <= int(i) < n][:3]
+        concepts.append({"idea": str(c.get("idea") or "")[:400], "frames": idx or [random.randrange(n)]})
+    while len(concepts) < 3:   # always 3 posters
+        concepts.append({"idea": "the most dramatic moment of the story", "frames": random.sample(range(n), min(2, n))})
+    plan["concepts"] = concepts
+    return plan, model
+
+
+# ---------- drawing ----------
+
+class DrawFailed(RuntimeError):
+    pass
+
+
+def _style_parts():
+    from google.genai import types
+    files = sorted(STYLE_DIR.glob("*.jpg"))[:3]
+    return [types.Part.from_bytes(data=f.read_bytes(), mime_type="image/jpeg") for f in files]
+
+
+def _gemini_draw(frames: list[str], idea: str, story: str, log) -> tuple[bytes, str]:
+    from google.genai import types
+    import gemini_tts
+    client = gemini_tts.get_text_client()
+    contents = ["STYLE images:", *_style_parts(), "FRAME images (the real people):",
+                *[types.Part.from_bytes(data=Path(p).read_bytes(), mime_type="image/jpeg") for p in frames],
+                DRAW_PROMPT.format(idea=idea, story=story)]
+    last = None
+    for model in IMAGE_MODELS:
+        for attempt in range(IMAGE_TRIES):
+            try:
+                r = client.models.generate_content(model=model, contents=contents, config=types.GenerateContentConfig(
+                    response_modalities=["IMAGE"], image_config=types.ImageConfig(aspect_ratio="9:16", image_size=IMAGE_SIZE.get(model, "1K"))))
+                for p in (r.candidates[0].content.parts if r.candidates and r.candidates[0].content else []) or []:
+                    if getattr(p, "inline_data", None) and p.inline_data.data:
+                        return p.inline_data.data, model
+                last = DrawFailed(f"{model}: no picture ({r.candidates[0].finish_reason if r.candidates else 'no answer'})")
+                break   # refused content: another try of the same model rarely helps
+            except Exception as exc:   # noqa: BLE001
+                last = exc
+                txt = str(exc)
+                log(f"{model} try {attempt + 1}: {txt[:120]}")
+                if not any(k in txt for k in ("503", "504", "429", "500", "UNAVAILABLE", "DEADLINE", "overloaded", "disconnected")):
+                    break
+                time.sleep(10 * (attempt + 1))
+    raise DrawFailed(f"every image model failed: {last}")
+
+
+def gpu_enabled() -> bool:
+    return bool(os.getenv("THUMB_GPU_ENDPOINT_ID", "").strip() and os.getenv("RUNPOD_API_KEY", "").strip()) and os.getenv("THUMB_GPU", "1") != "0"
+
+
+def _gpu_draw(frames: list[str], idea: str, story: str, log) -> bytes:
+    """Our RunPod endpoint (gpu/thumbs/handler.py): JSON in (base64 frames + style + prompt), base64 PNG out."""
+    import base64
+    import urllib.request
+    eid, key = os.getenv("THUMB_GPU_ENDPOINT_ID", "").strip(), os.getenv("RUNPOD_API_KEY", "").strip()
+    body = {"input": {"prompt": DRAW_PROMPT.format(idea=idea, story=story),
+                      "frames": [base64.b64encode(Path(p).read_bytes()).decode() for p in frames],
+                      "style": [base64.b64encode(f.read_bytes()).decode() for f in sorted(STYLE_DIR.glob("*.jpg"))[:2]],
+                      "width": 768, "height": 1344}}
+    req = urllib.request.Request(f"https://api.runpod.ai/v2/{eid}/runsync", data=json.dumps(body).encode(),
+                                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, method="POST")
+    with urllib.request.urlopen(req, timeout=float(os.getenv("THUMB_GPU_TIMEOUT", "240"))) as r:
+        st = json.load(r)
+    out = st.get("output") or {}
+    if st.get("status") != "COMPLETED" or not isinstance(out, dict) or not out.get("image"):
+        raise DrawFailed(f"GPU: {st.get('status')} {str(out.get('error') if isinstance(out, dict) else out)[:200]}")
+    usage.add(GPU_MODEL, gpu_s=float(st.get("executionTime") or 0) / 1000.0, wait_s=float(st.get("delayTime") or 0) / 1000.0,
+              cold=float(st.get("delayTime") or 0) > 10000)
+    return base64.b64decode(out["image"])
+
+
+def draw(frames: list[str], idea: str, story: str, log) -> tuple[bytes, str]:
+    if gpu_enabled():
+        try:
+            return _gpu_draw(frames, idea, story, log), GPU_MODEL
+        except Exception as exc:   # noqa: BLE001  any GPU problem: Google draws it
+            log(f"GPU failed, using Gemini: {str(exc)[:160]}")
+    return _gemini_draw(frames, idea, story, log)
+
+
+def add_title(img, text: str):
+    """Gold title with dark outline + orange glow in the bottom part of the poster (the samples' look)."""
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont
+    img = img.convert("RGB")
+    W, H = img.size
+    size = int(W * 0.13)
+    while True:
+        font = ImageFont.truetype(str(FONT), size)
+        sw = max(2, size // 12)
+        box = ImageDraw.Draw(img).textbbox((0, 0), text, font=font, stroke_width=sw)
+        if box[2] - box[0] <= W * 0.9 or size <= 18:
+            break
+        size -= 4
+    tw, th = box[2] - box[0], box[3] - box[1]
+    x, y = (W - tw) // 2 - box[0], int(H * 0.86) - th // 2 - box[1]
+    glow = Image.new("L", img.size, 0)
+    ImageDraw.Draw(glow).text((x, y), text, font=font, fill=255, stroke_width=sw * 3, stroke_fill=255)
+    img.paste(Image.new("RGB", img.size, (255, 140, 0)), (0, 0), glow.filter(ImageFilter.GaussianBlur(max(2, size // 5))).point(lambda v: int(v * 0.6)))
+    ImageDraw.Draw(img).text((x, y), text, font=font, fill=(0, 0, 0), stroke_width=sw, stroke_fill=(60, 20, 0))
+    mask = Image.new("L", img.size, 0)
+    ImageDraw.Draw(mask).text((x, y), text, font=font, fill=255)
+    grad = Image.new("RGB", img.size)
+    gd = ImageDraw.Draw(grad)
+    top, bottom = y + box[1], y + box[3]
+    for yy in range(max(0, top), min(H, bottom + 1)):
+        f = (yy - top) / max(1, th)
+        gd.line([(0, yy), (W, yy)], fill=(255, int(240 - 90 * f), int(150 - 140 * f)))
+    img.paste(grad, (0, 0), mask)
+    return img
+
+
+# ---------- the job ----------
+
+def _set(tid: str, **kw):
+    with Session() as s:
+        t = s.get(Thumbnail, tid)
+        if t is None:
+            return
+        data = kw.pop("data", None)
+        for k, v in kw.items():
+            setattr(t, k, v)
+        if data:
+            t.data = {**(t.data or {}), **data}
+        s.commit()
+
+
+def _refund(tid: str):
+    """Nothing was made: give the credits back (bought part to the balance; the allowance part by zeroing the row)."""
+    with Session() as s:
+        t = s.get(Thumbnail, tid)
+        if t is None:
+            return
+        if t.credit_seconds:
+            s.execute(update(User).where(User.id == t.user_id).values(credit_seconds=User.credit_seconds + t.credit_seconds))
+        t.charged_seconds = 0.0
+        t.credit_seconds = 0.0
+        s.commit()
+
+
+def run(tid: str, video: str, caption: str, auto: bool):
+    usage.install()
+    usage.start(tid)
+    work = tempfile.mkdtemp(prefix=f"thumb_{tid}_")
+    lines: list[str] = []
+
+    def log(msg):
+        lines.append(f"{time.strftime('%H:%M:%S')} {msg}")
+        print(f"[thumb {tid}] {msg}", flush=True)
+
+    t0 = time.time()
+    made: list[str] = []
+    try:
+        _set(tid, status="running", stage="Watching your video")
+        seconds = min(_duration(video), MAX_SECONDS)
+        cands = candidates(video, seconds, work)
+        if not cands:
+            raise RuntimeError("no frames could be read from the video")
+        audio = _audio(video, work)
+        log(f"{len(cands)} candidate frames, audio {'yes' if audio else 'no'}, {seconds:.0f} s")
+        plan, read_model = read_plan(cands, audio)
+        title = caption.strip()[:60] or (str(plan.get("title_my") or "").strip()[:40] if auto else "")
+        log(f"plan by {read_model}; title {title!r}")
+        _set(tid, stage="Drawing your thumbnails", data={"plan": plan, "title": title, "read_model": read_model})
+
+        def one(i_c):
+            i, c = i_c
+            frames = []
+            for k, ci in enumerate(c["frames"]):   # full-size frames of the chosen moments for the faces
+                p = os.path.join(work, f"poster{i}_f{k}.jpg")
+                if _grab(video, cands[ci][0], p):
+                    frames.append(p)
+            if not frames:
+                frames = [cands[c["frames"][0]][1]]
+            png, model = draw(frames, c["idea"], str(plan.get("story") or ""), log)
+            from PIL import Image
+            img = Image.open(io.BytesIO(png))
+            if title:
+                img = add_title(img, title)
+            os.makedirs(OUTPUT_DIR, exist_ok=True)
+            out = os.path.join(OUTPUT_DIR, f"thumb_{tid}_{i}.jpg")
+            img.convert("RGB").save(out, quality=92)
+            key = storage.put_output(out)
+            log(f"poster {i}: {model}")
+            return i, key, model
+
+        results = {}
+        with ThreadPoolExecutor(3) as ex:
+            futs = [ex.submit(one, x) for x in enumerate(plan["concepts"][:3], 1)]
+            for f in futs:
+                try:
+                    i, key, model = f.result()
+                    results[i] = {"key": key, "model": model}
+                    made.append(key)
+                except Exception as exc:   # noqa: BLE001  one failed poster must not lose the others
+                    log(f"a poster failed: {str(exc)[:200]}")
+        if not results:
+            raise RuntimeError("no poster could be drawn")
+        files = [results[i] for i in sorted(results)]
+        _set(tid, status="done", stage="Done", finished_at=utcnow(),
+             data={"files": files, "seconds": round(time.time() - t0, 1), "log": lines[-80:], "usage": usage.snapshot(tid)})
+    except Exception as exc:   # noqa: BLE001
+        log(f"failed: {exc}")
+        _refund(tid)
+        _set(tid, status="error", stage="Failed", error=str(exc)[:2000], finished_at=utcnow(),
+             data={"log": lines[-80:], "usage": usage.snapshot(tid), "seconds": round(time.time() - t0, 1)})
+    finally:
+        usage.forget(tid)
+        shutil.rmtree(work, ignore_errors=True)
+        try:
+            os.remove(video)
+        except OSError:
+            pass
+
+
+def cleanup_orphans():
+    """At startup: requests left running by the previous process are failed and refunded (the thread died with it)."""
+    with Session() as s:
+        ids = [t.id for t in s.execute(select(Thumbnail).where(Thumbnail.status.in_(("queued", "running")))).scalars()]
+    for tid in ids:
+        _refund(tid)
+        _set(tid, status="error", stage="Failed", error="the server restarted", finished_at=utcnow())
+
+
+# ---------- API ----------
+
+def _view(t: Thumbnail) -> dict:
+    from main import _file_url
+    d = t.data or {}
+    files = []
+    for f in d.get("files") or []:
+        if storage.output_exists(f["key"]):
+            files.append({"url": _file_url(f["key"], False), "download_url": _file_url(f["key"], True)})
+    return {"id": t.id, "status": t.status, "stage": t.stage, "title": d.get("title"), "caption": t.caption, "auto_caption": t.auto_caption,
+            "files": files, "error": FAILED if t.status == "error" else None,
+            "credits": round(((t.charged_seconds or 0) + (t.credit_seconds or 0)) / 60, 2),
+            "created_at": t.created_at.isoformat() if t.created_at else None}
+
+
+@router.get("/api/thumbnails")
+def list_mine(user: User = Depends(auth.current_user)):
+    with Session() as s:
+        rows = s.execute(select(Thumbnail).where(Thumbnail.user_id == user.id).order_by(Thumbnail.created_at.desc()).limit(10)).scalars().all()
+        return {"credits": credits_per_request(), "max_minutes": MAX_SECONDS / 60, "items": [_view(t) for t in rows]}
+
+
+@router.get("/api/thumbnails/{tid}")
+def get_one(tid: str, user: User = Depends(auth.current_user)):
+    with Session() as s:
+        t = s.get(Thumbnail, tid)
+        if t is None or t.user_id != user.id:
+            raise HTTPException(status_code=404, detail="Not found.")
+        return _view(t)
+
+
+@router.post("/api/thumbnails")
+def create(video: UploadFile = File(...), caption: str = Form(""), auto_caption: bool = Form(True), user: User = Depends(auth.current_user)):
+    if S.maintenance():
+        raise HTTPException(status_code=503, detail="We're temporarily not accepting new work. Please try again later.")
+    with Session() as s:
+        busy = s.execute(select(Thumbnail).where(Thumbnail.user_id == user.id, Thumbnail.status.in_(("queued", "running")))).scalars().first()
+    if busy is not None:
+        raise HTTPException(status_code=429, detail="Your thumbnails are still being made. Please wait for them to finish.")
+    tid = uuid.uuid4().hex[:12]
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+    path = os.path.join(UPLOAD_DIR, f"thumbsrc_{tid}{Path(video.filename or 'v.mp4').suffix[:8] or '.mp4'}")
+    size = 0
+    try:
+        with open(path, "wb") as f:
+            while chunk := video.file.read(1 << 20):
+                size += len(chunk)
+                if size > MAX_UPLOAD_MB * 1024 * 1024:
+                    raise HTTPException(status_code=413, detail=f"Files can be at most {MAX_UPLOAD_MB} MB.")
+                f.write(chunk)
+        seconds = _duration(path)
+        if seconds <= 0:
+            raise HTTPException(status_code=400, detail="This video file could not be read. Please try another file.")
+        if seconds > MAX_SECONDS + 5:
+            raise HTTPException(status_code=400, detail=TOO_LONG)
+        cost = credits_per_request() * 60.0   # credit-seconds
+        with admission_session() as s:
+            u = s.get(User, user.id)
+            daily, monthly = plans.allowance_minutes(u)
+            free = max(0.0, min(daily * 60 - used_seconds_today(s, user.id), monthly * 60 - used_seconds_month(s, user.id)))
+            credit_part = max(0.0, cost - free)
+            if credit_part > 0:
+                taken = s.execute(update(User).where(User.id == user.id, User.credit_seconds >= credit_part - 1e-6)
+                                  .values(credit_seconds=User.credit_seconds - credit_part)).rowcount
+                if not taken:
+                    raise HTTPException(status_code=402, detail=NOT_ENOUGH)
+            s.add(Thumbnail(id=tid, user_id=user.id, status="queued", stage="Queued", caption=caption.strip()[:200],
+                            auto_caption=bool(auto_caption), data={}, charged_seconds=cost - credit_part, credit_seconds=credit_part))
+    except Exception:
+        if os.path.exists(path):
+            os.remove(path)
+        raise
+    _pool.submit(run, tid, path, caption, bool(auto_caption))
+    with Session() as s:
+        return _view(s.get(Thumbnail, tid))

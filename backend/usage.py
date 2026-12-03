@@ -32,6 +32,10 @@ DEFAULT_PRICES = {
     "gemini-3.6-flash": {"in": 0.75, "out": 3.75},
     "gemini-3.5-flash": {"in": 0.75, "out": 3.75},
     "gemini-3.1-flash-lite": {"in": 0.25, "audio_in": 0.50, "out": 1.50},
+    # Image models (Thumbnail Maker), pricing page 2026-12-03: "out" = image output (text output is tiny next to it).
+    "gemini-3-pro-image": {"in": 2.00, "out": 120.00},
+    "gemini-3.1-flash-image": {"in": 0.50, "out": 60.00},
+    "gemini-3.1-flash-lite-image": {"in": 0.25, "out": 30.00},
     "gemini-3.1-pro-preview": {"in": 2.00, "out": 12.00},
     "gemini-3.5-flash-lite": {"in": 0.30, "audio_in": 0.30, "out": 2.50},
     "gemini-3.1-flash-tts-preview": {"in": 1.00, "audio_out": 20.00},
