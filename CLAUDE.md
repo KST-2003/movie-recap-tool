@@ -1116,8 +1116,11 @@ made by `create_all`), its own thread pool (`THUMB_WORKERS` 3), one request per 
 1. our server picks `THUMB_CANDIDATES` (16) frames, the sharpest of 3 per window (OpenCV Laplacian), skipping the first / last 3%;
 2. Gemini (`text_models.generate`: Flash-Lite first, backups) gets those small frames + the AUDIO only (mono 24 kbit/s, not the video) -> story,
    `title_my`, 3 poster ideas naming candidate frames;
-3. drawing WITHOUT text: our RunPod GPU first when `THUMB_GPU_ENDPOINT_ID` + `RUNPOD_API_KEY` are set (`runsync`, JSON in/out; the endpoint is NOT built
-   yet), else / on GPU failure `THUMB_IMAGE_MODELS` = gemini-3-pro-image (2K) -> gemini-3.1-flash-image (1K) -> gemini-3.1-flash-lite-image (1K),
+3. drawing WITHOUT text: our RunPod GPU first when `THUMB_GPU_ENDPOINT_ID` + `RUNPOD_API_KEY` are set (endpoint **image-generator** `lqpq5caohb4aov`,
+   FLUX.2 [klein] 4B, worker `gpu/thumbs/` built by RunPod from GitHub `main`, Dockerfile `gpu/thumbs/Dockerfile`; RTX 4090, 0 active / max 1 worker,
+   idle 60 s; LIVE since 2026-12-04: warm poster 768x1344 in 28 s, first cold start ~5-6 min; `runsync` returns after ~90 s, so `_gpu_draw` polls
+   `/status` up to `THUMB_GPU_TIMEOUT` 480 s and cancels after; `wake_gpu()` sends a warmup job when a request starts; a push to `main` may rebuild
+   this endpoint), else / on GPU failure `THUMB_IMAGE_MODELS` = gemini-3-pro-image (2K) -> gemini-3.1-flash-image (1K) -> gemini-3.1-flash-lite-image (1K),
    `THUMB_IMAGE_TRIES` (3) each on busy answers; style references = `backend/thumb_style/*.jpg` (copies of 3 samples); full-size frames of the chosen moments
    as the people references;
 4. our server writes the title (typed caption, else Gemini's when the switch is on) in gold + outline + glow with Noto Sans Myanmar Bold (`add_title`).
@@ -1126,7 +1129,7 @@ credits; counted in `used_seconds_today / _month`); a request that makes NO pict
 (`cleanup_orphans`). Tokens are kept per request in `data.usage` (image models priced in `usage.DEFAULT_PRICES`, "out" = image output) but NOT shown on the
 admin Real cost card yet. Results are normal output files (signed links, kept like videos). Measured cost: none yet (the 2026-12-03 tests hit Google's
 "high demand" for hours); estimate ~15 THB a request with Nano Banana Pro. Test: `test_thumbnails.py` (fakes for Gemini). Research script: `thumb_test.py`.
-Open: GPU endpoint (FLUX.2 klein 4B / Qwen-Image-Edit 4-bit), admin cost view, history beyond the latest request, Burmese texts AI-written.
+Open: how well FLUX keeps the real faces (first test frames had none), GPU cost per poster, admin cost view, history beyond the latest request, Burmese texts AI-written.
 
 ## 8. Changelog
 

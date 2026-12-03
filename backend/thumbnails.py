@@ -226,14 +226,45 @@ def _gpu_draw(frames: list[str], idea: str, story: str, log) -> bytes:
                       "width": 768, "height": 1344}}
     req = urllib.request.Request(f"https://api.runpod.ai/v2/{eid}/runsync", data=json.dumps(body).encode(),
                                  headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, method="POST")
-    with urllib.request.urlopen(req, timeout=float(os.getenv("THUMB_GPU_TIMEOUT", "240"))) as r:
+    limit = float(os.getenv("THUMB_GPU_TIMEOUT", "480"))   # a cold start (worker boots, model loads) took ~5-6 min the first time
+    t0 = time.time()
+    with urllib.request.urlopen(req, timeout=120) as r:
         st = json.load(r)
+    while st.get("status") in ("IN_QUEUE", "IN_PROGRESS") and st.get("id") and time.time() - t0 < limit:
+        time.sleep(4)   # runsync returns after ~90 s with the job still queued: keep asking for its status
+        q = urllib.request.Request(f"https://api.runpod.ai/v2/{eid}/status/{st['id']}", headers={"Authorization": f"Bearer {key}"})
+        try:
+            with urllib.request.urlopen(q, timeout=60) as r:
+                st = json.load(r)
+        except Exception as exc:   # noqa: BLE001  one failed status call is not a failed job
+            log(f"GPU status check failed: {str(exc)[:80]}")
+    if st.get("status") in ("IN_QUEUE", "IN_PROGRESS") and st.get("id"):
+        cancel = urllib.request.Request(f"https://api.runpod.ai/v2/{eid}/cancel/{st['id']}", data=b"", headers={"Authorization": f"Bearer {key}"}, method="POST")
+        try:
+            urllib.request.urlopen(cancel, timeout=20).close()
+        except Exception:   # noqa: BLE001
+            pass
     out = st.get("output") or {}
     if st.get("status") != "COMPLETED" or not isinstance(out, dict) or not out.get("image"):
         raise DrawFailed(f"GPU: {st.get('status')} {str(out.get('error') if isinstance(out, dict) else out)[:200]}")
     usage.add(GPU_MODEL, gpu_s=float(st.get("executionTime") or 0) / 1000.0, wait_s=float(st.get("delayTime") or 0) / 1000.0,
               cold=float(st.get("delayTime") or 0) > 10000)
     return base64.b64decode(out["image"])
+
+
+def wake_gpu():
+    """Start a GPU worker while Gemini watches the video (a cold start takes minutes); never blocks, never fails the request."""
+    if not gpu_enabled():
+        return
+    def go():
+        import urllib.request
+        eid, key = os.getenv("THUMB_GPU_ENDPOINT_ID", "").strip(), os.getenv("RUNPOD_API_KEY", "").strip()
+        try:
+            urllib.request.urlopen(urllib.request.Request(f"https://api.runpod.ai/v2/{eid}/run", data=json.dumps({"input": {"task": "warmup"}}).encode(),
+                                   headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, method="POST"), timeout=20).close()
+        except Exception:   # noqa: BLE001
+            pass
+    threading.Thread(target=go, daemon=True).start()
 
 
 def draw(frames: list[str], idea: str, story: str, log) -> tuple[bytes, str]:
@@ -318,6 +349,7 @@ def run(tid: str, video: str, caption: str, auto: bool):
     made: list[str] = []
     try:
         _set(tid, status="running", stage="Watching your video")
+        wake_gpu()
         seconds = min(_duration(video), MAX_SECONDS)
         cands = candidates(video, seconds, work)
         if not cands:
