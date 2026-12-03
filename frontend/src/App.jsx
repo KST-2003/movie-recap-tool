@@ -537,7 +537,12 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     const gpu = !standard && (String(voiceType).startsWith('NAR-') || String(voiceType).startsWith('look:'));
     const rate = outputKind === 'subtitles' ? 1 : nara ? (account.plan === 'free' ? 0 : 2) : standard ? 3 : gpu ? 4 : 8;
     let left = account.free ? account.free.left : rate > 0 ? account.remaining_seconds / rate : Infinity;   // trial (shared login): time left on this device
-    if (account.free_video) left = Math.min(left, account.free_video.left_seconds);   // Free plan: video minutes a day (admin Settings, 10)
+    if (account.free_video) {   // Free plan: today's free video minutes first, then bought credits at the normal rate (Nara 2 a minute)
+      const paid = outputKind === 'subtitles' ? 1 : nara ? 2 : standard ? 3 : gpu ? 4 : 8;
+      const inFree = account.free_video.left_seconds;
+      const budget = (account.credit_seconds || 0) - inFree * rate;   // credit-seconds = video seconds x credits a minute
+      left = budget >= 0 ? inFree + budget / paid : (account.credit_seconds || 0) / rate;
+    }
     return Number.isFinite(left) ? Math.max(0, Math.min(cap, left)) : cap;
   })();
   const trimByMinutes = allowedSeconds < (account?.max_video_seconds || 600);

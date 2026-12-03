@@ -176,15 +176,40 @@ with Session() as s:
     check(abs(s.get(Job, r.json()["job_id"]).credit_seconds - 30 * 8) < 1e-6, "...8 credits a minute")
 me = c.get("/api/auth/me", headers=H["free"]).json()
 check(me["free_video"]["daily_minutes"] == 10 and me["free_video"]["left_seconds"] == 600 - 90, f"/me: Free video minutes left today ({me['free_video']})")
-r = upload(sec=300)   # 5 min asked, but only 8.5 min left... fits: 300 s
-check(r.status_code == 200, "a 5-min video fits in what is left today")
-r = upload(sec=300)   # 3.5 min left: cut to that
-check(r.status_code == 200, "a 5-min video with 3.5 min left today: accepted, cut")
+r = upload(sec=300)   # 8.5 min of free minutes left: fits
+check(r.status_code == 200, "a 5-min video fits in today's free minutes")
+with Session() as s:
+    check(s.get(Job, r.json()["job_id"]).credit_seconds == 0, "...a Nara video inside the free minutes uses no credits")
+have = user("free").credit_seconds
+r = upload(sec=300)   # 3.5 min free left: the other 1.5 min from bought credits at the normal Nara rate (2 a minute)
+check(r.status_code == 200, "a 5-min video with 3.5 free minutes left: accepted, the rest on bought credits")
 with Session() as s:
     j = s.get(Job, r.json()["job_id"])
-    check(j.params.get("trimmed_reason") == "free_day" and 205 <= j.params["video_seconds"] <= 215, f"...to what is left today ({j.params.get('video_seconds')} s)")
+    over = j.params["video_seconds"] - j.params["free_day_seconds"]
+    check(205 <= j.params["free_day_seconds"] <= 215 and abs(j.credit_seconds - over * 2) < 1e-3 and not j.params.get("trimmed_reason"),
+          f"...free part {j.params['free_day_seconds']} s costs nothing, {over:.0f} s past it cost 2 credits a minute ({j.credit_seconds / 60:.2f} credits)")
+check(abs(user("free").credit_seconds - (have - j.credit_seconds)) < 1e-3, "...taken from the bought credits")
+check(c.get("/api/auth/me", headers=H["free"]).json()["free_video"]["left_seconds"] == 0, "today's free minutes are used up")
 r = upload()
-check(r.status_code == 402 and r.json()["detail"] == main.plans.FREE_DAY_USED.format(m=10), "10 video minutes a day used: refused")
+with Session() as s:
+    j = s.get(Job, r.json()["job_id"]) if r.status_code == 200 else None
+check(j is not None and abs(j.credit_seconds - 60) < 1e-3, "free minutes used: a 30 s Nara video runs on bought credits (1 credit)")
+with Session() as s:
+    s.query(User).filter_by(id=U["free"].id).update({"credit_seconds": 0.0})
+    s.commit()
+r = upload()
+check(r.status_code == 402 and r.json()["detail"] == main.plans.FREE_DAY_USED.format(m=10), "free minutes used and no credits: refused")
+with Session() as s:
+    s.query(User).filter_by(id=U["free"].id).update({"credit_seconds": 20.0 * 2})   # 20 s of Nara at 2 a minute
+    s.commit()
+r = upload()
+with Session() as s:
+    j = s.get(Job, r.json()["job_id"]) if r.status_code == 200 else None
+check(j is not None and j.params.get("trimmed_reason") == "free_day" and 18 <= j.params["video_seconds"] <= 22,
+      f"credits for only 20 s: the video is cut to what they cover ({j.params.get('video_seconds') if j else r.text[:80]})")
+with Session() as s:
+    s.query(User).filter_by(id=U["free"].id).update({"credit_seconds": 0.0})
+    s.commit()
 S.update(user_key_daily_requests=None)
 with Session() as s:   # the next day (old jobs moved back a day): the cap is free again; refused video credits untouched
     for jj in s.query(Job).filter_by(user_id=U["free"].id):

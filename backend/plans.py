@@ -38,7 +38,8 @@ NEEDS_PRO = "This voice is part of the Pro plan. Please choose another voice, or
 FREE_NO_EDIT = "Editing a video is part of the Plus and Pro plans. Please contact the admin to upgrade your plan."
 NOT_ACTIVATED = ("Your Free account is not activated yet. Please contact the admin to activate it; then add your own Gemini API key in Profile "
                  "to start making videos.")
-FREE_DAY_USED = "The Free plan's {m:g} video minutes for today are used. Please try again tomorrow, or contact the admin to upgrade your plan."
+FREE_DAY_USED = ("The Free plan's {m:g} video minutes for today are used and you have no credits left. Top up credits to keep going, "
+                 "try again tomorrow, or contact the admin to upgrade your plan.")
 
 import os as _os
 PLAN_CREDITS = {"plus": int(_os.getenv("PLUS_MONTHLY_CREDITS", "2000")), "pro": int(_os.getenv("PRO_MONTHLY_CREDITS", "2300"))}   # a month, reset monthly
@@ -79,7 +80,7 @@ def free_video_left(s, user: User) -> float | None:
         p, d = p or {}, d or {}
         if p.get("edit") or (st in ("error", "cancelled") and not d.get("started_at")):
             continue
-        used += float(p.get("video_seconds") or 0)
+        used += float(p.get("free_day_seconds", p.get("video_seconds")) or 0)   # only the part inside the free minutes
     return max(0.0, S.free_daily_minutes() * 60 - used)
 
 

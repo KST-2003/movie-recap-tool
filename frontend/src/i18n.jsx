@@ -575,7 +575,7 @@ const SERVER = [
   [/^That password is not correct\.$/, "စကားဝှက် မမှန်ပါ။"],
   [/^A video is still being made\. Cancel it or wait until it finishes, then delete your account\.$/, "ဗီဒီယိုတစ်ခု ပြုလုပ်နေဆဲဖြစ်သည်။ ပယ်ဖျက်ပါ သို့မဟုတ် ပြီးသည်အထိစောင့်ပြီးမှ အကောင့်ကို ဖျက်ပါ။"],
   [/^Admin accounts are deleted by the owner\. Please contact them\.$/, "Admin အကောင့်များကို ပိုင်ရှင်က ဖျက်ပေးပါသည်။ ဆက်သွယ်ပါ။"],
-  [/^The Free plan's ([\d.]+) video minutes for today are used\. Please try again tomorrow, or contact the admin to upgrade your plan\.$/, 'Free plan ၏ ယနေ့ ဗီဒီယို $1 မိနစ် ကုန်သွားပါပြီ။ မနက်ဖြန် ထပ်ကြိုးစားပါ၊ သို့မဟုတ် plan မြှင့်ရန် Admin ကို ဆက်သွယ်ပါ။'],
+  [/^The Free plan's ([\d.]+) video minutes for today are used and you have no credits left\. Top up credits to keep going, try again tomorrow, or contact the admin to upgrade your plan\.$/, 'Free plan ၏ ယနေ့ ဗီဒီယို $1 မိနစ် ကုန်သွားပြီး ခရက်ဒစ်လည်း မကျန်တော့ပါ။ ဆက်လုပ်ရန် ခရက်ဒစ် ဝယ်ပါ၊ မနက်ဖြန် ထပ်ကြိုးစားပါ၊ သို့မဟုတ် plan မြှင့်ရန် Admin ကို ဆက်သွယ်ပါ။'],
   [/^Without your own Gemini API key, the Free plan has ([\d.]+) credits? a day and ([\d.]+) credits a month, and they are used up\. Add your key in Profile for ([\d.]+) credits a day, or upgrade your plan\.$/, 'ကိုယ်ပိုင် Gemini API key မပါလျှင် Free plan တွင် တစ်ရက် $1 ခရက်ဒစ်၊ တစ်လ $2 ခရက်ဒစ် သာ ရပြီး ကုန်သွားပါပြီ။ Profile တွင် key ထည့်လျှင် တစ်ရက် $3 ခရက်ဒစ် ရပါမည်၊ သို့မဟုတ် plan မြှင့်ပါ။'],
   [/^Your available credits are not enough for this video\.$/, "သင့် ခရက်ဒစ် များ ဤဗီဒီယိုအတွက် မလုံလောက်ပါ။"],
   [/^Your available credits are not enough for this video\. Please top up credits to make it\.$/, "သင့် ခရက်ဒစ် များ ဤဗီဒီယိုအတွက် မလုံလောက်ပါ။ ဗီဒီယိုပြုလုပ်ရန် ခရက်ဒစ် ဖြည့်ပါ။"],

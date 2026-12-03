@@ -840,7 +840,7 @@ def create_job(
         fresh = s.get(User, user.id)
         if user_keys.needed(fresh):   # Free plan: activated + a working own key, and video minutes left today (checked again below)
             user_keys.check_admission(s, fresh, 1.0, mode)
-            if (plans.free_video_left(s, fresh) or 0) < 1:
+            if (plans.free_video_left(s, fresh) or 0) < 1 and (fresh.credit_seconds or 0) < 1:
                 raise HTTPException(status_code=402, detail=plans.FREE_DAY_USED.format(m=_free_day_minutes()))
 
     if video_file:
@@ -875,18 +875,33 @@ def create_job(
                 if params.get("trimmed_from") and extra.get("trimmed_from"):
                     extra["trimmed_from"] = params["trimmed_from"]   # the length the user uploaded, also when the 10-minute cut came first
                 params = {**params, **extra}
-            if user_keys.needed(user):   # Free plan: every video runs on the user's own Gemini key (never ours) and at most N video minutes a day
-                left = plans.free_video_left(s, user) or 0.0
-                if left < 1:
+            free_part = None   # Free plan: seconds of this video inside today's free minutes (the rest is paid with bought credits)
+            if user_keys.needed(user):   # Free plan: every video runs on the user's own Gemini key (never ours)
+                left = plans.free_video_left(s, user) or 0.0   # today's free video minutes (admin Settings, 10)
+                paid_rate = credits.RATES[credits.kind_of(params)]   # credit-seconds per video second past the free minutes
+                have = max(0.0, user.credit_seconds or 0.0)
+                free_rate = credits.rate(params)   # 0 for Nara on Free
+                # free minutes first (their voice credits at the Free rate), then bought credits at the normal rate (owner, 2026-12-03)
+                in_free = min(seconds, left)
+                budget = have - in_free * free_rate
+                extra = max(0.0, budget / paid_rate) if paid_rate > 0 else float("inf")
+                allowed = in_free + extra if budget >= 0 else (have / free_rate if free_rate > 0 else left)
+                if allowed < 1:
                     raise HTTPException(status_code=402, detail=plans.FREE_DAY_USED.format(m=_free_day_minutes()))
-                if seconds > left + 1:   # cut to what is left today (the result says so), like the 10-minute cut
+                if seconds > allowed + 1:   # cut to what today's free minutes + bought credits cover (the result says so)
                     full = params.get("trimmed_from") or seconds
-                    seconds = keep_first_seconds(video_path, left)
+                    seconds = keep_first_seconds(video_path, allowed)
                     params = {**params, "trimmed_from": round(full, 1), "trimmed_to": round(seconds, 1), "trimmed_reason": "free_day"}
-                params = {**params, "user_key": True, "user_key_requests": user_keys.check_admission(s, user, seconds, mode)}
+                free_part = min(seconds, left)
+                params = {**params, "user_key": True, "user_key_requests": user_keys.check_admission(s, user, seconds, mode),
+                          "free_day_seconds": round(free_part, 2)}
             month_used, used = used_seconds_month(s, user.id), used_seconds_today(s, user.id)
             daily_min, monthly_min = plans.allowance_minutes(user)   # credits a day / a month (credits.py)
             cost = credits.units(seconds, params)   # credit-seconds: length x the credits per minute of this voice
+            if free_part is not None and seconds > free_part:   # Free plan past today's free minutes: that part at the normal rate
+                cost = credits.units(free_part, params) + (seconds - free_part) * credits.RATES[credits.kind_of(params)]
+                if params.get("trimmed_reason") == "free_day":   # we cut it to the credits left: the cut ends on a packet, a hair longer
+                    cost = min(cost, max(0.0, user.credit_seconds or 0.0))
             params = {**params, "video_seconds": round(seconds, 2), "credit_rate": credits.rate(params)}
             free = max(0.0, min(daily_min * 60 - used, monthly_min * 60 - month_used))   # allowance left right now
             credit_part = max(0.0, cost - free)   # what the allowance cannot cover is paid with bought credits

@@ -1093,7 +1093,7 @@ https://claude.ai/artifact/YQ8xyGDsNHewYCvwy5nwiq (Top up packs, Create page wit
   user to change the key" (`users.gemini_key_editable`, `{key_change}`); a new passing key locks it again.
 - **No fallback**: a Free account with no working key makes NOTHING (no allowance on our key any more: `nokey_*` code removed; the old `free_nokey_*` settings are
   ignored). Every Free video and edit runs on the user's key; credits only pay for the non-Nara voices / subtitles. **10 video minutes a day** for all Free use
-  (`plans.free_video_left`, admin `free_daily_minutes`; counts new videos, not edits); a longer upload is cut to what is left (`trimmed_reason: free_day`).
+  (`plans.free_video_left`, admin `free_daily_minutes`; counts new videos' `params.free_day_seconds`, not edits). **Past the free minutes (owner, same evening) the video continues on BOUGHT credits at the normal rates** (Nara 2 a minute); a video longer than free minutes + credits is cut to what they cover (`trimmed_reason: free_day`); no minutes and no credits = 402 `FREE_DAY_USED`. Plus / Pro: plan credits first, bought credits only after (unchanged).
 - Free may use every voice and the editor (credits). Trial logins and paid plans in their grace days (Free on OUR key) keep the old rule: Nara only, no editor.
 - `/api/auth/me`: `free_video {daily_minutes, left_seconds}`, `gemini_key.activated / locked / can_edit`; `/api/plans` rates as `standard / standard_plus /
   natural / high / subtitles` (no provider names). Tests: `test_user_keys.py`, `test_plans.py`, `test_credits.py`, `geminiKey.test.jsx`. NOT verified in a browser.
@@ -1102,6 +1102,7 @@ https://claude.ai/artifact/YQ8xyGDsNHewYCvwy5nwiq (Top up packs, Create page wit
 
 ## 8. Changelog
 
+- 2026-12-03: Free plan past its 10 daily free minutes continues on bought credits at the normal rates; bought credits are always used after plan credits.
 - 2026-12-03: Free accounts need admin activation (500 THB) and their own locked Gemini key (no fallback to ours, 10 video minutes a day, Nara free, other voices with credits); rates 2 / 3 / 4 / 8, subtitles 1; Plus 2,000 / Pro 2,300 credits a month.
 - 2026-12-03: credits pricing decided (2 / 3 / 4 / 8 credits per minute by voice mode; 2,500 THB = 2,000 credits; Plus 2,000 and Pro 2,400 credits a month; packs 2.00-1.67 THB/credit; Free = 500 THB one time + 30 Nara min/day + 400 gift credits), UI preview made; not built.
 
