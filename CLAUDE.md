@@ -1090,7 +1090,9 @@ https://claude.ai/artifact/YQ8xyGDsNHewYCvwy5nwiq (Top up packs, Create page wit
   were marked activated by the migration), Manage -> "Free plan activation" (`PATCH /api/admin/users/{id}` `{free_activate}`), adds `free_activation_credits`
   (admin Settings -> Free plan, **default 0**) once. Before activation: no key box, every upload / edit 402 `user_keys.NOT_ACTIVATED`.
 - **Key lock**: a key that passes its test is locked (`user_keys.locked`; PUT / DELETE `/api/gemini-key` = 403 `KEY_LOCKED`) until the admin ticks "Allow the
-  user to change the key" (`users.gemini_key_editable`, `{key_change}`); a new passing key locks it again.
+  user to change the key" (`users.gemini_key_editable`, `{key_change}`); a new passing key locks it again. The lock depends ONLY on "a key is saved and the admin has not
+  allowed a change" (fixed 2026-12-03: it used to need the last test to be `ok`, so pressing "Test key" on a revoked / failing key unlocked it and
+  the user could swap keys without the admin). A key that fails a re-test stays locked: the user asks the admin for a key change.
 - **No fallback**: a Free account with no working key makes NOTHING (no allowance on our key any more: `nokey_*` code removed; the old `free_nokey_*` settings are
   ignored). Every Free video and edit runs on the user's key; credits only pay for the non-Nara voices / subtitles. **10 video minutes a day** for all Free use
   (`plans.free_video_left`, admin `free_daily_minutes`; counts new videos' `params.free_day_seconds`, not edits). **Past the free minutes (owner, same evening) the video continues on BOUGHT credits at the normal rates** (Nara 2 a minute); a video longer than free minutes + credits is cut to what they cover (`trimmed_reason: free_day`); no minutes and no credits = 402 `FREE_DAY_USED`. Plus / Pro: plan credits first, bought credits only after (unchanged).
@@ -1101,6 +1103,7 @@ https://claude.ai/artifact/YQ8xyGDsNHewYCvwy5nwiq (Top up packs, Create page wit
 
 ## 8. Changelog
 
+- 2026-12-03: Gemini key lock no longer opened by a failed "Test key" (lock = key saved + admin has not allowed a change).
 - 2026-12-03: plan prices in Thai baht (Free 500 once, Plus 2,500, Pro 3,000); credit packs 75 / 400 / 550 / 1,500 for 150 / 750 / 1,000 / 2,500 THB on Top up, Profile and the website.
 - 2026-12-03: Free plan past its 10 daily free minutes continues on bought credits at the normal rates; bought credits are always used after plan credits.
 - 2026-12-03: Free accounts need admin activation (500 THB) and their own locked Gemini key (no fallback to ours, 10 video minutes a day, Nara free, other voices with credits); rates 2 / 3 / 4 / 8, subtitles 1; Plus 2,000 / Pro 2,300 credits a month.

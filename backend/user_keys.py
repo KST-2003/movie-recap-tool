@@ -96,8 +96,9 @@ def activated(user: User | None) -> bool:
 
 
 def locked(user: User) -> bool:
-    """A saved key that passed its test cannot be changed or removed by the user until the admin allows one change."""
-    return bool(user.gemini_key_enc) and user.gemini_key_status == "ok" and not bool(getattr(user, "gemini_key_editable", False))
+    """A saved key cannot be changed or removed by the user until the admin allows one change. Only keys that passed their test are ever
+    saved, so a saved key stays locked even when a later re-test fails (otherwise "Test key" on a revoked key would unlock it)."""
+    return bool(user.gemini_key_enc) and not bool(getattr(user, "gemini_key_editable", False))
 
 
 def needed(user: User | None) -> bool:
