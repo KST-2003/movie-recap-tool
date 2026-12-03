@@ -163,6 +163,7 @@ def _quota(user: User) -> dict:
             "monthly_minutes": monthly_min, "month_used_seconds": round(month_used),
             "month_remaining_seconds": round(month_left), "day_remaining_seconds": round(day_left),
             "upload_blocked_seconds": 0 if user.is_admin else round(blocked),
+            "usage_by_key": user_keys.needed(user),   # Free plan: no minute limits, only the own key's daily requests (gemini_key)
             "max_upload_mb": MAX_UPLOAD_MB, "max_video_seconds": MAX_VIDEO_MINUTES * 60,   # the app trims / shrinks a video to these before uploading
             "referral_code": None if user.is_admin else referrals.code_of(user),
             "my_invite": referrals.my_invite(user),

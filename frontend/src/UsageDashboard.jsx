@@ -40,7 +40,7 @@ function DayChart({ days, limit }) {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold text-ink">{tr('Minutes used per day (last 30 days)')}</h3>
-          <p className="text-xs text-ink-soft mt-0.5">{tr('Total {n} min · daily limit {limit} min', { n: fmt(total), limit })}</p>
+          <p className="text-xs text-ink-soft mt-0.5">{limit == null ? tr('Total {n} min', { n: fmt(total) }) : tr('Total {n} min · daily limit {limit} min', { n: fmt(total), limit })}</p>
         </div>
         <button type="button" onClick={() => setTable(!table)} className="text-xs px-2.5 py-1 rounded-lg bg-violet-50 hover:bg-violet-100 text-ink-soft shrink-0">
           {table ? tr('Show chart') : tr('Show table')}
@@ -140,10 +140,17 @@ export default function UsageDashboard({ apiBase, refreshKey, active = true, exp
       <h2 className="text-xl font-bold text-ink">{tr('My usage')}</h2>
       <SubscriptionCard expiresAt={expiresAt} />
 
+      {data.usage_by_key ? (
+        <div className="rounded-2xl border border-violet-100 bg-white p-4 text-sm" data-testid="usage-by-key">
+          <p className="font-semibold text-ink">{tr("Usage: your key's limit")}</p>
+          <p className="mt-1 text-xs text-ink-soft">{tr("On the Free plan there is no minute limit: you can make videos as long as your own key has requests left today.")}{data.gemini_key?.set ? ` ${tr('{n} requests left today', { n: data.gemini_key.blocked ? 0 : data.gemini_key.left })}` : ''}</p>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 stagger">
         <Allowance title={tr('Today')} used={data.used_seconds / 60} limit={data.daily_minutes} note={tr('resets at {time}', { time: dayReset })} />
         <Allowance title={tr('This month')} used={monthUsed} limit={data.monthly_minutes} note={tr('resets on {date}', { date: monthReset })} />
       </div>
+      )}
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 stagger">
         {[
@@ -159,7 +166,7 @@ export default function UsageDashboard({ apiBase, refreshKey, active = true, exp
         ))}
       </div>
 
-      <DayChart days={data.days} limit={data.daily_minutes} />
+      <DayChart days={data.days} limit={data.usage_by_key ? null : data.daily_minutes} />
 
       <div className="rounded-2xl border border-violet-100 bg-white p-4">
         <h3 className="text-sm font-semibold text-ink mb-3">{tr('This month by video type')}</h3>

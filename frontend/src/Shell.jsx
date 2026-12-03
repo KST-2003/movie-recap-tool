@@ -120,6 +120,8 @@ function AccountBox({ account, onLogout, onDeleteAccount, onReferral, onInvite, 
           {account.plan && !account.is_admin && <div className="flex justify-between text-[11px] text-ink-soft"><span>{tr('Plan')}</span><span className="font-semibold text-violet-700">{tr(PLAN_LABEL[account.plan] || 'Pro')}</span></div>}
           {account.free
             ? null
+            : account.usage_by_key
+            ? <div className="flex justify-between gap-2 text-[11px] text-ink-soft"><span>{tr('Usage')}</span><span className="text-right font-medium text-ink">{tr("Your key's limit")}{account.gemini_key?.set ? ` · ${tr('{n} requests left today', { n: account.gemini_key.blocked ? 0 : account.gemini_key.left })}` : ''}</span></div>
             : <>
               <Meter label={tr('Today')} used={mins(account.used_seconds)} limit={account.daily_minutes} />
               <Meter label={tr('This month')} used={mins(account.month_used_seconds)} limit={account.monthly_minutes} />
@@ -166,7 +168,8 @@ export default function Shell({ view, setView, account, onLogout, onDeleteAccoun
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
   const trial = !!account?.is_trial;
-  const left = account && !trial ? Math.floor(account.remaining_seconds / 60) : null;   // trial: time per device instead
+  const byKey = !!account?.usage_by_key;   // Free plan: no minutes, only the own key's daily requests
+  const left = account && !trial && !byKey ? Math.floor(account.remaining_seconds / 60) : null;   // trial: time per device instead
   const navOn = (key) => view === key || (key === 'profile' && view === 'usage');   // the usage details belong to the profile
   const initial = (account?.email || '?').slice(0, 1).toUpperCase();
 
@@ -193,9 +196,10 @@ export default function Shell({ view, setView, account, onLogout, onDeleteAccoun
       <header className="lg:hidden sticky top-0 z-30 flex items-center gap-3 px-4 pb-2.5 pt-[max(0.625rem,var(--safe-top))] bg-page/75 backdrop-blur border-b border-violet-100/60">
         <Brand size="text-lg" icon="h-9 w-9" />
         {left != null && !trial && <span className="ml-auto min-w-0 truncate rounded-full bg-violet-50 px-3 py-1 text-xs font-medium text-violet-600">{tr('{n} min left', { n: left })}</span>}
+        {byKey && <span className="ml-auto min-w-0 truncate rounded-full bg-violet-50 px-3 py-1 text-xs font-medium text-violet-600">{account.gemini_key?.set ? tr('Key · {n} left', { n: account.gemini_key.blocked ? 0 : account.gemini_key.left }) : tr("Your key's limit")}</span>}
         {trial && <span className="ml-auto min-w-0 truncate rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">{tr('Trial · {t} left', { t: freeClock(account.free?.left) })}</span>}
         <button type="button" aria-label={tr('Menu')} aria-expanded={open} onClick={() => setOpen(true)}
-          className={`${left == null && !trial ? 'ml-auto' : ''} h-9 w-9 shrink-0 rounded-full bg-gradient-to-br from-violet-400 to-pink-300 text-sm font-bold text-white shadow-pop`}>{initial}</button>
+          className={`${left == null && !trial && !byKey ? 'ml-auto' : ''} h-9 w-9 shrink-0 rounded-full bg-gradient-to-br from-violet-400 to-pink-300 text-sm font-bold text-white shadow-pop`}>{initial}</button>
       </header>
       {open && (
         <div className="lg:hidden fixed inset-0 z-50">

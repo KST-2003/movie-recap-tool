@@ -992,7 +992,7 @@ and admins keep using ours (`user_keys.needed`: stored plan `free` and not trial
   paces to `USER_KEY_RPM` (10) and counts every request in `users.gemini_key_used` (Pacific day, like Google); cooldowns are kept per key (a user's quota never
   cools our key). Google's "per day" answer blocks the key until the reset (`gemini_key_blocked_day`) and stops the video at once (`KeyFailed`; user sees
   `KEY_USED_UP`); "API key not valid" marks it failed. NEVER falls back to our key. Tokens are recorded as `userkey/<model>`, priced 0 (cost complete).
-  The voice of a Free video is Nara on our CPU, so the key only pays for text. Free minutes (10 / 10) still apply.
+  The voice of a Free video is Nara on our CPU, so the key only pays for text. **No minute limit on Free (owner, 2026-12-03 later):** `plans.allowance_minutes` returns `KEY_PLAN_MINUTES` (1,000,000) for a key user, so the account's daily / monthly minutes are ignored; `/api/auth/me` + `/api/usage` carry `usage_by_key: true`; the app shows "Usage: your key's limit" (+ requests left today) instead of minute meters, `/api/plans` Free = `usage: "key"`. Still capped by the 10-minute video length, the key's requests and the active-job limit. Grace days (paid plan ended) keep the 10 / 10 minutes on our key.
 - **Limits of this design:** the daily budget is OUR count (`USER_KEY_DAILY_REQUESTS`, 500 = Flash-Lite's free daily limit when checked): Google does not
   report a key's remaining quota, and the same key used elsewhere (another app) uses the same quota, so a video can still stop half way (minutes kept,
   no-refund rule). Free keys allow only a few requests a minute: long videos are slower on a free key (pacing). Free keys may not reach every model.
@@ -1009,6 +1009,8 @@ and admins keep using ours (`user_keys.needed`: stored plan `free` and not trial
 - Policy (Profile), FAQ ("My account says it is suspended...") and the website Terms say the same. Tests: `test_expiry.py` (grace on Free, 10/10 minutes, stored plan kept, not deletable in grace, suspended after 7 days), `src/planEndNotice.test.jsx`.
 
 ## 8. Changelog
+
+- 2026-12-03: Free plan has no minute limit any more: usage is limited only by the user's own key ("Usage: your key's limit").
 
 - 2026-12-03: Free plan videos run on the user's own Gemini API key (Profile: test & save, requests left today; upload refused when the key cannot cover the video). GPU price override in admin Settings set to the 4090 rate.
 

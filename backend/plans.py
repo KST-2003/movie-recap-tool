@@ -46,8 +46,14 @@ def plan_of(user: User | None) -> str:
     return p if p in PLANS else "pro"
 
 
+KEY_PLAN_MINUTES = 1_000_000   # "no minute limit" for a Free account whose videos run on its own key
+
+
 def allowance_minutes(user: User) -> tuple[int, int]:
     """Daily and monthly minutes that apply now: the Free plan's during the grace days (a trial keeps its shared limits)."""
+    import user_keys
+    if user_keys.needed(user):   # Free plan on the user's own Gemini key: no minute allowance, only the key's daily request limit (owner, 2026-12-03)
+        return KEY_PLAN_MINUTES, KEY_PLAN_MINUTES
     if db.in_grace(user) and not is_shared(user):
         return FREE_PLAN_DAILY_MINUTES, FREE_PLAN_MONTHLY_MINUTES
     return user.daily_minutes, user.monthly_minutes
@@ -189,7 +195,7 @@ def public_plans() -> list[dict]:
     """What the profile page shows (no model or provider names: CLAUDE.md rule)."""
     from admin import settings as S
     return [
-        {"id": "free", "price_ks": 0, "minutes_day": FREE_PLAN_DAILY_MINUTES, "minutes_month": FREE_PLAN_MONTHLY_MINUTES,
+        {"id": "free", "price_ks": 0, "usage": "key", "minutes_day": None, "minutes_month": None,   # limited by the user's own key, not by minutes
          "voices": ["standard"], "editor": False},
         {"id": "plus", "price_ks": S.plan_price_ks("plus"), "options": S.plan_options("plus"), "minutes_day": PAID_PLAN_DAILY_MINUTES, "minutes_month": PAID_PLAN_MONTHLY_MINUTES,
          "voices": ["standard", "natural"], "editor": True},

@@ -147,6 +147,15 @@ with Session() as s:
     s.query(User).filter_by(id=U["free"].id).update({"gemini_key_blocked_day": "2000-01-01"})
     s.commit()
 check(upload().status_code == 200, "a block from an earlier day no longer counts")
+with Session() as s:   # Free on its own key: no minute limit at all, only the key's requests (owner, 2026-12-03)
+    s.query(User).filter_by(id=U["free"].id).update({"daily_minutes": 0, "monthly_minutes": 0})
+    s.commit()
+me = c.get("/api/auth/me", headers=H["free"]).json()
+check(me["usage_by_key"] is True and me["remaining_seconds"] > 10 * 60, "Free plan: usage is the key's limit, minutes never run out")
+check(c.get("/api/auth/me", headers=H["plus"]).json()["usage_by_key"] is False, "a paid plan still has its minute limits")
+check(upload().status_code == 200, "a Free user with 0 minutes a day still makes a video while the key has requests")
+free_plan = [p for p in c.get("/api/plans", headers=H["free"]).json()["plans"] if p["id"] == "free"][0]
+check(free_plan.get("usage") == "key" and free_plan["minutes_day"] is None, "the plans list says Free = usage with your key's limit")
 
 # ---------------------------------------------------------------- 4. while the video runs
 # the pipeline sets the key from the database; clients, model order, pacing, counting, cost
