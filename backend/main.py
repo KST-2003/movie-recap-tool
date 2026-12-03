@@ -155,16 +155,19 @@ def _quota(user: User) -> dict:
         month_used = used_seconds_month(s, user.id)
         blocked = failure_wait_seconds(s, user.id)
         unlock_state = unlock.state_for(s, user)
+        nokey = plans.nokey_view(s, user)   # Free plan without a working own key: 1 credit a day, 3 a month on our key
     daily_min, monthly_min = plans.allowance_minutes(user)   # Free plan's minutes during the grace days after the end date
     day_left = max(0, daily_min * 60 - used)
     month_left = max(0, monthly_min * 60 - month_used)
+    if nokey:
+        day_left = min(day_left, nokey["left_seconds"])
     credit = max(0.0, user.credit_seconds or 0.0)
     return {"daily_minutes": daily_min, "used_seconds": round(used), "remaining_seconds": round(min(day_left, month_left) + credit),
             "allowance_remaining_seconds": round(min(day_left, month_left)), "credit_seconds": round(credit),
             "monthly_minutes": monthly_min, "month_used_seconds": round(month_used),
             "month_remaining_seconds": round(month_left), "day_remaining_seconds": round(day_left),
             "upload_blocked_seconds": 0 if user.is_admin else round(blocked),
-            "usage_by_key": user_keys.needed(user),   # Free plan: no minute limits, only the own key's daily requests (gemini_key)
+            "usage_by_key": user_keys.needed(user), "free_nokey": nokey,   # Free plan: no minute limits, only the own key's daily requests (gemini_key)
             "max_upload_mb": MAX_UPLOAD_MB, "max_video_seconds": MAX_VIDEO_MINUTES * 60,   # the app trims / shrinks a video to these before uploading
             "referral_code": None if user.is_admin else referrals.code_of(user),
             "my_invite": referrals.my_invite(user),
@@ -823,8 +826,13 @@ def create_job(
                 raise HTTPException(status_code=402, detail=plans.IP_USED)
         if active_jobs(s, user.id) >= MAX_ACTIVE_JOBS_PER_USER:
             raise HTTPException(status_code=429, detail="You already have videos processing. Wait for one to finish.")
-        if user_keys.needed(user):   # Free plan: say it before the whole file is uploaded (checked again with the real length below)
-            user_keys.check_admission(s, s.get(User, user.id), 1.0, mode)
+        fresh = s.get(User, user.id)
+        if user_keys.needed(fresh) and user_keys.working(fresh):   # Free plan: say it before the whole file is uploaded (checked again with the real length below)
+            user_keys.check_admission(s, fresh, 1.0, mode)
+        elif user_keys.needed(fresh) and (plans.nokey_left(s, fresh) or 0) < 1 and (fresh.credit_seconds or 0) < 1:   # no key and today's / this month's no-key credit is used
+            from admin import settings as S
+            raise HTTPException(status_code=402, detail=user_keys.NOKEY_USED_UP.format(
+                d=S.free_nokey_daily_minutes(), m=S.free_nokey_monthly_minutes(), k=S.free_daily_minutes()))
 
     if video_file:
         video_path = save_upload(video_file, UPLOAD_DIR, MAX_UPLOAD_MB)
@@ -858,16 +866,23 @@ def create_job(
                 if params.get("trimmed_from") and extra.get("trimmed_from"):
                     extra["trimmed_from"] = params["trimmed_from"]   # the length the user uploaded, also when the 10-minute cut came first
                 params = {**params, **extra}
-            if user_keys.needed(user):   # Free plan: the user's own Gemini key must cover this video's text requests today
+            if user_keys.needed(user) and user_keys.working(user):   # Free plan: the user's own Gemini key must cover this video's text requests today
                 params = {**params, "user_key": True, "user_key_requests": user_keys.check_admission(s, user, seconds, mode)}
+            nokey = plans.nokey_left(s, user)   # Free plan without a working key: a small allowance on OUR key (1 a day, 3 a month)
             month_used, used = used_seconds_month(s, user.id), used_seconds_today(s, user.id)
             daily_min, monthly_min = plans.allowance_minutes(user)   # credits a day / a month (credits.py)
             cost = credits.units(seconds, params)   # credit-seconds: length x the credits per minute of this voice
             params = {**params, "video_seconds": round(seconds, 2), "credit_rate": credits.rate(params)}
             free = max(0.0, min(daily_min * 60 - used, monthly_min * 60 - month_used))   # allowance left right now
+            if nokey is not None:
+                free = min(free, nokey)
             credit_part = max(0.0, cost - free)   # what the allowance cannot cover is paid with bought credits
             if credit_part > 0:
                 have = max(0.0, s.get(User, user.id).credit_seconds or 0.0)
+                if nokey is not None and have + 1e-6 < credit_part:
+                    from admin import settings as S
+                    raise HTTPException(status_code=402, detail=user_keys.NOKEY_USED_UP.format(
+                        d=S.free_nokey_daily_minutes(), m=S.free_nokey_monthly_minutes(), k=S.free_daily_minutes()))
                 if have + 1e-6 < credit_part:
                     raise HTTPException(status_code=402, detail=(
                         "Your available credits are not enough for this video. Please top up credits to make it."))

@@ -991,6 +991,14 @@ Tests: `test_plans.py` (Free Azure refused / Nara allowed / full movie Nara / on
   the credits left by the chosen voice's rate. NOT changed yet: the marketing website (`site.config.js` price / packs, Terms still say minutes).
   Test: `test_credits.py`; tests that upload High-quality videos now expect 2 credits a minute.
 
+### Free plan without a key: a little on our key (2026-12-03, owner)
+A Free account with no WORKING own key (none saved, last test failed, or Google's day used up: `user_keys.working`) can still make videos on OUR
+Gemini key: at most `free_nokey_daily_minutes` (1) credit a day and `free_nokey_monthly_minutes` (3) a month (admin Settings -> Free plan),
+counting only its videos made on our key (`params.user_key` not set; `plans.nokey_left`). Its normal Free cap (10 a day) still applies too.
+Refusal 402 `user_keys.NOKEY_USED_UP` (Burmese rule in `i18n.jsx`), also before the file is uploaded. `/api/auth/me` -> `free_nokey {daily, monthly,
+left_seconds}`; the Create page shows Generate with an amber note while some is left, and "Insert your own Gemini API Key" only when it is used up.
+Cost to us: ~0.4 THB a month per key-less Free user at the cap (Nara voice + Flash-Lite text). Test: `test_user_keys.py` (sections 2-3 and 6).
+
 ### Standard voices: Nara first, free Azure tier first (2026-12-03, owner)
 - **Nara is the Standard default**: `standard_voices.voices()` lists Nara first (Hla Hla, Nwe Nwe, Zayar, Kaung), then Moe Moe / Ko Ko; the app's
   `standardFor` prefers a Nara voice of the chosen gender and swaps the untouched default `Kore` for Hla Hla when the server has Nara. Full movie on
@@ -1040,6 +1048,7 @@ maintenance mode. **No password reset**: the page says "Forgot your password? As
 now make accounts; their videos use our server CPU (detection, Nara voice, render) though the text runs on their key. Test: `test_signup.py`.
 
 ### Plan end: yellow warning 7 days before, 7 grace days on the Free plan, then suspended (2026-12-03, owner)
+**DECIDED, NOT BUILT (owner, 2026-12-03 evening): this rule is being replaced.** When a Plus / Pro plan ends the account moves to the Free plan FOR GOOD (no 7 grace days, no suspension, nothing deleted; bought minutes stay), and making videos then needs the user's own Gemini API key like any Free account. Already in the POLICY texts (Burmese guideline + PDF, Profile policy list, website Terms); still describing the OLD rule until it is built: `db.expired` / `in_grace` / `grace_until`, `PlanEndNotice.jsx`, the FAQ plan-end question, admin "ended · Free until" chip and the delete-only-when-suspended rule. What is described below is the current code.
 - **Warning:** when 7 days or less are left (`expires_at`), a yellow box (`frontend/src/PlanEndNotice.jsx`) shows on the Create page and the Profile page: "Your plan ends in N days ... After that you are on the Free plan for 7 days. If you do not renew within those 7 days, your account is suspended and all your videos and data will be lost. Contact the admin to renew." Profile header and the account box always show the days left (amber in the last 7). Usage details -> Subscription card says the same.
 - **Grace:** `db.GRACE_DAYS` (env `EXPIRY_GRACE_DAYS`, 7). `db.ended` = past the end date; `db.in_grace` = ended but before `grace_until` = end + 7 days; `db.expired` = after `grace_until` (= the old "suspended": 401 on open sessions, 403 on login, new text "...was not renewed within 7 days. Its videos and data may be deleted..."). During grace `plans.plan_of` returns **free** (Free voices, no editor) and `plans.allowance_minutes` gives the Free plan's 10 / 10 minutes (trial keeps its per-device rule); the stored `users.plan` is NOT changed, so renewing (Manage -> add months, counted from today) brings the paid plan back at once. `/api/auth/me` adds `plan_ended`, `paid_plan`, `grace_until`; the box then says "Your Plus plan has ended. You are on the Free plan until <date>...".
 - **Admin:** Users list chip "ended · Free until <date>, then suspended" (`in_grace`, `grace_until` on user rows; the row's `plan` is the STORED plan, so Manage never saves Free by accident). Delete stays possible only once suspended (after the grace days) or with a non-active status.
@@ -1047,6 +1056,8 @@ now make accounts; their videos use our server CPU (detection, Nara voice, rende
 - Policy (Profile), FAQ ("My account says it is suspended...") and the website Terms say the same. Tests: `test_expiry.py` (grace on Free, 10/10 minutes, stored plan kept, not deletable in grace, suspended after 7 days), `src/planEndNotice.test.jsx`.
 
 ## 8. Changelog
+
+- 2026-12-03: Free accounts without their own key can make 1 credit a day, 3 a month on our key (admin Settings).
 
 - 2026-12-03: minutes become credits: Nara 1 a minute, Azure / High 2, subtitles 0.5; 2.5 THB a credit, packs 60-400; user app, admin and FAQ reworded; costing PDF in docs.
 

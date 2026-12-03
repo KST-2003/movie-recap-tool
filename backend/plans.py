@@ -60,6 +60,32 @@ def allowance_minutes(user: User) -> tuple[int, int]:
     return user.daily_minutes, user.monthly_minutes
 
 
+def nokey_left(s, user: User) -> float | None:
+    """Free plan WITHOUT a working own key (owner, 2026-12-03): videos run on OUR key, at most `free_nokey_daily_minutes` (1) credit a day and
+    `free_nokey_monthly_minutes` (3) a month, counting only videos made on our key (params.user_key not set). Credit-seconds left, or None when
+    this rule does not apply (paid plans, trial, admins, or a working own key)."""
+    import user_keys
+    from admin import settings as S
+    if not user_keys.needed(user) or user_keys.working(user):
+        return None
+    day0 = db.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    rows = s.execute(select(Job.created_at, Job.charged_seconds, Job.params).where(Job.user_id == user.id, Job.created_at >= db.month_start())).all()
+    ours = [(c, (ch or 0.0)) for c, ch, p in rows if not (p or {}).get("user_key")]
+    def aware(t):
+        return t if t.tzinfo else t.replace(tzinfo=day0.tzinfo)
+    used_day = sum(ch for c, ch in ours if aware(c) >= day0)
+    used_month = sum(ch for c, ch in ours)
+    return max(0.0, min(S.free_nokey_daily_minutes() * 60 - used_day, S.free_nokey_monthly_minutes() * 60 - used_month))
+
+
+def nokey_view(s, user: User) -> dict | None:
+    from admin import settings as S
+    left = nokey_left(s, user)
+    if left is None:
+        return None
+    return {"daily": S.free_nokey_daily_minutes(), "monthly": S.free_nokey_monthly_minutes(), "left_seconds": round(left)}
+
+
 def limits_for(plan: str) -> tuple[int, int, int]:
     """(daily minutes, monthly minutes, device_limit) an admin's plan choice sets (still editable afterwards)."""
     if plan == "free":
@@ -196,7 +222,7 @@ def public_plans() -> list[dict]:
     """What the profile page shows (no model or provider names: CLAUDE.md rule)."""
     from admin import settings as S
     return [
-        {"id": "free", "price_ks": 0, "usage": "key", "minutes_day": S.free_daily_minutes(), "minutes_month": None,   # a daily cap + the user's own key
+        {"id": "free", "price_ks": 0, "usage": "key", "nokey_day": S.free_nokey_daily_minutes(), "nokey_month": S.free_nokey_monthly_minutes(), "minutes_day": S.free_daily_minutes(), "minutes_month": None,   # a daily cap + the user's own key
          "voices": ["standard"], "editor": False},
         {"id": "plus", "price_ks": S.plan_price_ks("plus"), "options": S.plan_options("plus"), "minutes_day": PAID_PLAN_DAILY_MINUTES, "minutes_month": PAID_PLAN_MONTHLY_MINUTES,
          "voices": ["standard", "natural"], "editor": True},

@@ -95,8 +95,15 @@ check(me.get("gemini_key", {}).get("needed") is True and me["gemini_key"]["set"]
 check("gemini_key" not in c.get("/api/auth/me", headers=H["plus"]).json(), "/me of a paid user has no key section")
 
 # ---------------------------------------------------------------- 2. saving and testing a key
-r = upload()
-check(r.status_code == 402 and r.json()["detail"] == user_keys.NEED_KEY, "upload without a key: refused, sent to Profile")
+r = upload(sec=300)   # without a key (owner, 2026-12-03): our key, at most 1 credit a day / 3 a month; a 5-min Nara video = 5 credits
+check(r.status_code == 402 and r.json()["detail"] == user_keys.NOKEY_USED_UP.format(d=1, m=3, k=10), "upload without a key, longer than the 1 credit a day: refused, sent to Profile")
+me = c.get("/api/auth/me", headers=H["free"]).json()
+check(me["free_nokey"] == {"daily": 1, "monthly": 3, "left_seconds": 60} and me["remaining_seconds"] == 60, f"/me shows the no-key allowance ({me.get('free_nokey')})")
+r = upload()   # 30 s = 0.5 credit
+check(r.status_code == 200, f"a 30 s video without a key: made on OUR key ({r.status_code} {r.text[:80]})")
+with Session() as s:
+    check(not s.get(Job, r.json()["job_id"]).params.get("user_key"), "...not marked own-key")
+check(c.get("/api/auth/me", headers=H["free"]).json()["free_nokey"]["left_seconds"] == 30, "...half of today's credit is left")
 check(c.put("/api/gemini-key", json={"key": "short"}, headers=H["free"]).json().get("detail") == user_keys.BAD_FORMAT, "a value that is not a key is refused")
 check(c.put("/api/gemini-key", json={"key": KEY}, headers=H["plus"]).status_code == 400, "a paid user cannot save a key (not used for them)")
 tested = []
@@ -118,7 +125,7 @@ r = c.put("/api/gemini-key", json={"key": "AIzaSyOTHER-bad-key-000000000000000zz
 check(r.status_code == 400 and user_keys.decrypt(user("free").gemini_key_enc) == KEY, "a new key that fails: the old working key stays")
 r = c.post("/api/gemini-key/test", headers=H["free"]).json()
 check(r["ok"] is False and r["status"] == "failed" and r["message"] == user_keys.ERR_INVALID, "re-testing the saved key records the failure")
-check(upload().json().get("detail") == user_keys.KEY_FAILED, "upload with a key that failed its last test: refused")
+check(upload(sec=300).json().get("detail") == user_keys.NOKEY_USED_UP.format(d=1, m=3, k=10), "a key that failed its last test counts as no key: the small allowance on our key applies")
 user_keys.test = lambda k: (True, None)
 check(c.post("/api/gemini-key/test", headers=H["free"]).json()["status"] == "ok", "testing again after fixing it: ok")
 
@@ -135,14 +142,18 @@ check(left["reserved"] == need30 and left["left"] == 30 - 2 - need30, f"Profile 
 r = upload(sec=300)
 check(r.status_code == 402 and r.json()["detail"] == user_keys.NOT_ENOUGH, "a 5-min video needing more than the key has left today: refused")
 with Session() as s:
-    check(s.query(Job).filter_by(user_id=U["free"].id).count() == 1, "...nothing was created or charged for it")
+    check(sum(1 for j in s.query(Job).filter_by(user_id=U["free"].id) if (j.params or {}).get("user_key")) == 1, "...nothing was created or charged for it")
 r = upload(who="trial")
 check(r.status_code == 200, "the trial login still makes videos on our key")
 with Session() as s:
     check(not s.get(Job, r.json()["job_id"]).params.get("user_key"), "...and its video is not marked own-key")
 check(upload(who="grace").status_code == 200, "a paid plan in its grace days makes videos without a key")
 user_keys.mark_blocked(U["free"].id)
-check(upload().json().get("detail") == user_keys.KEY_USED_UP, "after Google said the day is used up: refused until the reset")
+r = upload()
+check(r.status_code == 200, "after Google said the key's day is used up: the last half credit of today runs on our key")
+with Session() as s:
+    check(not s.get(Job, r.json()["job_id"]).params.get("user_key"), "...not on the blocked key")
+check(upload().json().get("detail") == user_keys.NOKEY_USED_UP.format(d=1, m=3, k=10), "...and the next one is refused: today's no-key credit is used")
 with Session() as s:
     s.query(User).filter_by(id=U["free"].id).update({"gemini_key_blocked_day": "2000-01-01"})
     s.commit()
@@ -228,5 +239,15 @@ except user_keys.KeyFailed:
 r = c.delete("/api/gemini-key", headers=H["free"]).json()
 check(r["set"] is False, "Remove key: gone")
 
+# ---------------------------------------------------------------- 6. no key: the MONTHLY no-key cap (admin Settings)
+from admin import settings as S  # noqa: E402
+S.update(free_nokey_daily_minutes=10, free_nokey_monthly_minutes=1)
+with Session() as s:
+    nk = User(email="nokey", password_hash="x", daily_minutes=10, monthly_minutes=1000000, plan="free")
+    s.add(nk); s.commit()
+    H["nokey"] = {"Authorization": f"Bearer {auth.make_token(nk)}"}
+codes = [upload(who="nokey").status_code for _ in range(3)]
+check(codes == [200, 200, 402], f"no key, 10 a day but 1 a month: two 30 s videos, the third refused by the month cap ({codes})")
+check(c.get("/api/admin/settings", headers=H["boss"]).json().get("free_nokey_monthly_minutes") == 1, "the no-key caps are admin settings")
 print("ALL OK" if not FAILS else f"{len(FAILS)} FAILED: {FAILS}")
 raise SystemExit(1 if FAILS else 0)

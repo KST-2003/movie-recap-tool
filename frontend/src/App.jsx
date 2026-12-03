@@ -525,7 +525,8 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   }, [sourceUrl]);
   // Part of the chosen video to use (owner, 2026-12-03): a video longer than the user may use (minutes left / the 10-minute
   // limit) is cut on this device to the part they choose, and a file over the upload limit (200 MB) is made smaller first.
-  const needKey = !!account?.gemini_key?.needed && !(account.gemini_key.set && account.gemini_key.status === 'ok' && !account.gemini_key.blocked);   // Free plan: own key missing / failed / used up
+  const noKey = !!account?.gemini_key?.needed && !(account.gemini_key.set && account.gemini_key.status === 'ok' && !account.gemini_key.blocked);   // Free plan: own key missing / failed / used up
+  const needKey = noKey && (account.free_nokey?.left_seconds ?? 0) < 1 && (account.credit_seconds || 0) < 1;   // ... and the small no-key allowance on our side (1 a day, 3 a month) is used up
   const maxUploadMb = account?.max_upload_mb || 200;
   const allowedSeconds = (() => {
     const cap = account?.max_video_seconds || 600;
@@ -1649,7 +1650,13 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
               <p className="text-center text-xs text-ink-soft">{tr('Add your key in Profile to generate videos on the Free plan, or upgrade your plan.')}{' '}
                 <button type="button" onClick={() => setView('profile')} className="font-semibold text-violet-600 hover:underline">{tr('See plans')}</button></p>
             </div>
-          ) : (
+          ) : (<>
+          {noKey && account.free_nokey && (
+            <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs text-amber-800" data-testid="nokey-note">
+              {tr('No API key: you can make {d} credit a day and {m} a month on our side ({left} left today). Add your own key for {k} credits a day.', { d: account.free_nokey.daily, m: account.free_nokey.monthly, left: Math.round(account.free_nokey.left_seconds / 6) / 10, k: account.daily_minutes })}{' '}
+              <button type="button" onClick={() => setView('profile')} className="font-semibold text-violet-600 hover:underline">{tr('Open Profile')}</button>
+            </p>
+          )}
           <button
             type="submit"
             disabled={loading || blockedSeconds > 0}
@@ -1657,7 +1664,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
           >
             {loading ? tr('⚡ Processing…') : tr('✨ Generate video')}
           </button>
-          )}
+          </>)}
           </div>
           <div className="flex items-center gap-3">
             {step > 1 && <button type="button" onClick={() => goStep(step - 1)} className="flex-1 rounded-2xl border border-violet-200 bg-white py-3 text-sm font-semibold text-ink-soft">← {tr('Back')}</button>}

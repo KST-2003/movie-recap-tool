@@ -67,6 +67,18 @@ def free_daily_minutes() -> float:
     return float(os.getenv("FREE_KEY_DAILY_MINUTES", "10")) if value is None else float(value)
 
 
+def free_nokey_daily_minutes() -> float:
+    """Free plan WITHOUT a working own key: credits a day on OUR key (owner, 2026-12-03: 1)."""
+    value = _load().get("free_nokey_daily_minutes")
+    return float(os.getenv("FREE_NOKEY_DAILY_MINUTES", "1")) if value is None else float(value)
+
+
+def free_nokey_monthly_minutes() -> float:
+    """Free plan WITHOUT a working own key: credits a month on OUR key (owner, 2026-12-03: 3)."""
+    value = _load().get("free_nokey_monthly_minutes")
+    return float(os.getenv("FREE_NOKEY_MONTHLY_MINUTES", "3")) if value is None else float(value)
+
+
 def user_key_daily_requests() -> int:
     """Free plan: the most requests a day we let one user's own key send (Google's free limit per model; lower when Google told us less)."""
     value = _load().get("user_key_daily_requests")
@@ -179,6 +191,7 @@ def view() -> dict:
             "min_free_minutes": min_free_minutes(), "usd_thb": usd_thb(),
             "keep_result_days": keep_result_days(), "keep_source_days": keep_source_days(), "video_crf": video_crf(),
             "free_daily_minutes": free_daily_minutes(), "user_key_daily_requests": user_key_daily_requests(),
+            "free_nokey_daily_minutes": free_nokey_daily_minutes(), "free_nokey_monthly_minutes": free_nokey_monthly_minutes(),
             "price_per_minute_thb": price_per_minute_thb(), "topup_packs": topup_packs(), "payment_note": payment_note(), "payment_qr_file": payment_qr_file(),
             "plus_price_ks": plan_price_ks("plus"), "pro_price_ks": plan_price_ks("pro"),
             **{f"{p}_price_{n}m_ks": plan_price_months_ks(p, n) for p in ("plus", "pro") for n in (2, 3)}}

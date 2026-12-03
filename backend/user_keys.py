@@ -173,6 +173,15 @@ def blocked(user: User) -> bool:
     return user.gemini_key_blocked_day == today()
 
 
+def working(user: User) -> bool:
+    """A saved key that passed its last test and is not used up today (otherwise a Free video runs on OUR key, small allowance: plans.nokey_left)."""
+    return bool(user.gemini_key_enc) and user.gemini_key_status == "ok" and not blocked(user)
+
+
+NOKEY_USED_UP = ("Without your own Gemini API key, the Free plan has {d:g} credit a day and {m:g} credits a month, and they are used up. "
+                 "Add your key in Profile for {k:g} credits a day, or upgrade your plan.")
+
+
 def count(user_id: int, n: int = 1) -> None:
     d = today()
     with Session() as s:

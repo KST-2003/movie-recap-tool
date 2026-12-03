@@ -44,8 +44,8 @@ const POLICY = [
     'Free plan တွင် Standard အသံ လှလှ၊ နွယ်နွယ်၊ ဇေယျာ၊ ကောင်း ကိုသာ သုံးနိုင်ပါသည်။ မိုးမိုး၊ ကိုကို နှင့် အခြားအသံများသည် Plus နှင့် Pro တွင် ပါဝင်ပါသည်။'],
   ['Trial logins are limited per device. Trying to get around the limit (clearing the app, many devices) can get the device or network blocked.',
     'စမ်းသပ် login များကို စက်တစ်လုံးချင်းစီအလိုက် ကန့်သတ်ထားပါသည်။ ကန့်သတ်ချက်ကို ရှောင်ရန် ကြိုးစားခြင်း (app ကို ရှင်းခြင်း၊ စက်များစွာ သုံးခြင်း) သည် စက် သို့မဟုတ် ကွန်ရက်ကို ပိတ်ခံရနိုင်ပါသည်။'],
-  ['When your plan ends, your account moves to the Free plan for 7 days. If you do not renew within those 7 days, the account is suspended and all its videos, data and bought credits will be lost. A yellow notice warns you 7 days before the end.',
-    'Plan သက်တမ်းကုန်လျှင် အကောင့်သည် ၇ ရက်ကြာ Free plan သို့ ပြောင်းသွားပါမည်။ ထို ၇ ရက်အတွင်း သက်တမ်းမတိုးပါက အကောင့်ကို ရပ်ဆိုင်းမည်ဖြစ်ပြီး ဗီဒီယိုများ၊ ဒေတာများ နှင့် ဝယ်ထားသော ခရက်ဒစ်များ အားလုံး ဆုံးရှုံးပါမည်။ သက်တမ်းမကုန်မီ ၇ ရက်အလိုတွင် အဝါရောင် သတိပေးချက် ပြပါမည်။'],
+  ['When a Plus or Pro plan ends, your account moves to the Free plan for good: it is not suspended and your data is not deleted. To keep making videos on Free, add your own Gemini API key. You can renew Plus or Pro at any time.',
+    'Plus သို့မဟုတ် Pro plan သက်တမ်းကုန်လျှင် အကောင့်သည် Free plan သို့ အမြဲတမ်း ပြောင်းသွားပါမည်။ အကောင့်ကို မပိတ်ပါ၊ ဒေတာများကို မဖျက်ပါ။ Free တွင် ဗီဒီယို ဆက်လုပ်ရန် ကိုယ်ပိုင် Gemini API key ထည့်ပါ။ Plus / Pro ကို အချိန်မရွေး ပြန်ယူနိုင်ပါသည်။'],
   ['Fake or repeated payment slips are refused and the account can be suspended.',
     'အတု သို့မဟုတ် ထပ်ခါတင်သော ငွေလွှဲပြေစာများကို ငြင်းပယ်ပြီး အကောင့်ကို ရပ်ဆိုင်းနိုင်ပါသည်။'],
 ];
@@ -209,7 +209,7 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
                   )}
                   <ul className="mt-2 space-y-1 text-xs text-ink-soft">
                     <li>• {p.usage === 'key'
-                      ? L(`${p.minutes_day} credits a day, with your own key`, `တစ်ရက် ${p.minutes_day} ခရက်ဒစ်၊ ကိုယ်ပိုင် key ဖြင့်`)
+                      ? L(`${p.minutes_day} credits a day with your own key; without a key ${p.nokey_day ?? 1} a day, ${p.nokey_month ?? 3} a month`, `ကိုယ်ပိုင် key ဖြင့် တစ်ရက် ${p.minutes_day} ခရက်ဒစ်၊ key မပါလျှင် တစ်ရက် ${p.nokey_day ?? 1}၊ တစ်လ ${p.nokey_month ?? 3} ခရက်ဒစ်`)
                       : L(`${p.minutes_day} credits a day, ${p.minutes_month} a month`, `တစ်ရက် ${p.minutes_day} ခရက်ဒစ်၊ တစ်လ ${p.minutes_month} ခရက်ဒစ်`)}</li>
                     {p.id === 'free'
                       ? <li>• {L('Standard voices: Hla Hla, Nwe Nwe, Zayar, Kaung', 'Standard အသံ: လှလှ၊ နွယ်နွယ်၊ ဇေယျာ၊ ကောင်း')}</li>
