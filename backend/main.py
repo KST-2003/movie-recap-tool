@@ -396,8 +396,9 @@ def gemini_key_remove(user: User = Depends(auth.current_user)):
 
 @app.get("/api/plans")
 def plan_list(user: User = Depends(auth.current_user)):
-    """The plans the profile page shows (prices in Kyat; payment is manual: the admin sets the plan)."""
-    return {"current": plans.plan_of(user), "plans": plans.public_plans()}
+    """The plans + credit packs the profile page shows (prices in Thai baht; payment is manual: the admin sets the plan)."""
+    import topup
+    return {"current": plans.plan_of(user), "plans": plans.public_plans(), "packs": topup.packs()}
 
 
 

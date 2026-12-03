@@ -16,7 +16,7 @@ TRIAL account (users.is_trial) = ONE shared login used by many people: the accou
 for the device's whole life, charged inside admission_session so simultaneous uploads cannot pass it, plus a per-IP day cap
 (max(FREE_IP_SECONDS_PER_DAY, 3 x the per-device time)). Each device sees only its own videos (main.owns). Its voices follow its plan.
 Accounts made before plans existed (and admins) are "pro": nothing changes for them. Paid plans: payment stays manual (the admin sets
-plan + months + minutes); prices (Kyat) are runtime settings shown on the profile page and the website."""
+plan + months + minutes); prices (Thai baht) are runtime settings shown on the profile page and the website."""
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
@@ -244,11 +244,11 @@ def public_plans() -> list[dict]:
     """What the profile page shows (no model or provider names: CLAUDE.md rule)."""
     from admin import settings as S
     return [
-        {"id": "free", "price_ks": 0, "usage": "key", "minutes_day": S.free_daily_minutes(), "activation_credits": S.free_activation_credits(),
+        {"id": "free", "price_thb": 0, "entry_thb": S.free_entry_thb(), "usage": "key", "minutes_day": S.free_daily_minutes(), "activation_credits": S.free_activation_credits(),
          "credits_month": 0, "rates": public_rates("free"), "voices": ["standard", "natural", "high"], "editor": True},
-        {"id": "plus", "price_ks": S.plan_price_ks("plus"), "options": S.plan_options("plus"), "credits_month": PLAN_CREDITS["plus"],
+        {"id": "plus", "price_thb": S.plan_price_thb("plus"), "options": S.plan_options("plus"), "credits_month": PLAN_CREDITS["plus"],
          "rates": public_rates("plus"), "voices": ["standard", "natural"], "editor": True},
-        {"id": "pro", "price_ks": S.plan_price_ks("pro"), "options": S.plan_options("pro"), "credits_month": PLAN_CREDITS["pro"],
+        {"id": "pro", "price_thb": S.plan_price_thb("pro"), "options": S.plan_options("pro"), "credits_month": PLAN_CREDITS["pro"],
          "rates": public_rates("pro"), "voices": ["standard", "natural", "high"], "editor": True},
     ]
 

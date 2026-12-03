@@ -50,7 +50,7 @@ export default function TopUpPage({ apiBase, onChanged, active = true }) {
       <div>
         <h2 className="text-xl font-bold text-ink">{tr('Top up credits')}</h2>
         <p className="mt-1 text-xs text-ink-soft">
-          {tr('Your bought credits: {n}.', { n: info.credit_minutes })} {tr('They are used only after your daily or monthly allowance is used up, and they do not expire.')}
+          {tr('Your bought credits: {n}.', { n: info.credit_minutes })} {tr('They are used only after your plan\'s credits (or the Free plan\'s daily free minutes) are used up, and they do not expire.')}
         </p>
       </div>
 
@@ -62,10 +62,11 @@ export default function TopUpPage({ apiBase, onChanged, active = true }) {
               className={`rounded-2xl border p-3 text-left ${pack?.minutes === p.minutes ? 'border-violet-400 bg-violet-100/40' : 'border-violet-200 bg-violet-50/50 hover:bg-violet-50'}`}>
               <span className="block text-lg font-semibold text-ink">{p.minutes} <span className="text-xs font-normal text-ink-soft">{tr('credits')}</span></span>
               <span className="block text-sm text-violet-600">{thb(p.price_thb)}</span>
+              {p.bonus_percent > 0 && <span className="mt-1 inline-block rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">{tr('+{n}% credits', { n: p.bonus_percent })}</span>}
             </button>
           ))}
         </div>
-        <p className="mt-2 text-xs text-ink-faint">{tr('{price} per credit. A Standard minute (Hla Hla, Nwe Nwe, Zayar, Kaung) uses 1 credit, High quality and Moe Moe / Ko Ko 2, subtitles only 0.5.', { price: thb(info.price_per_minute) })}</p>
+        <p className="mt-2 text-xs text-ink-faint">{tr('Credits per video minute: Hla Hla, Nwe Nwe, Zayar, Kaung 2 · Moe Moe, Ko Ko 3 · Natural voices 4 · High quality 8 · subtitles only 1.')}</p>
       </div>
 
       <form onSubmit={submit} className="rounded-2xl border border-violet-100 bg-white p-4 space-y-3">

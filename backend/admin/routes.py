@@ -870,14 +870,16 @@ class SettingsPatch(BaseModel):
     min_free_minutes: float | None = Field(None, ge=0, le=1_000_000)
     usd_thb: float | None = Field(None, gt=0, le=10_000)
     price_per_minute_thb: float | None = Field(None, gt=0, le=10_000)   # what the user pays for one video minute
-    topup_packs: list[int] | None = Field(None, min_length=1, max_length=8)   # pack sizes in minutes
+    topup_packs: list[int] | None = Field(None, min_length=1, max_length=8)   # pack sizes in credits
+    topup_pack_prices: dict[str, float] | None = None   # THB per pack, keyed by its credits ("75": 150)
     payment_note: str | None = Field(None, max_length=500)           # shown next to the QR (account name, what to write on the slip...)
-    plus_price_ks: int | None = Field(None, ge=0, le=100_000_000)   # Plus plan, Myanmar Kyat per month (shown to users and on the website)
-    pro_price_ks: int | None = Field(None, ge=0, le=100_000_000)    # Pro plan
-    plus_price_2m_ks: int | None = Field(None, ge=0, le=100_000_000)   # price for 2 / 3 months at once (0 = not offered)
-    plus_price_3m_ks: int | None = Field(None, ge=0, le=100_000_000)
-    pro_price_2m_ks: int | None = Field(None, ge=0, le=100_000_000)
-    pro_price_3m_ks: int | None = Field(None, ge=0, le=100_000_000)
+    free_entry_thb: int | None = Field(None, ge=0, le=1_000_000)   # Free plan: one-time entry payment, Thai baht
+    plus_price_thb: int | None = Field(None, ge=0, le=100_000_000)   # Plus plan, Thai baht per month (shown to users)
+    pro_price_thb: int | None = Field(None, ge=0, le=100_000_000)    # Pro plan
+    plus_price_2m_thb: int | None = Field(None, ge=0, le=100_000_000)   # price for 2 / 3 months at once (0 = not offered)
+    plus_price_3m_thb: int | None = Field(None, ge=0, le=100_000_000)
+    pro_price_2m_thb: int | None = Field(None, ge=0, le=100_000_000)
+    pro_price_3m_thb: int | None = Field(None, ge=0, le=100_000_000)
     keep_result_days: float | None = Field(None, ge=1, le=3650)   # how long finished videos are kept
     free_daily_minutes: float | None = Field(None, ge=0, le=1440)   # Free plan (own key): video minutes a day
     user_key_daily_requests: int | None = Field(None, ge=1, le=100000)   # Free plan: requests a day we let one own key send
@@ -903,6 +905,14 @@ def put_settings(body: SettingsPatch, admin: User = Depends(require_admin)):
         if any(m < 1 or m > 100000 for m in wanted["topup_packs"]):
             raise HTTPException(status_code=400, detail="Pack sizes must be between 1 and 100000 minutes.")
         wanted["topup_packs"] = sorted(set(wanted["topup_packs"]))
+    if "topup_pack_prices" in wanted:
+        try:
+            prices = {str(int(k)): round(float(v), 2) for k, v in wanted["topup_pack_prices"].items()}
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Pack prices must be numbers.")
+        if any(v <= 0 or v > 1_000_000 for v in prices.values()) or len(prices) > 8:
+            raise HTTPException(status_code=400, detail="Pack prices must be between 0 and 1,000,000 THB.")
+        wanted["topup_pack_prices"] = prices
     if "prices" in wanted:
         _check_prices(wanted["prices"])
         wanted["prices"] = {**usage_log.prices(), **wanted["prices"]}   # edits are merged into the table

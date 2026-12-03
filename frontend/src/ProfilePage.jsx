@@ -128,7 +128,7 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
   const graceEnd = account?.plan_ended && account?.grace_until ? new Date(account.grace_until) : null;   // plan ended: Free until this date
   const expires = graceEnd || (account?.expires_at ? new Date(account.expires_at) : null);
   const daysLeft = expires ? Math.ceil((expires - Date.now()) / 86400000) : null;
-  const ks = (n) => `${Number(n).toLocaleString('en-US')} ${'MMK'}`;
+  const ks = (n) => `${Number(n).toLocaleString('en-US')} THB`;
 
   return (
     <div className="stagger mx-auto max-w-3xl space-y-4">
@@ -194,14 +194,14 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
               return (
                 <div key={p.id} className={`flex flex-col rounded-2xl border p-4 ${current ? 'border-violet-400 bg-violet-50 ring-2 ring-violet-200' : 'border-violet-100 bg-white'}`}>
                   <div className="flex items-center justify-between"><PlanBadge plan={p.id} />{current && <span className="text-[11px] font-semibold text-violet-600">{L('Your plan', 'သင့် Plan')}</span>}</div>
-                  {!(p.options || []).length && <p className="mt-2 text-lg font-bold text-ink">{p.price_ks ? <>{ks(p.price_ks)}<span className="text-xs font-normal text-ink-soft"> / {L('month', 'လ')}</span></> : L('Free', 'အခမဲ့')}</p>}
+                  {!(p.options || []).length && <p className="mt-2 text-lg font-bold text-ink">{p.price_thb ? <>{ks(p.price_thb)}<span className="text-xs font-normal text-ink-soft"> / {L('month', 'လ')}</span></> : p.entry_thb ? <>{ks(p.entry_thb)}<span className="text-xs font-normal text-ink-soft"> {L('one time', 'တစ်ကြိမ်တည်း')}</span></> : L('Free', 'အခမဲ့')}</p>}
                   {(p.options || []).length > 0 && (
                     <div className="mt-2 space-y-1.5" data-testid={`plan-options-${p.id}`}>
                       {p.options.map((o) => (
                         <div key={o.months} className="flex flex-wrap items-center justify-between gap-1 rounded-xl bg-white/70 px-2.5 py-1.5 ring-1 ring-violet-100">
                           <span className="text-xs text-ink-soft">{o.months === 1 ? L('1 month', '၁ လ') : L(`${o.months} months`, `${o.months} လ`)}</span>
                           <span className="flex items-center gap-1.5">
-                            <span className="text-sm font-bold text-ink">{ks(o.price_ks)}</span>
+                            <span className="text-sm font-bold text-ink">{ks(o.price_thb)}</span>
                             {o.save_percent > 0 && <span className="rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-bold text-white">{L(`Save ${o.save_percent}%`, `${o.save_percent}% သက်သာ`)}</span>}
                           </span>
                         </div>
@@ -229,6 +229,21 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
               {L(`Credits per video minute: Hla Hla, Nwe Nwe, Zayar, Kaung ${plans.plans[1].rates.standard} (free within the Free plan's daily minutes) · Moe Moe, Ko Ko ${plans.plans[1].rates.standard_plus} · Natural voices ${plans.plans[1].rates.natural} · High quality ${plans.plans[1].rates.high} · Subtitles only ${plans.plans[1].rates.subtitles}`,
                 `ဗီဒီယို တစ်မိနစ်လျှင် ခရက်ဒစ်: လှလှ၊ နွယ်နွယ်၊ ဇေယျာ၊ ကောင်း ${plans.plans[1].rates.standard} (Free plan ၏ နေ့စဉ် အခမဲ့ မိနစ်အတွင်း 0) · မိုးမိုး၊ ကိုကို ${plans.plans[1].rates.standard_plus} · သဘာဝအသံ ${plans.plans[1].rates.natural} · High quality ${plans.plans[1].rates.high} · စာတန်းထိုးသာ ${plans.plans[1].rates.subtitles}`)}
             </p>
+          )}
+          {(plans.packs || []).length > 0 && (
+            <div className="mt-4" data-testid="credit-packs">
+              <h3 className="text-sm font-semibold text-ink">{L('Credit packs', 'ခရက်ဒစ် အထုပ်များ')}</h3>
+              <p className="text-xs text-ink-soft">{L('Bought credits never expire and are used after your plan\'s credits.', 'ဝယ်ထားသော ခရက်ဒစ် သက်တမ်းမကုန်ပါ၊ plan ခရက်ဒစ် ကုန်မှ သုံးပါသည်။')}</p>
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {plans.packs.map((k) => (
+                  <div key={k.minutes} className="rounded-2xl border border-violet-100 bg-violet-50/50 p-3">
+                    <p className="text-lg font-bold text-ink">{k.minutes.toLocaleString('en-US')} <span className="text-xs font-normal text-ink-soft">{L('credits', 'ခရက်ဒစ်')}</span></p>
+                    <p className="text-sm text-violet-600">{ks(k.price_thb)}</p>
+                    {k.bonus_percent > 0 && <span className="mt-1 inline-block rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-bold text-white">{L(`+${k.bonus_percent}% credits`, `ခရက်ဒစ် +${k.bonus_percent}%`)}</span>}
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
           <p className="mt-3 text-xs text-ink-soft">{L('To get or renew a plan, contact the admin team. Payment is checked by hand.', 'Plan ရယူရန် သို့မဟုတ် သက်တမ်းတိုးရန် Admin အဖွဲ့ထံ ဆက်သွယ်ပါ။ ငွေပေးချေမှုကို လူကိုယ်တိုင် စစ်ဆေးပါသည်။')}</p>
         </Card>

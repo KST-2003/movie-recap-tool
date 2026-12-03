@@ -20,18 +20,18 @@ export default function Pricing() {
           </Reveal>
           <div className="mb-14 grid gap-4 md:grid-cols-3">
             {p.plansList.map((pl, i) => {
-              const ks = pl.id === 'plus' ? SITE.plans.plusKs : pl.id === 'pro' ? SITE.plans.proKs : 0;
+              const ks = pl.id === 'plus' ? SITE.plans.plusThb : pl.id === 'pro' ? SITE.plans.proThb : 0;
               const hot = pl.id === 'pro';
-              const fill = (t) => t.replace('{freeDay}', SITE.plans.freeDay).replace('{freeMonth}', SITE.plans.freeMonth).replace('{day}', SITE.plans.minutesDay).replace('{month}', SITE.plans.minutesMonth.toLocaleString('en-US'));
+              const fill = (t) => t.replace('{freeDay}', SITE.plans.freeDay).replace('{entry}', SITE.plans.freeEntryThb).replace('{credits}', (pl.id === 'pro' ? SITE.plans.proCredits : SITE.plans.plusCredits).toLocaleString('en-US'));
               return (
                 <Reveal key={pl.id} delay={i * 90} className={`rounded-3xl p-6 hover:-translate-y-1.5 hover:shadow-lift ${hot ? 'bg-gradient-to-br from-violet-600 to-fuchsia-500 text-white shadow-pop' : 'bg-white shadow-card'}`}>
                   <div className="font-display text-xl font-semibold">{pl.name}</div>
-                  <div className={`mt-2 text-3xl font-semibold ${hot ? '' : 'text-violet-700'}`}>{ks ? <>{ks.toLocaleString('en-US')} <span className="text-sm font-medium">MMK {p.perMonth}</span></> : p.freePrice}</div>
+                  <div className={`mt-2 text-3xl font-semibold ${hot ? '' : 'text-violet-700'}`}>{ks ? <>{ks.toLocaleString('en-US')} <span className="text-sm font-medium">THB {p.perMonth}</span></> : <>{SITE.plans.freeEntryThb} <span className="text-sm font-medium">THB {p.oneTime}</span></>}</div>
                   {ks > 0 && Object.entries(SITE.plans.multi?.[pl.id] || {}).map(([n, price]) => {
                     const save = Math.round(100 * (1 - price / (ks * Number(n))));
                     return (
                       <div key={n} className={`mt-2 flex flex-wrap items-center gap-2 text-sm ${hot ? 'text-white' : 'text-ink'}`}>
-                        <span>{p.monthsLabel.replace('{n}', n)}: <b>{price.toLocaleString('en-US')} MMK</b></span>
+                        <span>{p.monthsLabel.replace('{n}', n)}: <b>{price.toLocaleString('en-US')} THB</b></span>
                         {save > 0 && <span className="rounded-full bg-emerald-500 px-2 py-0.5 text-xs font-bold text-white">{p.saveLabel.replace('{n}', save)}</span>}
                       </div>
                     );
@@ -59,7 +59,7 @@ export default function Pricing() {
                 {i === 2 && <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-popcorn px-3 py-1 text-[11px] font-bold text-ink"><Sparkles size={11} className="mr-1 inline" />{p.popular}</span>}
                 <div className="font-display text-4xl font-semibold">{m}</div>
                 <div className={`text-sm ${i === 2 ? 'text-white/85' : 'text-ink-soft'}`}>{p.minutes}</div>
-                <div className={`mt-4 text-2xl font-semibold ${i === 2 ? '' : 'text-violet-700'}`}>{m * SITE.pricePerMinuteTHB} <span className="text-sm font-medium">THB</span></div>
+                <div className={`mt-4 text-2xl font-semibold ${i === 2 ? '' : 'text-violet-700'}`}>{(SITE.packPrices?.[m] ?? m * SITE.pricePerMinuteTHB).toLocaleString('en-US')} <span className="text-sm font-medium">THB</span></div>
               </Reveal>
             ))}
           </div>

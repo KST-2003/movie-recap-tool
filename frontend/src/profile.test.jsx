@@ -9,11 +9,11 @@ import ProfilePage from './ProfilePage.jsx';
 vi.mock('axios', () => ({ default: { get: vi.fn() } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
-const PLANS = { current: 'plus', plans: [
-  { id: 'free', price_ks: 0, free_seconds: 120, voices: ['standard'], editor: false },
-  { id: 'plus', price_ks: 250000, minutes_day: 100, minutes_month: 2000, voices: ['standard', 'natural'], editor: true,
-    options: [{ months: 1, price_ks: 250000, save_percent: 0 }, { months: 2, price_ks: 400000, save_percent: 20 }] },
-  { id: 'pro', price_ks: 350000, minutes_day: 100, minutes_month: 2000, voices: ['standard', 'natural', 'high'], editor: true }] };
+const PLANS = { current: 'plus', packs: [{ minutes: 75, price_thb: 150, bonus_percent: 0 }, { minutes: 1500, price_thb: 2400, bonus_percent: 20 }], plans: [
+  { id: 'free', price_thb: 0, free_seconds: 120, voices: ['standard'], editor: false },
+  { id: 'plus', price_thb: 2500, minutes_day: 100, minutes_month: 2000, voices: ['standard', 'natural'], editor: true,
+    options: [{ months: 1, price_thb: 2500, save_percent: 0 }, { months: 2, price_thb: 4000, save_percent: 20 }] },
+  { id: 'pro', price_thb: 3000, minutes_day: 100, minutes_month: 2000, voices: ['standard', 'natural', 'high'], editor: true }] };
 const USAGE = { month_videos: 4, total_videos: 9, month_used_seconds: 1500 };
 
 function mockApi(current) {
@@ -26,9 +26,10 @@ describe('profile page', () => {
     const onUsage = vi.fn();
     const account = { email: 'kyaw', plan: 'plus', used_seconds: 600, daily_minutes: 100, month_used_seconds: 1500, monthly_minutes: 2000, credit_seconds: 0 };
     render(<ProfilePage apiBase="" account={account} onUsage={onUsage} onHelp={() => {}} onLogout={() => {}} />);
-    await waitFor(() => expect(screen.getByText('250,000 MMK')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('2,500 THB')).toBeTruthy());
     expect(screen.getByText('Your plan')).toBeTruthy();
-    expect(screen.getByText('400,000 MMK')).toBeTruthy();   // 2 months at once
+    expect(screen.getByText('4,000 THB')).toBeTruthy();   // 2 months at once
+    expect(screen.getByTestId('credit-packs').textContent).toMatch(/1,500.*2,400 THB.*\+20% credits/);
     expect(screen.getByText('Save 20%')).toBeTruthy();
     expect(screen.getByText('9')).toBeTruthy();   // videos in total
     expect(screen.getByText('25 / 2000 credits')).toBeTruthy();   // this month (plans give credits a month)

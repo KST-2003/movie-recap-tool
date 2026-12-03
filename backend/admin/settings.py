@@ -108,12 +108,13 @@ def video_crf() -> int:
 
 
 # Pay as you go: the user buys video minutes (packs), pays by QR + slip, the admin approves.
-DEFAULT_PACKS = [60, 120, 200, 400]   # CREDITS since 2026-12-03 (credits.py): 150 / 300 / 500 / 1,000 THB at 2.5 THB a credit
+DEFAULT_PACKS = [75, 400, 550, 1500]   # CREDITS (owner, 2026-12-03): Starter, Medium, Medium+, Large
+DEFAULT_PACK_PRICES = {75: 150, 400: 750, 550: 1000, 1500: 2500}   # THB per pack (bigger packs get bonus credits); a pack without a price = credits x price per credit
 
 
 def price_per_minute_thb() -> float:
     value = _load().get("price_per_minute_thb")
-    return float(os.getenv("PRICE_PER_MINUTE_THB", "2.5")) if value is None else float(value)   # THB per CREDIT since 2026-12-03
+    return float(os.getenv("PRICE_PER_MINUTE_THB", "2.0")) if value is None else float(value)   # THB per CREDIT since 2026-12-03
 
 
 def topup_packs() -> list[int]:
@@ -121,36 +122,54 @@ def topup_packs() -> list[int]:
     return [int(m) for m in value] if isinstance(value, list) and value else list(DEFAULT_PACKS)
 
 
-PLAN_PRICES_KS = {"plus": 250000, "pro": 350000}   # Myanmar Kyat per month (owner, 2026-12-03); editable in Settings -> Pricing
+def topup_pack_prices() -> dict[int, float]:
+    value = _load().get("topup_pack_prices")
+    if isinstance(value, dict):
+        return {int(k): float(v) for k, v in value.items()}
+    return dict(DEFAULT_PACK_PRICES)
 
 
-def plan_price_ks(plan: str) -> int:
-    value = _load().get(f"{plan}_price_ks")
-    return int(value) if value is not None else PLAN_PRICES_KS.get(plan, 0)
+def pack_price_thb(credits: int) -> float:
+    """What a pack of this many credits costs (its own price, else credits x the price per credit)."""
+    return round(topup_pack_prices().get(int(credits), int(credits) * price_per_minute_thb()), 2)
+
+
+PLAN_PRICES_THB = {"plus": 2500, "pro": 3000}   # Thai baht per month (owner, 2026-12-03; was Kyat); editable in Settings -> Pricing
+FREE_ENTRY_THB = 500   # the Free plan's one-time entry payment (the admin then activates the account)
+
+
+def free_entry_thb() -> int:
+    value = _load().get("free_entry_thb")
+    return int(value) if value is not None else FREE_ENTRY_THB
+
+
+def plan_price_thb(plan: str) -> int:
+    value = _load().get(f"{plan}_price_thb")
+    return int(value) if value is not None else PLAN_PRICES_THB.get(plan, 0)
 
 
 # Price for buying several months at once (owner, 2026-12-03): Plus 2 months 400,000 (not 500,000), Pro 2 months 600,000 (not 700,000).
 # 0 = that length is not offered (3 months: the owner types a price in Settings -> Pricing to offer it).
-MULTI_MONTH_KS = {("plus", 2): 400000, ("pro", 2): 600000}
+MULTI_MONTH_THB: dict = {}   # baht for 2 / 3 months at once; none until the owner types one in Settings -> Pricing
 
 
-def plan_price_months_ks(plan: str, months: int) -> int:
+def plan_price_months_thb(plan: str, months: int) -> int:
     if months == 1:
-        return plan_price_ks(plan)
+        return plan_price_thb(plan)
     value = _load().get(f"{plan}_price_{months}m_ks")
-    return int(value) if value is not None else MULTI_MONTH_KS.get((plan, months), 0)
+    return int(value) if value is not None else MULTI_MONTH_THB.get((plan, months), 0)
 
 
 def plan_options(plan: str) -> list[dict]:
-    """The lengths a plan is sold for: [{months, price_ks, save_percent}] (save = against paying month by month)."""
-    monthly = plan_price_ks(plan)
+    """The lengths a plan is sold for: [{months, price_thb, save_percent}] (save = against paying month by month)."""
+    monthly = plan_price_thb(plan)
     out = []
     for n in (1, 2, 3):
-        price = plan_price_months_ks(plan, n)
+        price = plan_price_months_thb(plan, n)
         if price <= 0:
             continue
         save = round(100 * (1 - price / (monthly * n))) if monthly and n > 1 else 0
-        out.append({"months": n, "price_ks": price, "save_percent": max(0, save)})
+        out.append({"months": n, "price_thb": price, "save_percent": max(0, save)})
     return out
 
 
@@ -198,6 +217,6 @@ def view() -> dict:
             "keep_result_days": keep_result_days(), "keep_source_days": keep_source_days(), "video_crf": video_crf(),
             "free_daily_minutes": free_daily_minutes(), "user_key_daily_requests": user_key_daily_requests(), "free_activation_credits": free_activation_credits(),
             "free_nokey_daily_minutes": free_nokey_daily_minutes(), "free_nokey_monthly_minutes": free_nokey_monthly_minutes(),
-            "price_per_minute_thb": price_per_minute_thb(), "topup_packs": topup_packs(), "payment_note": payment_note(), "payment_qr_file": payment_qr_file(),
-            "plus_price_ks": plan_price_ks("plus"), "pro_price_ks": plan_price_ks("pro"),
-            **{f"{p}_price_{n}m_ks": plan_price_months_ks(p, n) for p in ("plus", "pro") for n in (2, 3)}}
+            "price_per_minute_thb": price_per_minute_thb(), "topup_packs": topup_packs(), "topup_pack_prices": {str(k): v for k, v in topup_pack_prices().items()}, "payment_note": payment_note(), "payment_qr_file": payment_qr_file(),
+            "free_entry_thb": free_entry_thb(), "plus_price_thb": plan_price_thb("plus"), "pro_price_thb": plan_price_thb("pro"),
+            **{f"{p}_price_{n}m_ks": plan_price_months_thb(p, n) for p in ("plus", "pro") for n in (2, 3)}}

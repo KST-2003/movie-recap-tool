@@ -12,24 +12,25 @@ export default function PricingCard({ settings, onSaved }) {
   const { data, reload } = useApi('/api/admin/pricing');
   const [price, setPrice] = useState('');
   const [packs, setPacks] = useState('');
+  const packList = () => packs.split(/[ ,]+/).filter(Boolean).map((t) => { const [c, p] = t.split('='); return { c: Number(c), price: p === undefined ? 0 : Number(p) }; });
   const [note, setNote] = useState('');
-  const [plusKs, setPlusKs] = useState('');
-  const [proKs, setProKs] = useState('');
-  const MULTI = ['plus_price_2m_ks', 'plus_price_3m_ks', 'pro_price_2m_ks', 'pro_price_3m_ks'];   // several months at once (0 = not offered)
+  const [plusThb, setPlusThb] = useState('');
+  const [proThb, setProThb] = useState('');
+  const MULTI = ['plus_price_2m_thb', 'plus_price_3m_thb', 'pro_price_2m_thb', 'pro_price_3m_thb'];   // several months at once (0 = not offered)
   const [multi, setMulti] = useState({});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const fileRef = useRef(null);
-  useEffect(() => { if (settings) { setPrice(String(settings.price_per_minute_thb)); setPacks(settings.topup_packs.join(', ')); setNote(settings.payment_note || ''); setPlusKs(String(settings.plus_price_ks ?? 250000)); setProKs(String(settings.pro_price_ks ?? 350000)); setMulti(Object.fromEntries(MULTI.map((k) => [k, String(settings[k] ?? 0)]))); } }, [settings]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (settings) { setPrice(String(settings.price_per_minute_thb)); setPacks(settings.topup_packs.map((c) => { const p = (settings.topup_pack_prices || {})[String(c)]; return p ? `${c}=${p}` : String(c); }).join(', ')); setNote(settings.payment_note || ''); setPlusThb(String(settings.plus_price_thb ?? 250000)); setProThb(String(settings.pro_price_thb ?? 350000)); setMulti(Object.fromEntries(MULTI.map((k) => [k, String(settings[k] ?? 0)]))); } }, [settings]);   // eslint-disable-line react-hooks/exhaustive-deps
   if (!data) return null;
 
   const run = async (fn, ok) => { setBusy(true); setMsg(''); try { await fn(); await reload(); onSaved?.(); setMsg(ok); } catch (e) { setMsg(trs(errText(e))); } finally { setBusy(false); } };
   const save = () => run(() => axios.put('/api/admin/settings', {
-    price_per_minute_thb: Number(price), topup_packs: packs.split(/[ ,]+/).filter(Boolean).map(Number), payment_note: note,
-    plus_price_ks: Math.round(Number(plusKs) || 0), pro_price_ks: Math.round(Number(proKs) || 0),
+    price_per_minute_thb: Number(price), topup_packs: packList().map((p) => p.c), topup_pack_prices: Object.fromEntries(packList().filter((p) => p.price > 0).map((p) => [String(p.c), p.price])), payment_note: note,
+    plus_price_thb: Math.round(Number(plusThb) || 0), pro_price_thb: Math.round(Number(proThb) || 0),
     ...Object.fromEntries(MULTI.map((k) => [k, Math.round(Number(multi[k]) || 0)])),
   }), tr('Pricing saved.'));
-  const savePct = (plan, n) => { const one = Number(plan === 'plus' ? plusKs : proKs); const v = Number(multi[`${plan}_price_${n}m_ks`]); return one && v ? Math.round(100 * (1 - v / (one * n))) : null; };
+  const savePct = (plan, n) => { const one = Number(plan === 'plus' ? plusThb : proThb); const v = Number(multi[`${plan}_price_${n}m_ks`]); return one && v ? Math.round(100 * (1 - v / (one * n))) : null; };
   const upload = (e) => {
     const f = e.target.files?.[0]; e.target.value = '';
     if (!f) return;
@@ -37,23 +38,23 @@ export default function PricingCard({ settings, onSaved }) {
     run(() => axios.post('/api/admin/payment-qr', form), tr('QR code saved.'));
   };
   const priceNum = Number(price) || 0;
-  const bad = !(priceNum > 0) || packs.split(/[ ,]+/).filter(Boolean).some((m) => !(Number(m) >= 1));
+  const bad = !(priceNum > 0) || packList().some((p) => !(p.c >= 1) || Number.isNaN(p.price));
 
   return (
     <Card title={tr('Pricing & payment (pay as you go)')}>
       <p className="mb-3 text-sm text-ink-soft">{tr('Users buy credits. A Standard minute (Hla Hla, Nwe Nwe, Zayar, Kaung) uses 1 credit, High quality and Moe Moe / Ko Ko 2, subtitles only 0.5. Users pay by the QR code below and send you the slip; you check it on the Top-ups page and the credits are added. Bought credits are used only after a user\'s daily or monthly allowance is used up.')}</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block text-xs text-ink-soft">{tr('Price per credit (THB)')}<input className={`${field} mt-1`} type="number" min="0.01" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
-        <label className="block text-xs text-ink-soft">{tr('Credit packs (comma separated)')}<input className={`${field} mt-1`} value={packs} onChange={(e) => setPacks(e.target.value)} placeholder="60, 120, 200, 400" /></label>
+        <label className="block text-xs text-ink-soft">{tr('Credit packs: credits=THB, comma separated (no price = credits x price per credit)')}<input className={`${field} mt-1`} value={packs} onChange={(e) => setPacks(e.target.value)} placeholder="75=150, 400=750, 550=1000, 1500=2500" /></label>
       </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <label className="block text-xs text-ink-soft">{tr('Plus plan, MMK per month')}<input className={`${field} mt-1`} type="number" min="0" step="1000" value={plusKs} onChange={(e) => setPlusKs(e.target.value)} /></label>
-        <label className="block text-xs text-ink-soft">{tr('Pro plan, MMK per month')}<input className={`${field} mt-1`} type="number" min="0" step="1000" value={proKs} onChange={(e) => setProKs(e.target.value)} /></label>
+        <label className="block text-xs text-ink-soft">{tr('Plus plan, THB per month')}<input className={`${field} mt-1`} type="number" min="0" step="100" value={plusThb} onChange={(e) => setPlusThb(e.target.value)} /></label>
+        <label className="block text-xs text-ink-soft">{tr('Pro plan, THB per month')}<input className={`${field} mt-1`} type="number" min="0" step="100" value={proThb} onChange={(e) => setProThb(e.target.value)} /></label>
         {['plus', 'pro'].flatMap((plan) => [2, 3].map((n) => {
           const k = `${plan}_price_${n}m_ks`; const pct = savePct(plan, n);
           return (
-            <label key={k} className="block text-xs text-ink-soft">{tr('{plan} plan, {n} months at once (MMK, 0 = not offered)', { plan: plan === 'plus' ? 'Plus' : 'Pro', n })}
-              <input className={`${field} mt-1`} type="number" min="0" step="1000" value={multi[k] ?? ''} onChange={(e) => setMulti({ ...multi, [k]: e.target.value })} />
+            <label key={k} className="block text-xs text-ink-soft">{tr('{plan} plan, {n} months at once (THB, 0 = not offered)', { plan: plan === 'plus' ? 'Plus' : 'Pro', n })}
+              <input className={`${field} mt-1`} type="number" min="0" step="100" value={multi[k] ?? ''} onChange={(e) => setMulti({ ...multi, [k]: e.target.value })} />
               {pct != null && pct > 0 && <span className="mt-1 inline-block rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-bold text-white">{tr('Save {n}%', { n: pct })}</span>}
             </label>
           );
@@ -66,18 +67,18 @@ export default function PricingCard({ settings, onSaved }) {
       <div className="mt-3 overflow-x-auto rounded-2xl border border-violet-100">
         <table className="w-full text-sm">
           <thead className="bg-white text-left text-xs text-ink-soft"><tr><th className="px-3 py-2">{tr('Pack')}</th><th className="px-3 py-2">{tr('Users pay')}</th>
-            <th className="px-3 py-2">{tr('Our cost (High quality, 2 credits a minute)')}</th><th className="px-3 py-2">{tr('Our cost (Standard, 1 credit a minute)')}</th></tr></thead>
+            <th className="px-3 py-2">{tr('Our cost (High quality, 8 credits a minute)')}</th><th className="px-3 py-2">{tr('Our cost (Standard, 2 credits a minute)')}</th></tr></thead>
           <tbody className="divide-y divide-violet-100">
-            {packs.split(/[ ,]+/).filter((m) => Number(m) >= 1).map((m) => (
-              <tr key={m}><td className="px-3 py-2">{m} {tr('credits')}</td><td className="px-3 py-2">{thb(Number(m) * priceNum)}</td>
-                <td className="px-3 py-2 text-ink-soft">{thb(Number(m) * data.cost_per_minute.premium / 2)}</td><td className="px-3 py-2 text-ink-soft">{thb(Number(m) * data.cost_per_minute.standard)}</td></tr>
+            {packList().filter((p) => p.c >= 1).map(({ c: m, price }) => (
+              <tr key={m}><td className="px-3 py-2">{m} {tr('credits')}</td><td className="px-3 py-2">{thb(price > 0 ? price : m * priceNum)}</td>
+                <td className="px-3 py-2 text-ink-soft">{thb(m * data.cost_per_minute.premium / 8)}</td><td className="px-3 py-2 text-ink-soft">{thb(m * data.cost_per_minute.standard / 2)}</td></tr>
             ))}
           </tbody>
         </table>
       </div>
       <dl className="mt-3 grid gap-2 text-xs text-ink-soft sm:grid-cols-2">
         {['premium', 'standard'].map((q) => {
-          const perCredit = data.cost_per_minute[q] / (q === 'premium' ? 2 : 1);   // a High minute uses 2 credits, a Standard (Nara) minute 1
+          const perCredit = data.cost_per_minute[q] / (q === 'premium' ? 8 : 2);   // a High minute uses 8 credits, a Standard (Nara) minute 2
           const margin = priceNum > 0 ? Math.round(((priceNum - perCredit) / priceNum) * 1000) / 10 : null;
           return (
             <div key={q} className="rounded-2xl bg-violet-50/60 px-3 py-2">

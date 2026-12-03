@@ -256,9 +256,9 @@ r = c.get("/api/plans", headers=H["pl"]).json()
 check(r["current"] == "plus" and [p["id"] for p in r["plans"]] == ["free", "plus", "pro"], "/api/plans lists the 3 plans")
 text = str(r).lower()
 check(not any(w in text for w in ("gemini", "azure", "voxcpm", "runpod", "nara", "google")), "/api/plans names no model / provider")
-check(r["plans"][1]["price_ks"] == 250000 and r["plans"][2]["price_ks"] == 350000, "default prices 250,000 / 350,000 Ks")
-r = c.put("/api/admin/settings", headers=H["boss"], json={"plus_price_ks": 260000})
-check(r.status_code == 200 and c.get("/api/plans", headers=H["pl"]).json()["plans"][1]["price_ks"] == 260000, "the Plus price is editable in Settings")
+check(r["plans"][1]["price_thb"] == 2500 and r["plans"][2]["price_thb"] == 3000 and r["plans"][0]["entry_thb"] == 500, "default prices 2,500 / 3,000 THB a month, Free 500 THB once")
+r = c.put("/api/admin/settings", headers=H["boss"], json={"plus_price_thb": 2600})
+check(r.status_code == 200 and c.get("/api/plans", headers=H["pl"]).json()["plans"][1]["price_thb"] == 2600, "the Plus price is editable in Settings")
 
 # ---------------------------------------------------------------- 8. Plus GPU failure: no Gemini fallback
 try:

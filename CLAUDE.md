@@ -1097,11 +1097,11 @@ https://claude.ai/artifact/YQ8xyGDsNHewYCvwy5nwiq (Top up packs, Create page wit
 - Free may use every voice and the editor (credits). Trial logins and paid plans in their grace days (Free on OUR key) keep the old rule: Nara only, no editor.
 - `/api/auth/me`: `free_video {daily_minutes, left_seconds}`, `gemini_key.activated / locked / can_edit`; `/api/plans` rates as `standard / standard_plus /
   natural / high / subtitles` (no provider names). Tests: `test_user_keys.py`, `test_plans.py`, `test_credits.py`, `geminiKey.test.jsx`. NOT verified in a browser.
-- Not done: website Pricing page still shows the old minutes model (`site.config.js plans`), plan prices are still in Ks in admin Settings (owner said 2,500 /
-  3,000 THB), pack sizes / price per credit unchanged (2.5 THB, 60-400).
+- **Prices in Thai baht (same evening):** settings `free_entry_thb` (500), `plus_price_thb` (2,500), `pro_price_thb` (3,000), multi-month `*_price_{2,3}m_thb` (none by default); keys renamed from `_ks` (nothing was saved on the server). **Packs** `topup_packs` [75, 400, 550, 1500] with their own prices `topup_pack_prices` {75: 150, 400: 750, 550: 1000, 1500: 2500} (admin types `credits=THB`); `price_per_minute_thb` = 2.00 THB per credit (Starter rate, used for packs without a price); `bonus_percent` vs that rate (+7 / +10 / +20). Shown on Top up, Profile (`/api/plans` -> `packs`) and the website Pricing page (`site.config.js packPrices`, copied by hand). Website texts beyond plans + packs still talk about minutes.
 
 ## 8. Changelog
 
+- 2026-12-03: plan prices in Thai baht (Free 500 once, Plus 2,500, Pro 3,000); credit packs 75 / 400 / 550 / 1,500 for 150 / 750 / 1,000 / 2,500 THB on Top up, Profile and the website.
 - 2026-12-03: Free plan past its 10 daily free minutes continues on bought credits at the normal rates; bought credits are always used after plan credits.
 - 2026-12-03: Free accounts need admin activation (500 THB) and their own locked Gemini key (no fallback to ours, 10 video minutes a day, Nara free, other voices with credits); rates 2 / 3 / 4 / 8, subtitles 1; Plus 2,000 / Pro 2,300 credits a month.
 - 2026-12-03: credits pricing decided (2 / 3 / 4 / 8 credits per minute by voice mode; 2,500 THB = 2,000 credits; Plus 2,000 and Pro 2,400 credits a month; packs 2.00-1.67 THB/credit; Free = 500 THB one time + 30 Nara min/day + 400 gift credits), UI preview made; not built.

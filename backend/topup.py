@@ -52,7 +52,8 @@ def link(name: str | None) -> str | None:
 
 def packs() -> list[dict]:
     price = S.price_per_minute_thb()
-    return [{"minutes": m, "price_thb": round(m * price, 2)} for m in S.topup_packs()]
+    return [{"minutes": m, "price_thb": S.pack_price_thb(m), "bonus_percent": max(0, round(100 * (m * price / S.pack_price_thb(m) - 1))) if price else 0}
+            for m in S.topup_packs()]
 
 
 def request_row(r: TopupRequest) -> dict:
@@ -88,7 +89,8 @@ def submit_slip(minutes: int = Form(...), note: str = Form(""), slip: UploadFile
     with open(os.path.join(SLIP_DIR, name), "wb") as f:
         f.write(data)
     with Session() as s:
-        row = TopupRequest(user_id=user.id, minutes=minutes, price_per_minute=price, amount_thb=round(minutes * price, 2), slip_file=name, note=note.strip()[:300] or None)
+        amount = S.pack_price_thb(minutes)   # the pack's own price (bonus packs are cheaper per credit)
+        row = TopupRequest(user_id=user.id, minutes=minutes, price_per_minute=round(amount / minutes, 4), amount_thb=amount, slip_file=name, note=note.strip()[:300] or None)
         s.add(row)
         s.commit()
         return request_row(row)

@@ -48,7 +48,11 @@ def video(**kw):
 
 # ---- pricing ----
 p = c.get("/api/admin/pricing", headers=A).json()
-ok(p["price_per_minute"] == 2.5 and [x["minutes"] for x in p["packs"]] == [60, 120, 200, 400] and p["packs"][0]["price_thb"] == 150, "default 2.5 THB a credit, packs 60/120/200/400 credits (60 = 150 THB)")
+ok(p["price_per_minute"] == 2.0 and [(x["minutes"], x["price_thb"], x["bonus_percent"]) for x in p["packs"]] == [(75, 150, 0), (400, 750, 7), (550, 1000, 10), (1500, 2500, 20)],
+   "default packs: 75 = 150 THB, 400 = 750 (+7%), 550 = 1,000 (+10%), 1,500 = 2,500 (+20%)")
+r = c.put("/api/admin/settings", headers=A, json={"topup_pack_prices": {"400": 700}})
+ok(r.status_code == 200 and [x["price_thb"] for x in c.get("/api/admin/pricing", headers=A).json()["packs"]][1] == 700, "admin sets a pack's own price")
+ok(c.put("/api/admin/settings", headers=A, json={"topup_pack_prices": {"400": -1}}).status_code == 400, "a negative pack price is refused")
 ok(p["margin_percent"]["premium"] is not None, "margin shown against the cost per minute")
 ok(c.put("/api/admin/settings", headers=A, json={"price_per_minute_thb": 4, "topup_packs": [100, 30], "payment_note": "KBank 123"}).json()["price_per_minute_thb"] == 4, "admin changes the price + packs")
 t = c.get("/api/topup", headers=U).json()
