@@ -1163,7 +1163,8 @@ def get_file(request: Request, filename: str, exp: int, sig: str, dl: int = 0):
     path = os.path.join(OUTPUT_DIR, name)
     if not os.path.isfile(path):
         raise HTTPException(status_code=404, detail="File not found: this video was removed after the keeping time.")
-    media_type = "application/x-subrip" if name.endswith(".srt") else ("audio/mp4" if name.endswith(".m4a") else "video/mp4")
+    media_type = {".srt": "application/x-subrip", ".m4a": "audio/mp4", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
+                  ".webp": "image/webp"}.get(os.path.splitext(name)[1].lower(), "video/mp4")
     return ranged.file_response(request, path, media_type, name if dl else None)   # ranges: the player must be able to jump around
 
 
