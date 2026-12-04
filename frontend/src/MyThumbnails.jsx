@@ -20,7 +20,7 @@ export default function MyThumbnails({ apiBase, active = true, onMake }) {
   return (
     <div className="stagger mx-auto max-w-3xl space-y-4" data-testid="my-thumbnails">
       <div className="flex items-end justify-between gap-3">
-        <h1 className="text-2xl font-bold text-ink">{tr('My Thumbnails')}</h1>
+        <h1 className="text-lg font-bold text-ink sm:text-xl">{tr('My Thumbnails')}</h1>
         {onMake && <button type="button" onClick={onMake} className="shrink-0 rounded-2xl bg-violet-500 px-4 py-2.5 text-sm font-semibold text-white shadow-pop">+ {tr('Make thumbnails')}</button>}
       </div>
       {items === null && <p className="text-sm text-ink-soft">…</p>}
