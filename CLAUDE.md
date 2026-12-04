@@ -1169,6 +1169,8 @@ render time of a 10-min auto-zoom video.
 
 ## 8. Changelog
 
+- 2026-12-04: the RedNote / YouTube / TikTok link field is shown in the phone app again (owner); Top up stays hidden in the app.
+
 - 2026-12-04: step 2: zoom, slow auto zoom in/out and a coloured border (preview, server and phone render, presets).
 
 - 2026-12-04: thumbnails drawn by our GPU only; GPU down = "not available, try again later" (credits back), Gemini drawing kept off.
