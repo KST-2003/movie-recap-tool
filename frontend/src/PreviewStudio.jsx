@@ -10,6 +10,7 @@ import { SAMPLE, useCaptionFamily } from './CaptionStyleControls.jsx';
 // CSS filters only approximate ffmpeg's eq filter, so tones can differ slightly in the final file.
 
 const LOOP_SECONDS = 5;
+const BORDER_COLORS = ['#ffffff', '#000000', '#facc15', '#ef4444', '#ec4899', '#8b5cf6', '#38bdf8', '#22c55e'];
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 export const ASPECTS = { '9:16': [9, 16], '1:1': [1, 1], '4:5': [4, 5], '16:9': [16, 9] };
 const SLIDERS = [
@@ -245,6 +246,8 @@ export default function PreviewStudio({ src, logoFile, fx, onChange, simple = fa
       : onChange({ panY: clamp(p0y - dy / overflow, 0, 1) })));
   };
 
+  const zoom = clamp(Number(fx.zoom) || 1, 1, 2);
+  const borderFrac = clamp(Number(fx.border) || 0, 0, 0.08);
   const filter = `brightness(${1 + fx.brightness}) contrast(${fx.contrast}) saturate(${fx.saturation})`;
   const portraitish = fh >= fw;
 
@@ -261,6 +264,9 @@ export default function PreviewStudio({ src, logoFile, fx, onChange, simple = fa
           style={{ aspectRatio: `${fw} / ${fh}`, width: portraitish ? `min(100%, calc(70vh * ${fw / fh}))` : '100%', containerType: 'inline-size' }}
           className="relative max-w-3xl select-none touch-none overflow-hidden rounded-2xl border border-violet-100 bg-black text-white"
         >
+          {/* zoom of the whole picture about its centre, then the optional slow auto zoom (recap_engine._zoom_filter) */}
+          <div className="absolute inset-0" style={{ transform: zoom > 1.0005 ? `scale(${zoom})` : undefined }}>
+          <div className={`absolute inset-0 ${fx.autoZoom ? 'animate-autozoom' : ''}`}>
           <div
             onPointerDown={dragPan}
             style={{ filter, transform: fx.flip ? 'scaleX(-1)' : 'none', cursor: cropFit ? 'grab' : 'default' }}
@@ -299,9 +305,15 @@ export default function PreviewStudio({ src, logoFile, fx, onChange, simple = fa
               className={`absolute inset-0 w-full h-full pointer-events-none ${cropFit ? 'object-cover' : 'object-contain'}`}
             />
           </div>
+          </div>
+          </div>
           {/* Drawn in the SAME order as the finished video: blur boxes at the bottom, then the logo, the subtitle always on top
               (recap_engine: manual blur -> logo -> captions). The sample subtitle was once drawn UNDER the blur boxes here, which
               made it look as if a blur box would cover the subtitle: it never does. */}
+          {borderFrac > 0 && (   // coloured frame over the edges (drawn above the picture, under the logo and subtitle)
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0"
+              style={{ border: `${(borderFrac * Math.min(fw, fh) / fw) * 100}cqw solid ${fx.borderColor || '#ffffff'}` }} />
+          )}
           {fx.blurBoxes.map((b, i) => (
             <div
               key={i}
@@ -436,6 +448,32 @@ export default function PreviewStudio({ src, logoFile, fx, onChange, simple = fa
             />
           </label>
         ))}
+        <label className="text-xs text-ink-soft">
+          {tr('Zoom')}: <span className="text-ink">{zoom.toFixed(2)}x</span>
+          <input type="range" min={1} max={2} step={0.05} value={zoom} onChange={(e) => onChange({ zoom: Number(e.target.value) })} className="w-full accent-violet-500" />
+        </label>
+        <label className="flex items-center gap-2 self-center text-xs text-ink">
+          <input type="checkbox" checked={!!fx.autoZoom} onChange={(e) => onChange({ autoZoom: e.target.checked })} className="h-4 w-4 accent-violet-500" />
+          {tr('Auto zoom in and out (slow, gentle)')}
+        </label>
+        <label className="text-xs text-ink-soft">
+          {tr('Border')}: <span className="text-ink">{borderFrac > 0 ? `${(borderFrac * 100).toFixed(1)}%` : tr('none')}</span>
+          <input type="range" min={0} max={0.08} step={0.005} value={borderFrac} onChange={(e) => onChange({ border: Number(e.target.value) })} className="w-full accent-violet-500" />
+        </label>
+        {borderFrac > 0 && (
+          <div className="col-span-2 md:col-span-3 text-xs text-ink-soft">
+            {tr('Border colour')}
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              {BORDER_COLORS.map((c) => (
+                <button key={c} type="button" aria-label={c} onClick={() => onChange({ borderColor: c })}
+                  className={`h-7 w-7 rounded-full border shadow-sm ${(fx.borderColor || '#ffffff').toLowerCase() === c ? 'ring-2 ring-violet-500 ring-offset-2' : 'border-violet-100'}`}
+                  style={{ background: c }} />
+              ))}
+              <input type="color" value={fx.borderColor || '#ffffff'} onChange={(e) => onChange({ borderColor: e.target.value })}
+                aria-label={tr('Other colour')} className="h-7 w-9 cursor-pointer rounded border border-violet-100 bg-white" />
+            </div>
+          </div>
+        )}
         {!simple && <label className="text-xs text-ink-soft">
           {tr('Logo position')}
           <Select size="sm" className="mt-1 w-full" value={fx.logoPosition} onChange={(v) => onChange({ logoPosition: v, logoXY: null })}

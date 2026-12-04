@@ -440,6 +440,10 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   // Grading & speed
   const [videoSpeed, setVideoSpeed] = useState(1);
   const [brightness, setBrightness] = useState(0);
+  const [zoom, setZoom] = useState(1);              // 1..2: zoom the picture (owner, 2026-12-04)
+  const [autoZoom, setAutoZoom] = useState(false);  // slow gentle zoom in / out
+  const [border, setBorder] = useState(0);          // coloured frame, share of the short side (0..0.08)
+  const [borderColor, setBorderColor] = useState('#ffffff');
   const [contrast, setContrast] = useState(1);
   const [saturation, setSaturation] = useState(1);
   const [logoPosition, setLogoPosition] = useState('top-right');
@@ -472,14 +476,15 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   const [fitMode, setFitMode] = useState('blur');     // 'blur' = whole picture over a blurred copy | 'crop' = fill the frame
   const [pan, setPan] = useState({ x: 0.5, y: 0.5 });  // crop mode: which part of the picture stays
   const previewFx = { videoSpeed, brightness, contrast, saturation, logoSize, logoPosition, logoXY, blurBoxes, logoOnTop, flip: !!finish.enable_flip,
-    aspect, fitMode, panX: pan.x, panY: pan.y };
+    aspect, fitMode, panX: pan.x, panY: pan.y, zoom, autoZoom, border, borderColor };
   const removeLogo = () => { setCustomLogo(null); setLogoXY(null); setLogoInputKey((k) => k + 1); };
   // the red X next to the video field: forget the chosen (or fetched) video
   const clearVideo = () => { setVideoFile(null); setLinkInfo(null); if (videoInputRef.current) videoInputRef.current.value = ''; };
   const changePreviewFx = (patch) => {
     if (patch.removeLogo) { removeLogo(); return; }
     const set = { videoSpeed: setVideoSpeed, brightness: setBrightness, contrast: setContrast, saturation: setSaturation,
-      logoSize: setLogoSize, logoPosition: setLogoPosition, logoXY: setLogoXY, blurBoxes: setBlurBoxes, logoOnTop: setLogoOnTop, captionStyle: setCaptionStyle };
+      logoSize: setLogoSize, logoPosition: setLogoPosition, logoXY: setLogoXY, blurBoxes: setBlurBoxes, logoOnTop: setLogoOnTop, captionStyle: setCaptionStyle,
+      zoom: setZoom, autoZoom: setAutoZoom, border: setBorder, borderColor: setBorderColor };
     if ('panX' in patch) setPan((p) => ({ ...p, x: patch.panX }));
     if ('panY' in patch) setPan((p) => ({ ...p, y: patch.panY }));
     Object.entries(patch).forEach(([k, v]) => set[k]?.(v));
@@ -710,6 +715,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     if (st.logoPosition) setLogoPosition(st.logoPosition);
     if (st.logoSize != null) setLogoSize(st.logoSize);
     if (st.logoOnTop != null) setLogoOnTop(st.logoOnTop);
+    setZoom(st.zoom ?? 1); setAutoZoom(!!st.autoZoom); setBorder(st.border ?? 0); if (st.borderColor) setBorderColor(st.borderColor);
     setFinish((f) => ({ ...f, ...(st.blurSubtitles != null ? { blur_subtitles: st.blurSubtitles } : {}), ...(st.watermark != null ? { remove_watermark: st.watermark } : {}), ...(st.flip != null ? { enable_flip: st.flip } : {}) }));
     if (st.outputKind) setOutputKind(st.outputKind);
     const quality = st.voiceQuality === 'standard' && !standardOk ? 'premium' : (st.voiceQuality || voiceQuality);
@@ -804,6 +810,10 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     formData.append('allow_voice_speedup', allowVoiceSpeedup);
     formData.append('video_speed', videoSpeed);
     formData.append('brightness', brightness);
+    formData.append('zoom', zoom);
+    formData.append('auto_zoom', autoZoom ? 'true' : 'false');
+    formData.append('border', border);
+    formData.append('border_color', borderColor);
     formData.append('contrast', contrast);
     formData.append('saturation', saturation);
     formData.append('logo_position', logoPosition);

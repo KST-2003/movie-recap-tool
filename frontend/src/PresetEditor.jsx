@@ -12,7 +12,7 @@ import { voiceLabel } from './voiceNames.js';
 // A preset stores a whitelist of form fields (backend presets.py RULES); the logo file and hand-drawn blur boxes are per video and not stored.
 
 export const PRESET_DEFAULTS = {
-  aspect: 'original', fitMode: 'blur', resolution: '720', videoSpeed: 1, brightness: 0, contrast: 1, saturation: 1,
+  aspect: 'original', fitMode: 'blur', resolution: '720', videoSpeed: 1, brightness: 0, contrast: 1, saturation: 1, zoom: 1, autoZoom: false, border: 0, borderColor: '#ffffff',
   blurSubtitles: true, watermark: false, flip: false, voiceQuality: 'standard', voiceType: 'Kore', filmMode: 'recap', outputKind: 'dub',
   bgMode: 'separate', emotionOn: true, softMusic: false, captionStyle: { ...DEFAULT_CAPTION_STYLE },
 };
@@ -47,9 +47,10 @@ export default function PresetEditor({ apiBase = '', initial, admin = false, sav
   const standard = set.voiceQuality === 'standard' && standardOk;
   const subtitlesOn = set.outputKind !== 'voice';
   const fx = { videoSpeed: set.videoSpeed, brightness: set.brightness, contrast: set.contrast, saturation: set.saturation, logoSize: 0.15, logoPosition: 'top-right', logoXY: null,
-    blurBoxes: [], logoOnTop: false, flip: set.flip, aspect: set.aspect, fitMode: set.fitMode, panX: 0.5, panY: 0.5, captionStyle: subtitlesOn ? set.captionStyle : null };
+    blurBoxes: [], logoOnTop: false, flip: set.flip, aspect: set.aspect, fitMode: set.fitMode, panX: 0.5, panY: 0.5, captionStyle: subtitlesOn ? set.captionStyle : null,
+    zoom: set.zoom ?? 1, autoZoom: !!set.autoZoom, border: set.border ?? 0, borderColor: set.borderColor || '#ffffff' };
   const changeFx = (patch) => {
-    const map = { videoSpeed: 'videoSpeed', brightness: 'brightness', contrast: 'contrast', saturation: 'saturation', captionStyle: 'captionStyle' };
+    const map = { videoSpeed: 'videoSpeed', brightness: 'brightness', contrast: 'contrast', saturation: 'saturation', captionStyle: 'captionStyle', zoom: 'zoom', autoZoom: 'autoZoom', border: 'border', borderColor: 'borderColor' };
     const out = {};
     Object.entries(patch).forEach(([k, v]) => { if (map[k]) out[map[k]] = v; });
     if (Object.keys(out).length) up(out);

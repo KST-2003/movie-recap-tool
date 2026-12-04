@@ -5,6 +5,7 @@ frozen) until its translated voice-over fits, so audio, video and captions stay
 aligned no matter how long the translation runs.
 """
 import json
+import math
 import os
 import threading
 import re
@@ -135,6 +136,10 @@ class EffectOptions:
     source_audio: bool = False        # no dubbing: keep the video's own audio (subtitles-only mode)
     caption_px: int | None = None     # caption font size in px (set from the original subtitle height); None = default
     caption_style: dict | None = None  # font / size / colours / position chosen in the editor (see caption_style()); None = default look
+    zoom: float = 1.0                 # 1..2: the finished picture zoomed about its centre (owner, 2026-12-04)
+    auto_zoom: bool = False           # slow gentle zoom in and out over the whole video (zoom_at)
+    border_frac: float = 0.0          # coloured frame over the picture's edges, thickness as a share of the frame's short side (0..0.08)
+    border_color: str = "#ffffff"
 
 
 @dataclass
@@ -509,6 +514,37 @@ def _blur_region(rect, src: str, name: str, windows: list | None = None) -> str:
             f"[{name}_m][{name}_b]overlay={x}:{y}{enable}[{name}_o]")
 
 
+AUTO_ZOOM_AMOUNT, AUTO_ZOOM_PERIOD = 0.04, 16.0   # auto zoom: 1 -> 1.08 -> 1 every 16 s (keep equal to deviceRenderPlan.js)
+
+
+def zoom_level(fx) -> float:
+    return min(max(float(getattr(fx, "zoom", 1.0) or 1.0), 1.0), 2.0)
+
+
+def zoom_at(fx, t: float) -> float:
+    z = zoom_level(fx)
+    return z * (1 + AUTO_ZOOM_AMOUNT * (1 - math.cos(2 * math.pi * t / AUTO_ZOOM_PERIOD))) if getattr(fx, "auto_zoom", False) else z
+
+
+def border_px(fx, W: int, H: int) -> int:
+    return int(round(min(max(float(getattr(fx, "border_frac", 0) or 0), 0.0), 0.08) * min(W, H)))
+
+
+def _zoom_filter(fx, W: int, H: int, fps: float, t_offset: float) -> str | None:
+    """Zoom of the finished frame about its centre. Auto zoom uses perspective (sub-pixel, no shaking) with the frame number:
+    t = in / fps + t_offset = output seconds before the global speed, continuous across render segments."""
+    z = zoom_level(fx)
+    if getattr(fx, "auto_zoom", False):
+        zexp = f"{z:.4f}*(1+{AUTO_ZOOM_AMOUNT}*(1-cos(2*PI*(in/{fps:.4f}+{t_offset:.3f})/{AUTO_ZOOM_PERIOD})))"
+        d = f"(1-1/({zexp}))/2"
+        return (f"perspective=x0='W*{d}':y0='H*{d}':x1='W-W*{d}':y1='H*{d}':x2='W*{d}':y2='H-H*{d}':"
+                f"x3='W-W*{d}':y3='H-H*{d}':interpolation=linear:eval=frame")
+    if z > 1.0005:
+        zw, zh = max(W, int(round(W * z / 2)) * 2), max(H, int(round(H * z / 2)) * 2)
+        return f"scale={zw}:{zh}:flags=bicubic,crop={W}:{H}:{(zw - W) // 2}:{(zh - H) // 2},setsar=1"
+    return None
+
+
 def subtitle_rect_in_output(fx, SW: int, SH: int, W: int, H: int) -> tuple | None:
     """Where the source subtitle band lands in the OUTPUT frame (after reframe + flip), as (x, y, w, h) pixels."""
     if not fx.subtitle_rect:
@@ -529,6 +565,9 @@ def subtitle_rect_in_output(fx, SW: int, SH: int, W: int, H: int) -> tuple | Non
         x = W - x - w
     if getattr(fx, "flip_v", False):
         y = H - y - h
+    z = zoom_level(fx)
+    if z > 1.0005:   # the base zoom moves it away from the centre (auto zoom adds at most 8 %: ignored here)
+        x, y, w, h = W / 2 + (x - W / 2) * z, H / 2 + (y - H / 2) * z, w * z, h * z
     return x, y, w, h
 
 
@@ -635,7 +674,7 @@ def _retime_chain(src: str, scenes: list, fps: float) -> str:
 def _render_single(video_path: str, segments: list[dict], scenes: list[Scene], fx: EffectOptions,
                    output_path: str, work_dir: str, tag: str, timeout: int = 1800,
                    src_offset: float = 0.0, threads: int | None = None, audio_only: bool = False,
-                   voice_track: tuple | None = None) -> dict:
+                   voice_track: tuple | None = None, t_offset: float = 0.0) -> dict:
     """audio_only: build ONLY the final audio track (voice-over + background, retimed like the video) as AAC in `output_path` (.m4a).
     Used by the on-device render: the phone draws the picture, the server makes the sound with the same filter graph."""
     work_dir = os.path.abspath(work_dir)
@@ -784,6 +823,9 @@ def _render_single(video_path: str, segments: list[dict], scenes: list[Scene], f
         chain("hflip", "fh")
     if fx.flip_v:
         chain("vflip", "fv")
+    zf = _zoom_filter(fx, W, H, fps, t_offset)
+    if zf:   # after reframe + flip, before the hand-drawn blur boxes (they were drawn on the zoomed preview)
+        chain(zf, "zm")
     timed = manual_blur_timed(fx, SW, SH, W, H)
     out_windows = _windows_in_output(local, scenes) if any(timed) else None   # this stream is already retimed: output seconds
     for k, rect in enumerate(fx.extra_blur_rects):   # drawn on the preview of the final frame, so after reframe + flip
@@ -791,6 +833,10 @@ def _render_single(video_path: str, segments: list[dict], scenes: list[Scene], f
         cur = f"bm{k}_o"
     if (fx.brightness, fx.contrast, fx.saturation) != (0.0, 1.0, 1.0):
         chain(f"eq=brightness={fx.brightness:.3f}:contrast={fx.contrast:.3f}:saturation={fx.saturation:.3f}", "gr")
+    bpx = border_px(fx, W, H)
+    if bpx:   # coloured frame over the edges, under the logo and subtitle
+        col = fx.border_color if re.fullmatch(r"#[0-9a-fA-F]{6}", fx.border_color or "") else "#ffffff"
+        chain(f"drawbox=x=0:y=0:w=iw:h=ih:color=0x{col[1:]}@1:t={bpx}", "bd")
     if speed != 1.0:
         chain(f"setpts=PTS/{speed:.4f}", "sp")
     def draw_logo():
@@ -862,6 +908,8 @@ def device_plan(info: dict, scenes: list[Scene], fx: EffectOptions, cues: list, 
         "version": 1, "duration": total_len, "fps": min(max(info["fps"], 1), 30),
         "out": [W, H], "source": [SW, SH], "fit_mode": fx.fit_mode, "pan": [fx.pan_x, fx.pan_y],
         "flip_h": bool(fx.flip_h), "speed": speed,
+        "zoom": zoom_level(fx), "auto_zoom": bool(fx.auto_zoom),
+        "border": {"px": border_px(fx, W, H), "color": fx.border_color} if border_px(fx, W, H) else None,
         "grade": {"brightness": fx.brightness, "contrast": fx.contrast, "saturation": fx.saturation},
         "scenes": [[sc.src_start, sc.src_end, sc.video_speed, sc.out_start, sc.out_len] for sc in scenes],
         "blur_rects": blur_rects,
@@ -986,7 +1034,7 @@ def render(video_path: str, segments: list[dict], scenes: list[Scene], fx: Effec
         local = [replace(sc, src_start=sc.src_start - offset, src_end=sc.src_end - offset,
                          out_start=sc.out_start - out0) for sc in group]
         res = _render_single(video_path, segments, local, fx, chunk_paths[k], work_dir, f"{tag}_c{k}",
-                             timeout, src_offset=offset, threads=threads, voice_track=track or ())
+                             timeout, src_offset=offset, threads=threads, voice_track=track or (), t_offset=out0)
         tick()
         return res
 

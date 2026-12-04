@@ -776,6 +776,10 @@ def create_job(
     pan_y: float = Form(0.5),
     caption_style: str = Form(""),        # JSON subtitle style chosen in the preview before generating (same fields as /rerender)
     manual_blurs: str = Form(""),         # JSON [[x,y,w,h],...] fractions of the frame, blurred for the whole video
+    zoom: float = Form(1.0),              # 1..2: zoom the picture about its centre
+    auto_zoom: bool = Form(False),        # gentle slow zoom in / out over the whole video
+    border: float = Form(0.0),            # coloured frame: thickness as a share of the frame's short side (0..0.08)
+    border_color: str = Form("#ffffff"),
 ):
     if runtime_settings.maintenance():
         raise HTTPException(status_code=503, detail="We're temporarily not accepting new videos. Please try again later.")
@@ -833,6 +837,8 @@ def create_job(
               "logo_x": logo_x, "logo_y": logo_y, "manual_blurs": _clean_blurs(manual_blurs),
               "caption_style": _clean_caption_style(caption_style),
               "device_render": device_render, "resolution": resolution, "aspect": aspect, "fit_mode": fit_mode, "pan_x": pan_x, "pan_y": pan_y,
+              "zoom": round(min(max(zoom, 1.0), 2.0), 3), "auto_zoom": bool(auto_zoom), "border": round(min(max(border, 0.0), 0.08), 4),
+              "border_color": border_color if re.fullmatch(r"#[0-9a-fA-F]{6}", border_color or "") else "#ffffff",
               "filename": (os.path.basename(video_file.filename or "") if video_file else (link_title.strip() or "Video from a link"))[:120],
               "from_link": bool(linked and not video_file), "plan": plan, "gpu_voice": bool(use_gpu_voice)}   # shown in "My videos"
     if plan == "free" and mode == "full" and voice_quality == "standard" and output == "dub":

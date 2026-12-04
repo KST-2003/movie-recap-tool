@@ -12,7 +12,8 @@ const even = (n) => Math.max(2, Math.round(n / 2) * 2);
 
 const FRAG = `precision highp float;
 varying vec2 uv; uniform sampler2D t;
-uniform int mode;            // 0 picture, 1 blurred background, 2 blur of the finished frame (manual boxes), 3 overlay texture
+uniform int mode;            // 0 picture, 1 blurred background, 2 blur of the finished frame (manual boxes), 3 overlay texture, 4 zoom of the finished frame
+uniform float zoom;
 uniform int rot; uniform int flip;
 uniform vec2 bgScale; uniform vec2 vis; uniform vec2 pan;
 uniform vec2 bgStep; uniform vec2 rectStep; uniform vec2 frameStep;
@@ -31,6 +32,7 @@ vec4 blurAt(vec2 d, vec2 st) {
 bool inRect(vec2 d, vec4 r) { return d.x >= r.x && d.x <= r.x + r.z && d.y >= r.y && d.y <= r.y + r.w; }
 void main() {
   if (mode == 3) { gl_FragColor = texture2D(t, uv); return; }
+  if (mode == 4) { vec2 p = vec2(uv.x, 1. - uv.y); gl_FragColor = vec4(texture2D(t, 0.5 + (p - 0.5) / zoom).rgb, 1.); return; }
   if (mode == 2) {
     vec2 p = vec2(uv.x, 1. - uv.y); vec4 a = vec4(0.);
     for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) a += texture2D(t, clamp(p + vec2(float(i), float(j)) * frameStep * 0.5, 0., 1.));
@@ -52,6 +54,18 @@ void main() {
   float l = dot(rgb, vec3(0.299, 0.587, 0.114));
   gl_FragColor = vec4(clamp(mix(vec3(l), rgb, grade.z), 0., 1.), 1.);
 }`;
+
+// Zoom (owner, 2026-12-04): keep equal to recap_engine.zoom_at. tPre = output seconds before the global speed.
+export const AUTO_ZOOM_AMOUNT = 0.04, AUTO_ZOOM_PERIOD = 16;
+export function zoomAt(plan, tPre) {
+  const z = Math.min(Math.max(plan.zoom || 1, 1), 2);
+  return plan.auto_zoom ? z * (1 + AUTO_ZOOM_AMOUNT * (1 - Math.cos((2 * Math.PI * tPre) / AUTO_ZOOM_PERIOD))) : z;
+}
+function hexRgb(c) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(c || '');
+  const n = m ? parseInt(m[1], 16) : 0xffffff;
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
 
 function makeCompositor(plan) {
   const [W, H] = plan.out;
@@ -83,7 +97,7 @@ function makeCompositor(plan) {
   const videoTex = makeTex(), overlayTex = makeTex(), frameTex = makeTex();
   const U = (n) => gl.getUniformLocation(prog, n);
   const u = { mode: U('mode'), rot: U('rot'), flip: U('flip'), bgScale: U('bgScale'), vis: U('vis'), pan: U('pan'), bgStep: U('bgStep'),
-    rectStep: U('rectStep'), frameStep: U('frameStep'), srcRects: U('srcRects[0]'), nSrc: U('nSrc'), subRect: U('subRect'), subOn: U('subOn'), grade: U('grade') };
+    rectStep: U('rectStep'), frameStep: U('frameStep'), srcRects: U('srcRects[0]'), nSrc: U('nSrc'), subRect: U('subRect'), subOn: U('subOn'), grade: U('grade'), zoom: U('zoom') };
 
   // overlay (captions + logo) on a 2D canvas, uploaded as a premultiplied texture
   const overlay = document.createElement('canvas'); overlay.width = W; overlay.height = H;
@@ -127,7 +141,7 @@ function makeCompositor(plan) {
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       overlayUploaded = true;
     },
-    draw(sample, subOn, hasOverlay) {
+    draw(sample, subOn, hasOverlay, tPre = 0) {
       const rot = ((Math.round((sample.rotation || 0) / 90) * 90) % 360 + 360) % 360;
       const frame = sample.toVideoFrame();
       gl.activeTexture(gl.TEXTURE0);
@@ -152,6 +166,12 @@ function makeCompositor(plan) {
       gl.uniform2f(u.vis, ...vis);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.viewport(0, 0, W, H);
+      const z = zoomAt(plan, tPre);
+      if (z > 1.0005) {   // zoom the composed frame about its centre (same as the server's scale + crop / perspective step)
+        gl.bindTexture(gl.TEXTURE_2D, frameTex);
+        gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGB, 0, 0, W, H, 0);
+        setMode(4); gl.uniform1f(u.zoom, z); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
       const manual = manualAll.filter((_, k) => subOn || !manualTimed[k]);   // a box over the subtitle follows the blur windows
       if (manual.length) {   // user boxes on the finished frame: copy it, then draw a blurred copy of each box over itself
         gl.bindTexture(gl.TEXTURE_2D, frameTex);
@@ -160,6 +180,15 @@ function makeCompositor(plan) {
         for (const [x, y, w, h] of manual) {
           gl.scissor(Math.round(x), Math.round(H - y - h), Math.round(w), Math.round(h));
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        }
+        gl.scissor(0, 0, W, H);
+      }
+      const bw = Math.round(plan.border?.px || 0);
+      if (bw > 0) {   // coloured frame over the picture's edges, under the logo and subtitle
+        const [r, g, b] = hexRgb(plan.border.color);
+        gl.clearColor(r / 255, g / 255, b / 255, 1);
+        for (const [x, y, w, h] of [[0, 0, W, bw], [0, H - bw, W, bw], [0, 0, bw, H], [W - bw, 0, bw, H]]) {
+          gl.scissor(x, H - y - h, w, h); gl.clear(gl.COLOR_BUFFER_BIT);
         }
         gl.scissor(0, 0, W, H);
       }
@@ -332,7 +361,7 @@ export async function renderFromPlan(file, plan, audioBlob, logoFile, { onProgre
       shownText = cue; hasOverlay = !!(cue || logo);
     }
     const s = sample || last;
-    if (s) comp.draw(s, subAt(srcTimes[i]), hasOverlay);
+    if (s) comp.draw(s, subAt(srcTimes[i]), hasOverlay, t * speed);
     const t1 = performance.now(); tDraw += t1 - t0;
     await vSource.add(t, 1 / fps);
     mark = performance.now(); tEncode += mark - t1;

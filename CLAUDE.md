@@ -1154,7 +1154,22 @@ costs more, ~4 THB). **GPU only (owner, 2026-12-04): Gemini does NOT draw** (`TH
 GPU failing = the request fails with "Thumbnails are not available at the moment. Please try again later." and the credits come back. Profile texts shortened, credits-per-minute line removed.
 Open: tune the layout on more clips (action, many characters, landscape sources), GPU cost per poster, admin cost view, history beyond the latest request, Burmese texts AI-written.
 
+### Zoom, auto zoom and border in step 2 (owner, 2026-12-04)
+Preview studio (step 2 "Look", also the preset builder) has **Zoom** (1-2x, the whole finished picture about its centre), **"Auto zoom in and out (slow,
+gentle)"** (1 -> 1.08 -> 1 every 16 s, cosine; on top of the zoom) and **Border** (0-8 % of the short side, 8 colour swatches + colour picker; a frame drawn
+OVER the picture's edges, under the logo and subtitle). Form fields `zoom`, `auto_zoom`, `border`, `border_color` -> `params` -> `EffectOptions.zoom / auto_zoom /
+border_frac / border_color`; presets + "previous settings" keep them; editor re-renders keep them (params copied). Server (`recap_engine._zoom_filter`): after
+reframe + flip, before the hand-drawn blur boxes: fixed zoom = scale + centre crop, auto zoom = `perspective` with `eval=frame` (sub-pixel, no shaking; time =
+frame number / fps + the render segment's output start `t_offset`, so the wave is continuous across segments; ~1.8x the CPU of a plain pass on that step); border
+= `drawbox` after grading. Device render: shader mode 4 zooms the composed frame (`deviceRenderPlan.zoomAt`, same formula), border = 4 scissor clears; plan
+fields `zoom`, `auto_zoom`, `border {px, color}`. `subtitle_rect_in_output` applies the fixed zoom. Preview: CSS scale + `animate-autozoom` (index.css, also in
+admin) + a CSS border. Tests: `test_zoom_border.py` (pixels read back: zoom moves the edge line as computed, auto zoom 1.0 at 0 s / 1.08 at 8 s, green border);
+device render checked in headless Chrome against the same formula (0.2 / 4 / 8 s). Server ffmpeg 6.1 runs the filters. NOT verified: on a phone, the look by eye,
+render time of a 10-min auto-zoom video.
+
 ## 8. Changelog
+
+- 2026-12-04: step 2: zoom, slow auto zoom in/out and a coloured border (preview, server and phone render, presets).
 
 - 2026-12-04: thumbnails drawn by our GPU only; GPU down = "not available, try again later" (credits back), Gemini drawing kept off.
 - 2026-12-04: thumbnails: cut-outs with movie subtitles skipped (other frame used), progress %, Profile -> My Thumbnails, 10 credits; Profile texts shortened.

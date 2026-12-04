@@ -1143,6 +1143,8 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
             extra_blur_rects=_manual_blur_pixels(p.get("manual_blurs"), out_size or (info["width"], info["height"])),
             out_size=out_size, fit_mode=p.get("fit_mode", "blur"),
             pan_x=float(p.get("pan_x", 0.5)), pan_y=float(p.get("pan_y", 0.5)),
+            zoom=float(p.get("zoom") or 1.0), auto_zoom=bool(p.get("auto_zoom")),
+            border_frac=float(p.get("border") or 0.0), border_color=str(p.get("border_color") or "#ffffff"),
             captions=p["enable_subtitles"],
             caption_style=p.get("caption_style"),
             background_path=bg_state.get("path") if not duck else bg_path,
