@@ -777,6 +777,17 @@ the credits cover is cut (`trimmed_reason: free_day`). App: on Free those choice
 (trial logins keep the old Nara-only locks). Limits left: the key's own requests, 10 min per video, the active-job limit, our server CPU.
 Texts updated: Profile, FAQ, Top up, admin Settings, website Pricing + Terms, Burmese policy md + PDF. Test: `test_user_keys.py` section 3.
 
+### Nara videos: 30-minute limit, transcription no longer waits for scene cuts (2026-12-04, BUILT)
+Seen live: a 10-min Free-plan full movie (Nara Kaung, own key) failed 3 times at the 12-minute hard limit: detection / scene cuts ~2 min, transcription
+2-7 min (Flash-Lite 503 / 504, backup 3.5 Flash-Lite), Nara voice ~4.5-5 min for ~120 lines, then native-speed re-voicing; no time left for the render.
+Fixes (`pipeline.py`): (1) a Nara video's hard limit is `NARA_HARD_LIMIT_SECONDS` (1800) instead of `JOB_HARD_LIMIT_SECONDS` (720), and its time budget
+grows (pre-fit was being skipped, so ~120 long lines were all voiced); (2) the error text no longer blames Gemini ("took longer than N minutes to make");
+users still see the calm "busy" notice; (3) transcription waits at most `CUTS_WAIT_SECONDS` (15) for the scene cuts (a full decode of a 10-min film took
+~2 min), the chunk prompts take the cuts that are ready, the final snapping waits up to `CUTS_FINAL_WAIT_SECONDS` (120) (`gemini_dub.dub(scene_cuts=getter)`);
+(4) native speed is skipped (atempo instead) when its estimated time (~clip length / 3) + the render reserve would pass the limit.
+Still slow by design: the whole-film speaker pass runs BEFORE the transcription chunks in full mode (~1-2 min), Nara runs 4 lines at a time
+(`NARA_MAX_PARALLEL=4` in the server `.env`; 6 measured 4.6x vs 3.1x real time, owner's go needed to change `.env`). Test: `test_nara_time.py`.
+
 ## 7. Conventions
 - Work on feature branches; commit messages end with the Co-Authored-By line.
 - Backend changes need a uvicorn restart (we do not run `--reload`).
@@ -1178,6 +1189,7 @@ render time of a 10-min auto-zoom video.
 
 ## 8. Changelog
 
+- 2026-12-04: Nara videos get a 30-min hard limit (10-min Nara films failed at 12 min), transcription no longer waits for slow scene cuts, native speed skipped when time is short, neutral time-limit text.
 - 2026-12-04: active Free plan: no daily minute cap; Nara voices + subtitles free on the own key, money features (other voices, thumbnails) only with credits (locked without).
 - 2026-12-04: YouTube / TikTok links: at most 720p; videos up to 30 min downloaded whole and cut here (the time-range mode took 6-10 min on the server; `LINK_WHOLE_SECONDS`). Deno (YouTube's JS runtime for yt-dlp) NOT installed yet: needs the owner's go-ahead.
 

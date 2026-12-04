@@ -292,7 +292,7 @@ def _dub_piece(audio_path: str, offset: float, target: str, attempts: int,
 
 
 def dub(video_path: str, target_language: str, timeout_seconds: int = 600,
-        retries: int | None = None, scene_cuts: list[float] | None = None,
+        retries: int | None = None, scene_cuts=None,
         mode: str = "recap", skipped: list | None = None, max_seconds: float | None = None) -> tuple[str | None, list[dict]]:
     """Transcribe the speech, translate it, and return (source_language, segments) with timings in seconds.
     max_seconds: read at most this much of the file (the billed length + a little). The header length can lie (security audit 2026-11-19,
@@ -322,10 +322,14 @@ def dub(video_path: str, target_language: str, timeout_seconds: int = 600,
                 roster = diar[0] or None
             except Exception as exc:
                 print(f"  whole-film speaker pass failed ({exc}); using per-part speaker labels instead", flush=True)
+        # scene_cuts may be a getter (pipeline: the cut detection still runs beside us): ask it now for the chunk hints and with
+        # final=True for the snapping at the end, so a slow cut scan never holds up the transcription.
+        getter = scene_cuts if callable(scene_cuts) else (lambda final=False: scene_cuts or [])
+        hint_cuts = getter()
         with ThreadPoolExecutor(max_workers=min(WORKERS, len(paths))) as pool:
             results = list(pool.map(
                 lambda n_pab: _dub_chunk(n_pab[1][0], n_pab[1][1], target, attempts,
-                                         [c - n_pab[1][1] for c in scene_cuts or [] if n_pab[1][1] <= c < n_pab[1][2]],
+                                         [c - n_pab[1][1] for c in hint_cuts if n_pab[1][1] <= c < n_pab[1][2]],
                                          mode, n_pab[0], 0, skipped, roster),
                 enumerate(paths)))
 
@@ -338,7 +342,7 @@ def dub(video_path: str, target_language: str, timeout_seconds: int = 600,
             apply_diarization(segments, *diar, trust_labels=True)
         else:
             unify_speakers(segments)
-    return source, finish_segments(segments, scene_cuts or [])
+    return source, finish_segments(segments, getter(True))
 
 
 SPEAKER_MODE = os.getenv("SPEAKER_MODE", "roster")   # roster (whole-film pass first) | unify (per-part labels merged afterwards)

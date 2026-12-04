@@ -8,7 +8,7 @@ import os
 import subprocess
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
@@ -219,15 +219,28 @@ def set_job(job_id: str, **fields):
 
 
 JOB_HARD_LIMIT = float(os.getenv("JOB_HARD_LIMIT_SECONDS", "720"))   # a job that runs longer than this fails cleanly
+# Nara videos are voiced on OUR CPU (~3x real time on the live server): a 10-min full movie needs ~13-18 min in all, so they get a longer
+# limit (no money is spent while they run; owner, 2026-12-04, after 10-min Free-plan videos failed at 12 min in the voice step).
+NARA_HARD_LIMIT = float(os.getenv("NARA_HARD_LIMIT_SECONDS", "1800"))
 _job_started: dict[str, float] = {}
+_job_limit: dict[str, float] = {}
+
+
+def hard_limit(job_id: str) -> float:
+    return _job_limit.get(job_id, JOB_HARD_LIMIT)
+
+
+def seconds_to_limit(job_id: str) -> float:
+    started = _job_started.get(job_id)
+    return hard_limit(job_id) - (time.time() - started) if started else float("inf")
 
 
 def check_cancelled(job_id: str):
     """Cheap DB look so long loops stop spending TTS/CPU after Cancel (or once the hard time limit has passed)."""
     started = _job_started.get(job_id)
-    if started and time.time() - started > JOB_HARD_LIMIT:
-        raise JobTooSlow(f"This video took longer than {JOB_HARD_LIMIT / 60:.0f} minutes (Gemini was slow or busy). "
-                           "Please try again; nothing was charged.")
+    if started and time.time() - started > hard_limit(job_id):
+        raise JobTooSlow(f"This video took longer than {hard_limit(job_id) / 60:.0f} minutes to make, so it was stopped. "
+                         "Please try again later, or try a shorter video.")
     with Session() as sess:
         job = sess.get(Job, job_id)
         if job is not None and job.status == "cancelled":
@@ -520,9 +533,11 @@ def _voice_check_results(job_id: str, segments: list[dict]) -> dict | None:
 
 
 NARA_NATIVE_SPEED = os.getenv("NARA_NATIVE_SPEED", "1") != "0"
+CUTS_WAIT_SECONDS = float(os.getenv("CUTS_WAIT_SECONDS", "15"))      # transcription waits at most this long for the scene cuts
+CUTS_FINAL_WAIT = float(os.getenv("CUTS_FINAL_WAIT_SECONDS", "120"))  # ...and the final snapping at most this long
 
 
-def native_speed(segments: list[dict], scenes: list, job_id: str, temp_paths: list[str]):
+def native_speed(segments: list[dict], scenes: list, job_id: str, temp_paths: list[str], reserve: float = 0.0):
     """Nara videos: a line the timeline speeds up (or the editor slows down) is voiced again AT that speed (fewer frames per phoneme:
     the pitch stays natural, unlike ffmpeg's atempo). The new clip is used for the render only (`render_audio_path`); the project
     keeps the normal clip and length (editor, cache). What the engine cannot reach (about 1.35-1.5x) is left to atempo (sc.tempo =
@@ -549,6 +564,13 @@ def native_speed(segments: list[dict], scenes: list, job_id: str, temp_paths: li
             print(f"  nara: native speed failed for line {sc.audio_index + 1} ({exc}); using the normal speed-up", flush=True)
             return None
 
+    # Time check: re-voicing costs about the clips' length / ~3 (measured on the live server). Too close to the hard limit (the render
+    # still has to come) = skip it and let atempo do the speed-up (the voice pitch stays, it just sounds a little more processed).
+    need = sum(float(sg.get("audio_dur") or 0) for _, sg, _ in todo) / 3.0 + reserve
+    if todo and need > seconds_to_limit(job_id):
+        print(f"  nara: native speed skipped for {len(todo)} line(s): not enough time left (needs ~{need:.0f}s with the render); "
+              "the normal speed-up is used", flush=True)
+        return
     with ThreadPoolExecutor(max_workers=max(int(os.getenv("NARA_MAX_PARALLEL", "1")), 1)) as pool:
         durs = list(pool.map(one, todo))
     n = 0
@@ -785,6 +807,9 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
     output_path = os.path.join(OUTPUT_DIR, output_filename)
     t0 = time.time()
     _job_started[job_id] = t0
+    if p.get("output", "dub") != "subtitles" and (nara_tts.job_uses_nara(p) or p.get("nara_full")
+                                                  or nara_tts.is_nara(str((p.get("edit") or {}).get("tts_model") or ""))):
+        _job_limit[job_id] = max(NARA_HARD_LIMIT, JOB_HARD_LIMIT)
     temp_paths: list[str] = []
     mode = p.get("mode", "recap")               # "recap" (one narrator voice) | "full" (characters, emotions, original sound)
     dub = p.get("output", "dub") != "subtitles"  # False: keep the original audio, only add Burmese subtitles
@@ -795,6 +820,8 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
         video_duration = media_duration(video_path)
         fx_kwargs = {}
         budget = min(max(video_duration * 0.9 + JOB_BUDGET_EXTRA, JOB_BUDGET_MIN), JOB_BUDGET_MAX)
+        if job_id in _job_limit:   # Nara: the voice runs on our CPU (~3x real time) and the limit is longer: keep time for pre-fit
+            budget = max(budget, min(hard_limit(job_id) * 0.55, budget + video_duration * 0.5))
         render_reserve = ((SOUND_SECONDS_PER_VIDEO_SECOND * video_duration + 10.0) if p.get("device_render")
                           else (RENDER_SECONDS_PER_VIDEO_SECOND * video_duration + 20.0))
 
@@ -878,12 +905,25 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
         set_job(job_id, stage="Transcribing and translating", progress=10)
         scene_cut_times: list[float] = []
         skipped_parts: list[tuple[float, float]] = []   # audio Gemini refused to transcribe even in small pieces
+        cuts_wanted = None
         if cuts_future:
+            # The cuts only steer the transcript (prompt hints + snapping). Decoding a 10-min film took ~2 min on the live server and
+            # transcription used to wait for it: now it waits at most CUTS_WAIT_SECONDS; the chunks take whatever is ready when they are
+            # sent and the final snapping waits for the rest (it is usually done by then).
+            def cuts_wanted(final: bool = False) -> list[float]:
+                try:
+                    return cuts_future.result(timeout=CUTS_FINAL_WAIT if final else 0)
+                except Exception:
+                    return []
             try:
-                scene_cut_times = cuts_future.result()
+                scene_cut_times = cuts_future.result(timeout=CUTS_WAIT_SECONDS)
                 print(f"  {len(scene_cut_times)} scene cuts found", flush=True)
+                cuts_wanted = None   # ready in time: the plain list, as before
+            except FuturesTimeout:
+                print(f"  scene cuts still running after {CUTS_WAIT_SECONDS:.0f}s: transcribing without waiting", flush=True)
             except Exception as exc:
                 print(f"  scene cut detection failed ({exc}); continuing without", flush=True)
+                cuts_wanted = None
             cuts_pool.shutdown(wait=False)
         if edit:
             detected_source_language = edit.get("source_language")
@@ -902,12 +942,12 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
             runners = {
                 "local": lambda: local_dub.dub(video_path, p["target_language"]),
                 "elevenlabs": lambda: elevenlabs_dub(video_path, p["target_language"]),
-                "gemini": lambda: gemini_dub.dub(video_path, p["target_language"], retries=3, scene_cuts=scene_cut_times,
+                "gemini": lambda: gemini_dub.dub(video_path, p["target_language"], retries=3, scene_cuts=cuts_wanted or scene_cut_times,
                                                  skipped=skipped_parts, max_seconds=video_duration + 2.0),
             }
             if mode == "full":
                 runners["gemini"] = lambda: gemini_dub.dub(video_path, p["target_language"], retries=3,
-                                                           scene_cuts=scene_cut_times, mode="full", skipped=skipped_parts,
+                                                           scene_cuts=cuts_wanted or scene_cut_times, mode="full", skipped=skipped_parts,
                                                            max_seconds=video_duration + 2.0)
                 primary = "gemini"   # only the Gemini path knows speakers, emotions and the natural-Burmese rules
             order = [primary] + [n for n in ("elevenlabs", "gemini", "local") if n != primary]  # local last: slow, weakest Burmese
@@ -926,6 +966,9 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
                         raise
                     print(f"  {name} transcribe/translate failed ({exc}); trying {order[i + 1]}", flush=True)
         segments.sort(key=lambda s: s["start"])
+        if cuts_wanted and not scene_cut_times:   # the cuts finished during transcription (the project keeps them for the editor)
+            scene_cut_times = cuts_wanted()
+            print(f"  {len(scene_cut_times)} scene cuts found (during transcription)", flush=True)
 
         if dub and voxcpm_tts.is_vox(p.get("reserved_model")) and not edit:
             # THE wake-up of a new video (not at upload: transcription takes 1-3 min, longer than a short idle timeout, so a worker
@@ -1105,7 +1148,7 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
         if dub and nara_tts.is_engine(chooser) and NARA_NATIVE_SPEED:
             set_job(job_id, stage="Adjusting voice speed", progress=69)
             with pipeline_stage("Nara native speed"):
-                native_speed(segments, scenes, job_id, temp_paths)
+                native_speed(segments, scenes, job_id, temp_paths, reserve=render_reserve)
         for scene in scenes:
             if scene.audio_index is not None:
                 print(f"  src {scene.src_start:.2f}-{scene.src_end:.2f}s -> out {scene.out_start:.2f}s "
@@ -1263,6 +1306,7 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
         update_job(job_id, status="error", error=f"Recap generation failed: {exc}", error_detail=traceback.format_exc()[-8000:])
     finally:
         _job_started.pop(job_id, None)
+        _job_limit.pop(job_id, None)
         if bg_thread:
             bg_thread.join(timeout=5)
             cleanup_separation(OUTPUT_DIR, job_id)

@@ -1023,7 +1023,7 @@ def _queue_info(job: Job) -> dict:
 
 FRIENDLY_BUSY = "Our service is very busy right now, so we couldn't finish this video. Please try again a little later."
 FRIENDLY_FAILED = "We couldn't finish this video this time. Our team has been notified. Please try again a little later."
-_BUSY_WORDS = ("quota", "rate", "429", "busy", "capacity", "exhausted", "too slow", "time limit", "timed out", "overloaded", "unavailable", "503")
+_BUSY_WORDS = ("quota", "rate", "429", "busy", "took longer than", "capacity", "exhausted", "too slow", "time limit", "timed out", "overloaded", "unavailable", "503")
 
 
 def friendly_error(raw: str | None) -> str | None:
