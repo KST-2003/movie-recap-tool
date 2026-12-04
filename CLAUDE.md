@@ -768,6 +768,15 @@ Only on the owner's explicit go-ahead: it changes what EVERY installed app (iOS 
 - **Plan end**: `db.GRACE_DAYS`, `grace_until`, `in_grace` removed; `db.expired` = trial only (`EXPIRED_MESSAGE` "This trial account has ended."). Users list chip "plan ended <d> · now Free"; Manage shows "Activated · Active until <d>". `/api/gemini-key` + `me.gemini_key` carry `active_until`, `activation_credits`. Yellow box (`PlanEndNotice`) 7 days before a paid plan ends AND before the Free month ends.
 - Texts updated: FAQ, Profile policy, Create notice, key card, admin, website Pricing (Free 500 THB / month) + Terms, Burmese policy markdown + PDF (`docs/Recat_Studio_User_Policy_Guidelines_MM.pdf`, Markdown -> HTML with Noto Sans Myanmar -> Chrome `--print-to-pdf`). Tests: `test_user_keys.py` (section 7 = monthly rule), `test_expiry.py`, `test_credits.py`, `test_signup.py`, `planEndNotice.test.jsx`. NOT verified in a browser.
 
+### Free plan: no daily cap, money features need credits (owner, 2026-12-04, BUILT)
+An ACTIVE Free account (own key) has **no daily video-minute cap** any more (`plans.free_video_left`, `FREE_DAY_USED`, `/me free_video` removed;
+admin Settings no longer shows "Video minutes a day", the stored `free_daily_minutes` is ignored). Free on the own key (`credits.FREE_RATES`):
+**Nara voices and subtitles only = 0 credits**. Everything that costs us money (Moe Moe / Ko Ko, natural GPU voices, High quality, Thumbnail
+Maker) is paid with credits (the 10 activation credits to try them + bought); no credits = 402 `plans.FREE_PAID_VOICE`, a video longer than
+the credits cover is cut (`trimmed_reason: free_day`). App: on Free those choices show a "Credits" lock while the user has < 1 credit
+(trial logins keep the old Nara-only locks). Limits left: the key's own requests, 10 min per video, the active-job limit, our server CPU.
+Texts updated: Profile, FAQ, Top up, admin Settings, website Pricing + Terms, Burmese policy md + PDF. Test: `test_user_keys.py` section 3.
+
 ## 7. Conventions
 - Work on feature branches; commit messages end with the Co-Authored-By line.
 - Backend changes need a uvicorn restart (we do not run `--reload`).
@@ -1169,6 +1178,7 @@ render time of a 10-min auto-zoom video.
 
 ## 8. Changelog
 
+- 2026-12-04: active Free plan: no daily minute cap; Nara voices + subtitles free on the own key, money features (other voices, thumbnails) only with credits (locked without).
 - 2026-12-04: YouTube / TikTok links: at most 720p; videos up to 30 min downloaded whole and cut here (the time-range mode took 6-10 min on the server; `LINK_WHOLE_SECONDS`). Deno (YouTube's JS runtime for yt-dlp) NOT installed yet: needs the owner's go-ahead.
 
 - 2026-12-04: uploads carry the device-render test result (`params.device_check`: on / unticked / unsupported / checking + reason, fps, cores, memory), shown in admin Video details, so a server render can be explained.

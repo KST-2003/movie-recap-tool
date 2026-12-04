@@ -544,14 +544,8 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     // credits per minute (server: backend/credits.py): Nara 2 (0 on the Free plan), Moe Moe / Ko Ko 3, Natural (GPU) 4, High quality 8, subtitles 1
     const nara = standard && String(voiceType).startsWith('nara:') && (filmMode !== 'full' || standardFullNara || account.plan === 'free');
     const gpu = !standard && (String(voiceType).startsWith('NAR-') || String(voiceType).startsWith('look:'));
-    const rate = outputKind === 'subtitles' ? 1 : nara ? (account.usage_by_key ? 0 : 2) : standard ? 3 : gpu ? 4 : 8;
+    const rate = outputKind === 'subtitles' ? (account.usage_by_key ? 0 : 1) : nara ? (account.usage_by_key ? 0 : 2) : standard ? 3 : gpu ? 4 : 8;   // active Free plan: Nara + subtitles free, no daily cap
     let left = account.free ? account.free.left : rate > 0 ? account.remaining_seconds / rate : Infinity;   // trial (shared login): time left on this device
-    if (account.free_video) {   // Free plan: today's free video minutes first, then bought credits at the normal rate (Nara 2 a minute)
-      const paid = outputKind === 'subtitles' ? 1 : nara ? 2 : standard ? 3 : gpu ? 4 : 8;
-      const inFree = account.free_video.left_seconds;
-      const budget = (account.credit_seconds || 0) - inFree * rate;   // credit-seconds = video seconds x credits a minute
-      left = budget >= 0 ? inFree + budget / paid : (account.credit_seconds || 0) / rate;
-    }
     return Number.isFinite(left) ? Math.max(0, Math.min(cap, left)) : cap;
   })();
   const trimByMinutes = allowedSeconds < (account?.max_video_seconds || 600);
@@ -582,11 +576,16 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   // Plans (2026-12-03): free = Standard only, plus = Standard + the natural (GPU) voices, pro = everything. Locked choices stay visible
   // with a Plus / Pro tag; the server refuses them anyway (plans.py).
   const userPlan = account?.plan || 'pro';
-  const premiumLocked = standardOk && (userPlan === 'free' || (userPlan === 'plus' && !narrators.length));   // plus without GPU voices = only Pro voices left
-  const premiumNeeds = userPlan === 'free' && narrators.length ? 'Plus' : 'Pro';
+  // Free plan (owner, 2026-12-04): everything that costs us money (Moe Moe / Ko Ko, natural, High quality) needs credits: locked with no credits.
+  // A trial (shared) login keeps the old rule: Nara voices only.
+  const freeTrial = userPlan === 'free' && !!account?.is_trial;
+  const creditLocked = userPlan === 'free' && !freeTrial && (account?.credit_seconds || 0) < 60;
+  const premiumLocked = standardOk && (freeTrial || creditLocked || (userPlan === 'plus' && !narrators.length));   // plus without GPU voices = only Pro voices left
+  const premiumNeeds = creditLocked ? 'Credits' : userPlan === 'free' && narrators.length ? 'Plus' : 'Pro';
   const setALocked = userPlan === 'plus';
   // Free plan (owner, 2026-12-03): Standard voices on our CPU only; Moe Moe / Ko Ko (Azure, ids Kore / Charon) are Plus and Pro
-  const azureLocked = userPlan === 'free';
+  const azureLocked = freeTrial || creditLocked;
+  const azureNeeds = creditLocked ? 'Credits' : 'Plus';
   const isAzureStd = (id) => !String(id).startsWith('nara:');
   useEffect(() => {
     if (!azureLocked || voiceQuality !== 'standard' || !isAzureStd(voiceType)) return;
@@ -1421,7 +1420,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
                       {q === 'premium' && premiumLocked && <PlanLock need={premiumNeeds} />}
                       {q === 'premium' && premiumBusy && !premiumLocked && <span className="rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">{tr('Busy')}</span>}
                     </span>
-                    {q === 'premium' && premiumLocked && <span className="block text-xs mt-0.5 text-ink-soft">{tr(premiumNeeds === 'Plus' ? 'Part of the Plus and Pro plans.' : 'Part of the Pro plan.')}</span>}
+                    {q === 'premium' && premiumLocked && <span className="block text-xs mt-0.5 text-ink-soft">{tr(premiumNeeds === 'Credits' ? 'Uses credits. Top up credits to unlock it.' : premiumNeeds === 'Plus' ? 'Part of the Plus and Pro plans.' : 'Part of the Pro plan.')}</span>}
                     {!(q === 'premium' && premiumLocked) && <span className={`block text-xs mt-0.5 ${q === 'premium' && premiumBusy ? 'text-red-600' : voiceQuality === q ? 'text-white/90' : 'text-ink-soft'}`}>
                       {tr(q === 'premium' && premiumBusy ? 'Fully booked right now. Please use Standard, or try High quality again later.' : text, { n: standardVoices.length })}</span>}
                   </button>
@@ -1436,7 +1435,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
               <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                 {standardVoices.map((sv) => { const locked = azureLocked && isAzureStd(sv.id); return (
                   <div key={sv.id} className={`relative min-w-0 p-1.5 sm:p-2 rounded-xl sm:rounded-2xl border ${locked ? 'border-violet-100 bg-white opacity-70' : voiceType === sv.id ? 'border-violet-400 bg-violet-100/40' : 'border-violet-100 bg-violet-50/50 hover:bg-violet-50'}`}>
-                    {locked && <span className="absolute right-1 top-1"><PlanLock need="Plus" /></span>}
+                    {locked && <span className="absolute right-1 top-1"><PlanLock need={azureNeeds} /></span>}
                     <button type="button" aria-pressed={voiceType === sv.id} disabled={locked} onClick={() => { if (locked) return; setVoiceGender(sv.gender); setVoiceType(sv.id); }} className="w-full text-left disabled:cursor-not-allowed">
                       <span className="font-semibold text-xs sm:text-sm block truncate">{lang === 'my' && sv.name_my ? sv.name_my : sv.name}</span>
                       <span className="text-[10px] sm:text-xs text-violet-600 capitalize"><span className="sm:hidden">{tr(sv.gender)}</span><span className="hidden sm:inline">{tr('{gender} Burmese voice', { gender: tr(sv.gender) })}</span></span>
@@ -1808,8 +1807,8 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
 // A locked choice: still shown, with the plan that includes it (plans.py decides on the server).
 function PlanLock({ need }) {
   const { tr } = useI18n();
-  return <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-violet-700" title={tr(need === 'Plus' ? 'Part of the Plus and Pro plans.' : 'Part of the Pro plan.')}>
-    <svg viewBox="0 0 20 20" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><rect x="4" y="9" width="12" height="8" rx="2" /><path d="M7 9V6.5a3 3 0 0 1 6 0V9" /></svg>{need}</span>;
+  return <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-violet-700" title={tr(need === 'Credits' ? 'Uses credits. Top up credits to unlock it.' : need === 'Plus' ? 'Part of the Plus and Pro plans.' : 'Part of the Pro plan.')}>
+    <svg viewBox="0 0 20 20" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><rect x="4" y="9" width="12" height="8" rx="2" /><path d="M7 9V6.5a3 3 0 0 1 6 0V9" /></svg>{need === 'Credits' ? tr('Credits') : need}</span>;
 }
 
 export default function App() {

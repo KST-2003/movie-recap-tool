@@ -50,7 +50,7 @@ export default function TopUpPage({ apiBase, onChanged, active = true }) {
       <div>
         <h2 className="text-xl font-bold text-ink">{tr('Top up credits')}</h2>
         <p className="mt-1 text-xs text-ink-soft">
-          {tr('Your bought credits: {n}.', { n: info.credit_minutes })} {tr('They are used only after your plan\'s credits (or the Free plan\'s daily free minutes) are used up, and they do not expire.')}
+          {tr('Your bought credits: {n}.', { n: info.credit_minutes })} {tr('They are used only after your plan\'s credits are used up, and they do not expire.')}
         </p>
       </div>
 

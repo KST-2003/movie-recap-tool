@@ -40,9 +40,8 @@ NEEDS_PRO = "This voice is part of the Pro plan. Please choose another voice, or
 FREE_NO_EDIT = "Editing a video is part of the Plus and Pro plans. Please contact the admin to upgrade your plan."
 NOT_ACTIVATED = ("Your Free plan is not active. To make videos with your own Gemini API key, please contact the admin to activate it "
                  "(500 THB a month). You can also top up credits to make videos.")
-FREE_DAY_USED = ("The Free plan's {m:g} video minutes for today are used and you have no credits left. Top up credits to keep going, "
-                 "try again tomorrow, or contact the admin to upgrade your plan.")
-
+FREE_PAID_VOICE = ("On the Free plan, Hla Hla, Nwe Nwe, Zayar, Kaung and subtitles only are free. This voice uses credits and you do not "
+                   "have enough. Please choose one of those voices, or top up credits.")
 import os as _os
 PLAN_CREDITS = {"plus": int(_os.getenv("PLUS_MONTHLY_CREDITS", "2000")), "pro": int(_os.getenv("PRO_MONTHLY_CREDITS", "2300"))}   # a month, reset monthly
 GPU_DOWN_PLUS = "The voice you chose is not available right now. Please try again a little later, or choose a Standard voice."
@@ -59,7 +58,7 @@ def plan_of(user: User | None) -> str:
 
 def allowance_minutes(user: User) -> tuple[int, int]:
     """Daily and monthly CREDITS that apply now. Free plan (active or not) and a paid plan past its end date: none (only credits from the
-    activation / top-ups; an active Free plan's daily cap is in VIDEO minutes: free_video_left). A trial keeps its shared limits."""
+    activation / top-ups; an active Free plan has no daily cap: Nara / subtitles are free on its own key). A trial keeps its shared limits."""
     if plan_of(user) == "free" and not is_shared(user):
         return 0, 0
     return user.daily_minutes, user.monthly_minutes
@@ -91,24 +90,6 @@ def lapse_free(user_id: int) -> bool:
         s.commit()
         print(f"[free] user {u.id}: the Free month ended, key removed, {gone / 60:.2f} activation credits expired", flush=True)
         return True
-
-
-def free_video_left(s, user: User) -> float | None:
-    """Free plan (own key): VIDEO seconds left today (admin Settings -> free_daily_minutes, UTC day). None for other accounts.
-    Counts today's new videos (not editor re-renders); one that failed / was cancelled before it started does not count."""
-    import user_keys
-    from admin import settings as S
-    if not user_keys.in_use(user):
-        return None
-    day0 = db.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
-    rows = s.execute(select(Job.status, Job.params, Job.data).where(Job.user_id == user.id, Job.created_at >= day0)).all()
-    used = 0.0
-    for st, p, d in rows:
-        p, d = p or {}, d or {}
-        if p.get("edit") or (st in ("error", "cancelled") and not d.get("started_at")):
-            continue
-        used += float(p.get("free_day_seconds", p.get("video_seconds")) or 0)   # only the part inside the free minutes
-    return max(0.0, S.free_daily_minutes() * 60 - used)
 
 
 def limits_for(plan: str) -> tuple[int, int, int]:
@@ -268,7 +249,7 @@ def public_plans() -> list[dict]:
     """What the profile page shows (no model or provider names: CLAUDE.md rule)."""
     from admin import settings as S
     return [
-        {"id": "free", "price_thb": 0, "entry_thb": S.free_entry_thb(), "usage": "key", "minutes_day": S.free_daily_minutes(), "activation_credits": S.free_activation_credits(),
+        {"id": "free", "price_thb": 0, "entry_thb": S.free_entry_thb(), "usage": "key", "minutes_day": None, "activation_credits": S.free_activation_credits(),
          "credits_month": 0, "rates": public_rates("free"), "voices": ["standard", "natural", "high"], "editor": True},
         {"id": "plus", "price_thb": S.plan_price_thb("plus"), "options": S.plan_options("plus"), "credits_month": PLAN_CREDITS["plus"],
          "rates": public_rates("plus"), "voices": ["standard", "natural"], "editor": True},

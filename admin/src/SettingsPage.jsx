@@ -18,7 +18,6 @@ export default function SettingsPage() {
   const [keepR, setKeepR] = useState('');
   const [keepS, setKeepS] = useState('');
   const [crf, setCrf] = useState('23');
-  const [freeMin, setFreeMin] = useState('');
   const [keyReq, setKeyReq] = useState('');
   const [actCr, setActCr] = useState('');
   const [thumbCr, setThumbCr] = useState('');
@@ -28,7 +27,7 @@ export default function SettingsPage() {
   useEffect(() => {
     if (data) { setCap(String(data.global_daily_minutes)); setBal(data.budget_thb == null ? '' : String(data.budget_thb)); setCost(String(data.cost_per_minute_thb)); setCostStd(String(data.cost_per_minute_standard_thb)); setFloor(String(data.min_free_minutes)); }
   }, [data]);
-  useEffect(() => { if (data) { setKeepR(String(data.keep_result_days)); setKeepS(String(data.keep_source_days)); setCrf(String(data.video_crf)); setFreeMin(String(data.free_daily_minutes ?? 10)); setKeyReq(String(data.user_key_daily_requests ?? 500)); setActCr(String(data.free_activation_credits ?? 0)); setThumbCr(String(data.thumbnail_credits ?? 25)); } }, [data]);
+  useEffect(() => { if (data) { setKeepR(String(data.keep_result_days)); setKeepS(String(data.keep_source_days)); setCrf(String(data.video_crf)); setKeyReq(String(data.user_key_daily_requests ?? 500)); setActCr(String(data.free_activation_credits ?? 0)); setThumbCr(String(data.thumbnail_credits ?? 25)); } }, [data]);
   if (!data) return error ? <ErrorBox error={error} onRetry={reload} /> : <Loading />;
 
   const save = async (patch, ok) => {
@@ -93,16 +92,15 @@ export default function SettingsPage() {
         </div>
       </Card>
       <Card title={tr('Free plan')}>
-        <p className="mb-3 text-sm text-ink-soft">{tr("You activate a Free account for one month after each 500 THB monthly payment: it then uses its own Gemini API key, Hla Hla, Nwe Nwe, Zayar and Kaung use no credits, and the activation credits below are added (they expire with the month). When the month ends the key is removed. Without activation it can only use bought credits, at the normal rates.")}</p>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <label className="block text-xs text-ink-soft">{tr('Video minutes a day')}<input className={`${field} mt-1`} type="number" min="0" step="1" value={freeMin} onChange={(e) => setFreeMin(e.target.value)} /></label>
+        <p className="mb-3 text-sm text-ink-soft">{tr("You activate a Free account for one month after each 500 THB monthly payment: it then uses its own Gemini API key, Hla Hla, Nwe Nwe, Zayar, Kaung and subtitles only use no credits and have no daily limit, everything else (other voices, thumbnails) uses credits, and the activation credits below are added to try them (they expire with the month). When the month ends the key is removed. Without activation it can only use bought credits, at the normal rates.")}</p>
+        <div className="grid gap-3 sm:grid-cols-2">
           <label className="block text-xs text-ink-soft">{tr('Key requests a day (at most)')}<input className={`${field} mt-1`} type="number" min="1" step="1" value={keyReq} onChange={(e) => setKeyReq(e.target.value)} /></label>
           <label className="block text-xs text-ink-soft">{tr('Credits given at activation')}<input className={`${field} mt-1`} type="number" min="0" step="1" value={actCr} onChange={(e) => setActCr(e.target.value)} /></label>
         </div>
         <p className="mt-2 text-xs text-ink-faint">{tr('A 1-minute video uses about 7 key requests, a 10-minute one about 50. When Google names a smaller daily limit for a key, that key uses the smaller number.')}</p>
         <div className="mt-3 flex justify-end">
-          <button className={btnPrimary} disabled={busy || freeMin === '' || keyReq === '' || actCr === '' || Number(freeMin) < 0 || Number(keyReq) < 1 || Number(actCr) < 0}
-            onClick={() => save({ free_daily_minutes: Number(freeMin), user_key_daily_requests: Math.round(Number(keyReq)), free_activation_credits: Number(actCr) }, tr('Free plan saved.'))}>{tr('Save')}</button>
+          <button className={btnPrimary} disabled={busy || keyReq === '' || actCr === '' || Number(keyReq) < 1 || Number(actCr) < 0}
+            onClick={() => save({ user_key_daily_requests: Math.round(Number(keyReq)), free_activation_credits: Number(actCr) }, tr('Free plan saved.'))}>{tr('Save')}</button>
         </div>
       </Card>
       <Card title={tr('Thumbnail Maker')}>

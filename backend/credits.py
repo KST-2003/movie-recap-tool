@@ -5,9 +5,10 @@ A video costs (its length in minutes) x (the credits per minute of its voice):
   Standard, Azure voices (Moe Moe, Ko Ko)    3
   Natural voices (GPU narrators / looks)     4
   High quality (Gemini voices)               8
-  Subtitles only                             1
+  Subtitles only                             1   (0 on the Free plan)
 Charged by the second. Plus = 2,000 credits a month, Pro = 2,300 (plans.limits_for); Free has no allowance: its credits come from the
-activation (admin Settings -> Free plan) and top-ups, plus 10 VIDEO minutes a day (plans.free_video_left).
+activation (admin Settings -> Free plan) and top-ups. An active Free plan has NO daily cap (owner, 2026-12-04): Nara voices and subtitles
+only are free on its own key, everything that costs us money is paid with credits.
 
 Storage: the existing "seconds" columns hold CREDIT-SECONDS (60 = 1 credit): users.daily_minutes / monthly_minutes are credits,
 jobs.charged_seconds / credit_seconds and users.credit_seconds are credits x 60. So all the old allowance arithmetic stays the same; only
@@ -15,7 +16,7 @@ what a video is charged changes (seconds x rate). The video's real length is kep
 reviews); older videos have none and were charged 1 credit per minute, so their charge IS their length."""
 
 RATES = {"nara": 2.0, "azure": 3.0, "gpu": 4.0, "high": 8.0, "subtitles": 1.0}
-FREE_RATES = {**RATES, "nara": 0.0}   # Free plan: Nara voices use no credits (owner, 2026-12-03)
+FREE_RATES = {**RATES, "nara": 0.0, "subtitles": 0.0}   # Free plan on its own key: Nara voices and subtitles only cost us nothing (owner, 2026-12-03 / 12-04)
 
 
 def kind_of(params: dict | None) -> str:
