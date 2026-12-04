@@ -785,8 +785,10 @@ grows (pre-fit was being skipped, so ~120 long lines were all voiced); (2) the e
 users still see the calm "busy" notice; (3) transcription waits at most `CUTS_WAIT_SECONDS` (15) for the scene cuts (a full decode of a 10-min film took
 ~2 min), the chunk prompts take the cuts that are ready, the final snapping waits up to `CUTS_FINAL_WAIT_SECONDS` (120) (`gemini_dub.dub(scene_cuts=getter)`);
 (4) native speed is skipped (atempo instead) when its estimated time (~clip length / 3) + the render reserve would pass the limit.
-Still slow by design: the whole-film speaker pass runs BEFORE the transcription chunks in full mode (~1-2 min), Nara runs 4 lines at a time
-(`NARA_MAX_PARALLEL=4` in the server `.env`; 6 measured 4.6x vs 3.1x real time, owner's go needed to change `.env`). Test: `test_nara_time.py`.
+Same day (owner's go): (5) Standard-voice full movies (Moe Moe / Ko Ko / Nara: voices by gender only) skip the whole-film speaker pass
+(~1-2 min of audio request BEFORE the parts) and use per-part labels merged by one text request (`gemini_dub.dub(speaker_mode="unify")`);
+High quality keeps the roster; (6) server `.env` `NARA_MAX_PARALLEL` 4 -> 6 (backup `/opt/movie-recap/env.bak-2026-12-04-nara6`; 6 lines measured
+4.6x vs 3.1x real time; up to 6 of the 8 cores for all Nara videos together). Test: `test_nara_time.py`.
 
 ## 7. Conventions
 - Work on feature branches; commit messages end with the Co-Authored-By line.
@@ -933,7 +935,7 @@ High quality unchanged.
 - **LIVE on Contabo (deployed 2026-12-03)**: models in `/opt/movie-recap/models/nara-mini-v1` (OUTSIDE `data/`, so not in the nightly backup;
   `NARA_MODEL_DIR` in `.env`), fetched on the server with `download-nara` in 48 s. **Measured on the server (8 shared vCPU, ~5x slower per line than the
   M2):** one line on 1 thread = 1.0x real time, 2 threads 1.54x, 4 threads 1.78x; several lines side by side scale much better: 4 lines x 1 thread
-  = 3.1x, 6 x 1 = 4.6x, 2 x 2 = 2.3x. So the server runs `NARA_THREADS=1`, `NARA_MAX_PARALLEL=4` (Nara never takes more than 4 of the 8 cores, for ALL
+  = 3.1x, 6 x 1 = 4.6x, 2 x 2 = 2.3x. So the server runs `NARA_THREADS=1`, `NARA_MAX_PARALLEL=4` (6 since 2026-12-04) (Nara never takes more than 4 of the 8 cores, for ALL
   Nara videos together), `NARA_MAX_JOBS=3`. The native-speed step now voices its lines in parallel too (it was one by one: ~real time here).
   Estimate (NOT yet measured with a real video on the server): an 8.4-min recap = ~500 s of speech + ~250 s re-voiced at speed -> ~4 min of voice
   work at 3.1x when alone; three Nara videos at once share the 4 cores (slower each). Watch the first real Standard + Nara videos' times.
@@ -1189,6 +1191,7 @@ render time of a 10-min auto-zoom video.
 
 ## 8. Changelog
 
+- 2026-12-04: Standard full movies skip the whole-film speaker pass; server Nara 6 lines at a time.
 - 2026-12-04: Nara videos get a 30-min hard limit (10-min Nara films failed at 12 min), transcription no longer waits for slow scene cuts, native speed skipped when time is short, neutral time-limit text.
 - 2026-12-04: active Free plan: no daily minute cap; Nara voices + subtitles free on the own key, money features (other voices, thumbnails) only with credits (locked without).
 - 2026-12-04: YouTube / TikTok links: at most 720p; videos up to 30 min downloaded whole and cut here (the time-range mode took 6-10 min on the server; `LINK_WHOLE_SECONDS`). Deno (YouTube's JS runtime for yt-dlp) NOT installed yet: needs the owner's go-ahead.

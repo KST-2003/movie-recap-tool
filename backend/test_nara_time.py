@@ -48,5 +48,10 @@ import gemini_dub
 src = open(gemini_dub.__file__).read()
 check("getter = scene_cuts if callable(scene_cuts)" in src and "finish_segments(segments, getter(True))" in src,
       "gemini_dub.dub takes the cuts late when they were not ready")
+
+# 4. Standard full movies skip the whole-film speaker pass (voices by gender only)
+psrc = open(pipeline.__file__).read()
+check('speaker_mode = "unify" if p.get("voice_quality") == "standard" else None' in psrc and "speaker_mode=speaker_mode" in psrc
+      and 'if mode == "full" and speaker_mode != "unify":' in src, "Standard full movie: per-part speaker labels, no whole-film pass")
 print("ALL OK" if ok else "SOME FAILED")
 raise SystemExit(0 if ok else 1)

@@ -293,7 +293,8 @@ def _dub_piece(audio_path: str, offset: float, target: str, attempts: int,
 
 def dub(video_path: str, target_language: str, timeout_seconds: int = 600,
         retries: int | None = None, scene_cuts=None,
-        mode: str = "recap", skipped: list | None = None, max_seconds: float | None = None) -> tuple[str | None, list[dict]]:
+        mode: str = "recap", skipped: list | None = None, max_seconds: float | None = None,
+        speaker_mode: str | None = None) -> tuple[str | None, list[dict]]:
     """Transcribe the speech, translate it, and return (source_language, segments) with timings in seconds.
     max_seconds: read at most this much of the file (the billed length + a little). The header length can lie (security audit 2026-11-19,
     finding 2); main.enforce_real_length already cuts uploads to the billed length, this keeps Gemini from ever hearing more than was billed."""
@@ -314,7 +315,8 @@ def dub(video_path: str, target_language: str, timeout_seconds: int = 600,
             paths.append((p, a, b))
         print(f"  transcribing {len(paths)} chunk(s) in parallel", flush=True)
         diar = roster = None
-        if mode == "full" and SPEAKER_MODE != "unify":
+        speaker_mode = speaker_mode or SPEAKER_MODE
+        if mode == "full" and speaker_mode != "unify":
             # ONE request hears the whole film first and lists who speaks (the roster); every chunk then labels its lines with
             # those ids, so a character keeps the same id from the first minute to the last.
             try:

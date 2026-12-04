@@ -945,10 +945,14 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
                 "gemini": lambda: gemini_dub.dub(video_path, p["target_language"], retries=3, scene_cuts=cuts_wanted or scene_cut_times,
                                                  skipped=skipped_parts, max_seconds=video_duration + 2.0),
             }
+            # Standard voices (Moe Moe / Ko Ko, Nara) are chosen by GENDER only: the whole-film "who speaks" pass (one request over the
+            # whole audio BEFORE the parts, 1-2 min on a 10-min film) buys nothing there, so per-part labels merged afterwards are used
+            # (owner, 2026-12-04). High quality keeps the roster (one voice per character must stay the same all film).
+            speaker_mode = "unify" if p.get("voice_quality") == "standard" else None
             if mode == "full":
                 runners["gemini"] = lambda: gemini_dub.dub(video_path, p["target_language"], retries=3,
                                                            scene_cuts=cuts_wanted or scene_cut_times, mode="full", skipped=skipped_parts,
-                                                           max_seconds=video_duration + 2.0)
+                                                           max_seconds=video_duration + 2.0, speaker_mode=speaker_mode)
                 primary = "gemini"   # only the Gemini path knows speakers, emotions and the natural-Burmese rules
             order = [primary] + [n for n in ("elevenlabs", "gemini", "local") if n != primary]  # local last: slow, weakest Burmese
             if os.getenv("DUB_FALLBACK", "").lower() not in ("1", "true"):
