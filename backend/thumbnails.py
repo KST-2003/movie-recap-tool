@@ -47,6 +47,7 @@ IMAGE_TRIES = int(os.getenv("THUMB_IMAGE_TRIES", "3"))   # per model, waits 10 /
 STYLE_DIR = Path(os.getenv("THUMB_STYLE_DIR", str(Path(__file__).resolve().parent / "thumb_style")))
 FONT = Path(__file__).with_name("fonts") / "NotoSansMyanmar-Bold.ttf"
 GPU_MODEL = "runpod/thumbs"
+REAL_FACES = os.getenv("THUMB_REAL_FACES", "1") != "0"   # real actors cut out of the video over a drawn background (poster.py)
 GPU_STYLE_REFS = int(os.getenv("THUMB_GPU_STYLE_REFS", "1"))   # style samples sent to FLUX (their faces compete with the actors')
 
 _pool = ThreadPoolExecutor(WORKERS, thread_name_prefix="thumb")
@@ -55,9 +56,10 @@ PLAN_PROMPT = """You design thumbnails for Burmese movie-recap videos on social 
 You get CANDIDATE frames from one video (numbered from 0, in time order) and its AUDIO.
 Answer ONLY with JSON:
 {"story": "<3-4 sentences in English: what happens, the hook>",
- "title_my": "<a short, catchy Burmese poster title, at most 25 characters, like a drama title>",
+ "title_my": "<a short, catchy poster title in BURMESE (Myanmar script only, never Thai, Chinese or English), at most 25 characters, like a drama title>",
  "wish_en": "<the user's request below translated into clear English for an image model; empty when there is none>",
- "concepts": [{"idea": "<the poster's scene and mood in one sentence, in English>", "frames": [<2 or 3 candidate numbers where the main faces are clear>],
+ "concepts": [{"idea": "<the poster's scene and mood in one sentence, in English>",
+               "setting": "<the PLACE and atmosphere only, no people, in English, e.g. a candle-lit banquet hall at night>", "frames": [<2 or 3 candidate numbers where the main faces are clear>],
                "faces": [{"frame": <candidate number>, "box": [ymin, xmin, ymax, xmax], "who": "<short description>"}]}]}
 "faces": the 1-3 MAIN characters this poster shows, each ONE clear, large, sharp, front-facing face from the candidates, box in 0-1000 of that
 frame (face and hair only). Use the same people as the story's leads.
@@ -80,6 +82,11 @@ age and clothes. Do not change or beautify their faces. Do not add other main ch
 {style_note}SCENE: {idea}
 Story: {story}
 No text, letters, numbers, logos or watermarks.{wish}"""
+
+BG_PROMPT = """A vertical 9:16 dramatic cinematic movie-poster BACKGROUND with NO people at all: no faces, no characters, no figures, no crowd.
+Only the place and atmosphere of this scene: {setting}. Dramatic lighting, glowing light rays, sparks and particles, rich saturated colours,
+depth and haze, brighter in the middle, darker at the edges and very dark at the bottom. Real actors will be added on top later.
+No text, letters, logos or watermarks.{wish}"""
 
 NOT_ENOUGH = "Your available credits are not enough for thumbnails. Please top up credits to make them."
 TOO_LONG = "Thumbnails can be made from videos up to 30 minutes long."
@@ -109,19 +116,56 @@ def _grab(video: str, t: float, out: str, width: int | None = None) -> bool:
     return r.returncode == 0 and os.path.exists(out) and os.path.getsize(out) > 0
 
 
-def _face_crop(frame: str, box: list[float], out: str) -> bool:
-    """Crop one face (Gemini box, 0-1000 of the frame) with room for hair and chin, at least 512 px on the long side."""
+FACE_MODEL = Path(__file__).with_name("face_model") / "face_detection_yunet_2023mar.onnx"   # OpenCV Zoo YuNet, MIT, 230 KB
+_face_lock = threading.Lock()
+
+
+def detect_faces(path: str) -> list[tuple[int, int, int, int, float]]:
+    """Exact faces (x, y, w, h, score) in a full-size frame, biggest first; [] when the detector is missing or finds none."""
+    try:
+        import cv2
+        img = cv2.imread(path)
+        if img is None or not FACE_MODEL.exists():
+            return []
+        h, w = img.shape[:2]
+        k = min(1.0, 1280 / max(h, w))   # the detector is fast on ~1280 px; boxes are scaled back
+        small = cv2.resize(img, (int(w * k), int(h * k))) if k < 1 else img
+        with _face_lock:
+            det = cv2.FaceDetectorYN.create(str(FACE_MODEL), "", (small.shape[1], small.shape[0]), 0.75)
+            _, faces = det.detect(small)
+        out = [(int(f[0] / k), int(f[1] / k), int(f[2] / k), int(f[3] / k), float(f[-1])) for f in (faces if faces is not None else [])]
+        return sorted([f for f in out if f[2] >= 40 and f[3] >= 40], key=lambda f: -f[2] * f[3])
+    except Exception:   # noqa: BLE001
+        return []
+
+
+def _face_crop(frame: str, box: list[float] | None, out: str) -> bool:
+    """Crop one WHOLE face (hair to chin, centred) at >= 512 px. The face comes from the detector: the one nearest to Gemini's rough box
+    (Gemini says WHO, its coordinates are often off), else the biggest. Without the detector Gemini's box is used as before."""
     try:
         from PIL import Image
         img = Image.open(frame).convert("RGB")
         W, H = img.size
-        y0, x0, y1, x1 = [max(0.0, min(1000.0, v)) / 1000 for v in box]
-        cx, cy, w, h = (x0 + x1) / 2 * W, (y0 + y1) / 2 * H, (x1 - x0) * W, (y1 - y0) * H
-        side = max(w, h) * 1.6
+        faces = detect_faces(frame)
+        if faces:
+            if box:
+                y0, x0, y1, x1 = [max(0.0, min(1000.0, v)) / 1000 for v in box]
+                gx, gy = (x0 + x1) / 2 * W, (y0 + y1) / 2 * H
+                fx, fy, fw, fh, _ = min(faces, key=lambda f: (f[0] + f[2] / 2 - gx) ** 2 + (f[1] + f[3] / 2 - gy) ** 2)
+            else:
+                fx, fy, fw, fh, _ = faces[0]
+            cx, cy, side = fx + fw / 2, fy + fh / 2 - 0.12 * fh, max(fw, fh) * 2.0   # room for hair above, chin and neck below
+        elif box:
+            y0, x0, y1, x1 = [max(0.0, min(1000.0, v)) / 1000 for v in box]
+            cx, cy, side = (x0 + x1) / 2 * W, (y0 + y1) / 2 * H, max((x1 - x0) * W, (y1 - y0) * H) * 1.6
+        else:
+            return False
         if side < 40:
             return False
-        l, t = max(0, int(cx - side / 2)), max(0, int(cy - side / 2 - 0.05 * side))
-        crop = img.crop((l, t, min(W, int(l + side)), min(H, int(t + side))))
+        side = min(side, W, H)
+        l = int(max(0, min(W - side, cx - side / 2)))
+        t = int(max(0, min(H - side, cy - side / 2)))
+        crop = img.crop((l, t, int(l + side), int(t + side)))
         if min(crop.size) < 40:
             return False
         if max(crop.size) < 512:
@@ -173,6 +217,32 @@ def _audio(video: str, work: str) -> str | None:
 
 # ---------- Gemini: read ----------
 
+def is_burmese(text: str) -> bool:
+    letters = [ch for ch in text if ch.isalpha() or "\u1000" <= ch <= "\u109f"]
+    return bool(letters) and all("\u1000" <= ch <= "\u109f" or "\uaa60" <= ch <= "\uaa7f" for ch in letters)
+
+
+def burmese_title(story: str) -> str:
+    """One small text request for a Burmese title; '' when it still fails (the poster then has no title)."""
+    from google.genai import types
+    import gemini_tts
+    import text_models
+    client = gemini_tts.get_text_client()
+
+    def call(model, thinking):
+        r = client.models.generate_content(model=model, contents=[
+            "Write ONE short, catchy movie-poster title in Burmese (Myanmar script only), at most 25 characters, for this story. "
+            "Answer with the title only.\n\n" + story], config=types.GenerateContentConfig(**text_models.thinking_off(types, thinking)))
+        t = " ".join((r.text or "").strip().strip('"').split())[:40]
+        if not is_burmese(t):
+            raise ValueError("not Burmese")
+        return t
+    try:
+        return text_models.generate(call, label="Thumbnail title")[0]
+    except Exception:   # noqa: BLE001
+        return ""
+
+
 def read_plan(cands: list[tuple[float, str]], audio: str | None, wish: str = "") -> tuple[dict, str]:
     from google.genai import types
     import gemini_tts
@@ -210,7 +280,8 @@ def read_plan(cands: list[tuple[float, str]], audio: str | None, wish: str = "")
                 continue
             if 0 <= fi < n and len(box) == 4 and box[2] > box[0] and box[3] > box[1]:
                 faces.append({"frame": fi, "box": box})
-        concepts.append({"idea": str(c.get("idea") or "")[:400], "frames": idx or [random.randrange(n)], "faces": faces})
+        concepts.append({"idea": str(c.get("idea") or "")[:400], "setting": str(c.get("setting") or "")[:300],
+                         "frames": idx or [random.randrange(n)], "faces": faces})
     while len(concepts) < 3:   # always 3 posters
         concepts.append({"idea": "the most dramatic moment of the story", "frames": random.sample(range(n), min(2, n))})
     plan["concepts"] = concepts
@@ -268,14 +339,19 @@ def _wish_line(wish: str) -> str:
 def _gpu_draw(frames: list[str], idea: str, story: str, log, wish: str = "", faces: list[str] | None = None) -> bytes:
     """Our RunPod endpoint (gpu/thumbs/handler.py): JSON in (base64 frames + style + prompt), base64 PNG out."""
     import base64
-    import urllib.request
-    eid, key = os.getenv("THUMB_GPU_ENDPOINT_ID", "").strip(), os.getenv("RUNPOD_API_KEY", "").strip()
     people = (faces or [])[:3] or frames[:2]   # close face crops keep identity far better than whole frames
     style = [base64.b64encode(f.read_bytes()).decode() for f in sorted(STYLE_DIR.glob("*.jpg"))[:GPU_STYLE_REFS]]
     note = "The last reference image shows ONLY the colour, light and layout to copy: never use its people or faces.\n" if style else ""
-    body = {"input": {"prompt": GPU_PROMPT.format(nf=len(people), style_note=note, idea=idea, story=story, wish=_wish_line(wish)),
-                      "frames": [base64.b64encode(Path(p).read_bytes()).decode() for p in people],
-                      "style": style, "raw_prompt": True, "width": 768, "height": 1344}}
+    return _gpu_run({"prompt": GPU_PROMPT.format(nf=len(people), style_note=note, idea=idea, story=story, wish=_wish_line(wish)),
+                     "frames": [base64.b64encode(Path(p).read_bytes()).decode() for p in people],
+                     "style": style, "raw_prompt": True, "width": 768, "height": 1344}, log)
+
+
+def _gpu_run(inp: dict, log) -> bytes:
+    import base64
+    import urllib.request
+    eid, key = os.getenv("THUMB_GPU_ENDPOINT_ID", "").strip(), os.getenv("RUNPOD_API_KEY", "").strip()
+    body = {"input": inp}
     req = urllib.request.Request(f"https://api.runpod.ai/v2/{eid}/runsync", data=json.dumps(body).encode(),
                                  headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, method="POST")
     limit = float(os.getenv("THUMB_GPU_TIMEOUT", "480"))   # a cold start (worker boots, model loads) took ~5-6 min the first time
@@ -302,6 +378,85 @@ def _gpu_draw(frames: list[str], idea: str, story: str, log, wish: str = "", fac
     usage.add(GPU_MODEL, gpu_s=float(st.get("executionTime") or 0) / 1000.0, wait_s=float(st.get("delayTime") or 0) / 1000.0,
               cold=float(st.get("delayTime") or 0) > 10000)
     return base64.b64decode(out["image"])
+
+
+def draw_background(setting: str, wish: str, log) -> tuple[bytes, str]:
+    """The scene WITHOUT people (the real actors are laid over it by poster.compose)."""
+    prompt = BG_PROMPT.format(setting=setting, wish=_wish_line(wish))
+    if gpu_enabled():
+        try:
+            return _gpu_run({"prompt": prompt, "frames": [], "style": [], "raw_prompt": True, "width": 768, "height": 1344}, log), GPU_MODEL
+        except Exception as exc:   # noqa: BLE001
+            log(f"GPU background failed, using Gemini: {str(exc)[:160]}")
+    return _gemini_background(prompt, log)
+
+
+def _gemini_background(prompt: str, log) -> tuple[bytes, str]:
+    from google.genai import types
+    import gemini_tts
+    client = gemini_tts.get_text_client()
+    last = None
+    for model in IMAGE_MODELS[1:] or IMAGE_MODELS:   # a background needs no Pro model
+        for attempt in range(IMAGE_TRIES):
+            try:
+                r = client.models.generate_content(model=model, contents=[prompt], config=types.GenerateContentConfig(
+                    response_modalities=["IMAGE"], image_config=types.ImageConfig(aspect_ratio="9:16", image_size="1K")))
+                for p in (r.candidates[0].content.parts if r.candidates and r.candidates[0].content else []) or []:
+                    if getattr(p, "inline_data", None) and p.inline_data.data:
+                        return p.inline_data.data, model
+                last = DrawFailed(f"{model}: no picture")
+                break
+            except Exception as exc:   # noqa: BLE001
+                last = exc
+                if not any(k in str(exc) for k in ("503", "504", "429", "500", "UNAVAILABLE", "DEADLINE", "overloaded", "disconnected")):
+                    break
+                time.sleep(10 * (attempt + 1))
+    raise DrawFailed(f"no background could be drawn: {last}")
+
+
+def cast_for_poster(concept: dict, cands: list, video: str, work: str, tag: str):
+    """Real people for one poster: hero = (frame image, face) for the big face on top, people = up to 2 (frame image, face or face group).
+    Faces come from the detector on full-size frames of the moments Gemini chose; Gemini's rough boxes only say which face is meant.
+    Returns None when no face is found (then the poster is drawn the old way)."""
+    from PIL import Image
+    import poster
+    idx = []
+    for f in concept.get("faces") or []:
+        idx.append(f["frame"])
+    idx += [i for i in concept.get("frames") or [] if i not in idx]
+    found = []   # (frame index, PIL image, [faces], gemini box or None)
+    for n, ci in enumerate(idx[:4]):
+        full = os.path.join(work, f"{tag}_full{ci}.jpg")
+        if not os.path.exists(full) and not _grab(video, cands[ci][0], full):
+            continue
+        faces = detect_faces(full)
+        if faces:
+            box = next((f["box"] for f in concept.get("faces") or [] if f["frame"] == ci), None)
+            found.append((ci, Image.open(full).convert("RGB"), faces, box))
+    if not found:
+        return None
+
+    def pick(item):
+        _ci, img, faces, box = item
+        if not box:
+            return faces[0]
+        y0, x0, y1, x1 = [max(0.0, min(1000.0, v)) / 1000 for v in box]
+        gx, gy = (x0 + x1) / 2 * img.width, (y0 + y1) / 2 * img.height
+        return min(faces, key=lambda f: (f[0] + f[2] / 2 - gx) ** 2 + (f[1] + f[3] / 2 - gy) ** 2)
+
+    hero_item = max(found, key=lambda it: pick(it)[2] * pick(it)[3])   # the biggest (clearest) chosen face goes on top
+    hero = (hero_item[1], pick(hero_item))
+    people = []
+    for it in found:
+        if it is hero_item and len(found) > 1:
+            continue
+        if any(poster.similar(it[1], p[0]) for p in people):
+            continue   # the same shot twice would show the same people twice
+        faces = it[2][:3]
+        people.append((it[1], poster.group_faces(faces) if len(faces) > 1 else faces[0]))
+        if len(people) == 2:
+            break
+    return hero, people
 
 
 def wake_gpu():
@@ -412,7 +567,12 @@ def run(tid: str, video: str, caption: str, auto: bool, wish: str = ""):
         if wish:   # FLUX understands English best: draw with Gemini's translation (the user may write Burmese)
             wish = " ".join(str(plan.get("wish_en") or "").split())[:300] or wish
             log(f"user prompt for drawing: {wish!r}")
-        title = caption.strip()[:60] or (str(plan.get("title_my") or "").strip()[:40] if auto else "")
+        title = caption.strip()[:60]
+        if not title and auto:
+            title = str(plan.get("title_my") or "").strip()[:40]
+            if not is_burmese(title):   # it once came back in Khmer + Thai: our Burmese font draws those as boxes
+                log(f"title not in Burmese ({title!r}), asking again")
+                title = burmese_title(str(plan.get("story") or ""))
         log(f"plan by {read_model}; title {title!r}")
         _set(tid, stage="Drawing your thumbnails", data={"plan": plan, "title": title, "read_model": read_model})
 
@@ -425,6 +585,25 @@ def run(tid: str, video: str, caption: str, auto: bool, wish: str = ""):
                     frames.append(p)
             if not frames:
                 frames = [cands[c["frames"][0]][1]]
+            if REAL_FACES:
+                try:
+                    import poster
+                    cast = cast_for_poster(c, cands, video, work, f"p{i}") if poster.available() else None
+                except Exception as exc:   # noqa: BLE001
+                    cast, _ = None, log(f"poster {i}: face search failed: {str(exc)[:120]}")
+                if cast:
+                    from PIL import Image
+                    png, model = draw_background(c.get("setting") or c["idea"], wish, log)
+                    img = poster.compose(Image.open(io.BytesIO(png)), cast[0], cast[1])
+                    if title:
+                        img = add_title(img, title)
+                    os.makedirs(OUTPUT_DIR, exist_ok=True)
+                    out = os.path.join(OUTPUT_DIR, f"thumb_{tid}_{i}.jpg")
+                    img.convert("RGB").save(out, quality=92)
+                    key = storage.put_output(out)
+                    log(f"poster {i}: real faces ({1 + len(cast[1])} cut-outs) on a {model} background")
+                    return i, key, model
+                log(f"poster {i}: no face found, drawing the people")
             faces, grabbed = [], {}
             for k, f in enumerate(c.get("faces") or []):
                 full = grabbed.get(f["frame"])

@@ -1134,10 +1134,22 @@ admin Real cost card yet. Results are normal output files (signed links, kept li
 `faces` = Gemini boxes (0-1000) of 1-3 main faces per concept; `_face_crop` cuts them from full-size frames (x1.6 margin, >= 512 px). The GPU gets the
 face crops FIRST + only `THUMB_GPU_STYLE_REFS` (1) style sample, with `GPU_PROMPT` ("exactly the people in the first N references... the last image is
 only colour / layout"); `raw_prompt` tells the worker to use it as is. Gemini drawing also gets the face crops first. NOT yet judged by eye.
-Open: whether the face crops fix identity (else try Qwen-Image-Edit, or 2-3 crops of the same face), GPU cost per poster, admin cost view, history beyond the latest request, Burmese texts AI-written.
+**Real-face posters (2026-12-04, owner: "the faces must be the same as in the movie"):** FLUX (and Nano Banana) redraw faces as other
+people even with good face references (tested), and Gemini's face boxes were off (it measures pixels badly). Now (`THUMB_REAL_FACES`, on): Gemini
+picks the moments and roughly who; OpenCV **YuNet** (`backend/face_model/face_detection_yunet_2023mar.onnx`, MIT, 230 KB, `thumbnails.detect_faces`)
+finds the exact faces on full-size frames; `thumbnails.cast_for_poster` takes the biggest chosen face for the top and up to 2 other shots (faces of
+one frame grouped, near-identical shots skipped); `poster.py` cuts the people out with **MODNet** (`face_model/modnet.onnx`, Apache-2.0, 25 MB, CPU,
+~0.3 s), ends each cut above the frame's own subtitle and paints small text (channel watermarks) away except on faces (OCR = the subtitle detector),
+grades, feathers the edges, and lays them over a background drawn WITHOUT people (`BG_PROMPT`, plan field `setting`; GPU first, else a Gemini image
+model) in the samples' layout: big face on top, people in the middle with warm / blue rim glow, dark bottom for the title. No face found = the old
+drawn poster. The Burmese title is checked (`is_burmese`): Gemini returned Khmer / Thai titles twice in tests, so a wrong one is asked again
+(`burmese_title`). Measured on the server (30 s Thai clip): ~35-45 s per poster with a warm GPU. Known: a source logo badge can still come along;
+the same actor can appear in the top face and the middle; a hard top edge when the face touches the frame top.
+Open: tune the layout on more clips (action, many characters, landscape sources), GPU cost per poster, admin cost view, history beyond the latest request, Burmese texts AI-written.
 
 ## 8. Changelog
 
+- 2026-12-04: Thumbnail posters use the REAL actors cut out of the video (YuNet faces, MODNet cut-out) over a GPU-drawn background; Burmese title checked.
 - 2026-12-04: Thumbnail Maker on the Presets page (3 posters from a video up to 30 min, caption or Burmese auto title, 25 credits, Nano Banana Pro then backups; GPU hook ready).
 - 2026-12-04: Free activation lasts one month (500 THB a month, 10 credits that expire with it, key removed at month end); a paid plan that ends becomes a non-activated Free account that can use bought credits; no grace days or suspension (trial logins still close).
 - 2026-12-03: Gemini key lock no longer opened by a failed "Test key" (lock = key saved + admin has not allowed a change).
