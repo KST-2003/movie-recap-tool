@@ -26,7 +26,7 @@ def fake_plan(cands, audio, wish=""):
     calls["read"] += 1
     if calls["fail_read"]:
         raise RuntimeError("Google busy")
-    return {"story": "A hero.", "title_my": "သူရဲကောင်း", "concepts": [{"idea": f"idea {i}", "frames": [0, 1], "faces": [{"frame": 1, "box": [100, 200, 600, 700]}]} for i in range(3)]}, "fake-read"
+    return {"story": "A hero.", "title_my": "သူရဲကောင်း", "wish_en": ("EN: " + wish) if wish else "", "concepts": [{"idea": f"idea {i}", "frames": [0, 1], "faces": [{"frame": 1, "box": [100, 200, 600, 700]}]} for i in range(3)]}, "fake-read"
 def fake_draw(frames, idea, story, log, wish="", faces=None):
     seen["draw_wish"], seen["faces"] = wish, list(faces or [])
     calls["draw"] += 1
@@ -69,7 +69,7 @@ with Session() as s:
     ok(abs(main.used_seconds_today(s, uid) - 25 * 60) < 1, "it counts in today's credits like a video")
 
 r = send(caption="", auto_caption="true", prompt="  hero  holding a sword,\n red sky  "); v = wait(r.json()["id"])
-ok(seen["wish"] == "hero holding a sword, red sky" and seen["draw_wish"] == seen["wish"] and v["prompt"] == seen["wish"], "the user's prompt reaches the plan and the drawing")
+ok(seen["wish"] == "hero holding a sword, red sky" and seen["draw_wish"] == "EN: " + seen["wish"] and v["prompt"] == seen["wish"], "the user's prompt reaches the plan; the drawing gets Gemini's English")
 ok(len(seen["faces"]) == 1 and Image.open(seen["faces"][0]).size[0] >= 512 if os.path.exists(seen["faces"][0]) else len(seen["faces"]) == 1, "a face crop (>= 512 px) is sent for the poster")
 r = send(caption="ကိုယ်ပိုင်", auto_caption="false"); v = wait(r.json()["id"])
 ok(v["title"] == "ကိုယ်ပိုင်", "a typed caption wins")

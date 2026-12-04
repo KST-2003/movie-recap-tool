@@ -56,6 +56,7 @@ You get CANDIDATE frames from one video (numbered from 0, in time order) and its
 Answer ONLY with JSON:
 {"story": "<3-4 sentences in English: what happens, the hook>",
  "title_my": "<a short, catchy Burmese poster title, at most 25 characters, like a drama title>",
+ "wish_en": "<the user's request below translated into clear English for an image model; empty when there is none>",
  "concepts": [{"idea": "<the poster's scene and mood in one sentence, in English>", "frames": [<2 or 3 candidate numbers where the main faces are clear>],
                "faces": [{"frame": <candidate number>, "box": [ymin, xmin, ymax, xmax], "who": "<short description>"}]}]}
 "faces": the 1-3 MAIN characters this poster shows, each ONE clear, large, sharp, front-facing face from the candidates, box in 0-1000 of that
@@ -408,6 +409,9 @@ def run(tid: str, video: str, caption: str, auto: bool, wish: str = ""):
         audio = _audio(video, work)
         log(f"{len(cands)} candidate frames, audio {'yes' if audio else 'no'}, {seconds:.0f} s")
         plan, read_model = read_plan(cands, audio, wish)
+        if wish:   # FLUX understands English best: draw with Gemini's translation (the user may write Burmese)
+            wish = " ".join(str(plan.get("wish_en") or "").split())[:300] or wish
+            log(f"user prompt for drawing: {wish!r}")
         title = caption.strip()[:60] or (str(plan.get("title_my") or "").strip()[:40] if auto else "")
         log(f"plan by {read_model}; title {title!r}")
         _set(tid, stage="Drawing your thumbnails", data={"plan": plan, "title": title, "read_model": read_model})
