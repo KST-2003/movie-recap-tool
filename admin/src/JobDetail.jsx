@@ -10,7 +10,7 @@ const GROUPS = [
   ['Look', ['blur_subtitles', 'enable_subtitles', 'remove_watermark', 'enable_flip', 'flip_vertical', 'video_speed', 'brightness', 'contrast', 'saturation',
     'logo_position', 'logo_size', 'logo_x', 'logo_y', 'manual_blurs']],
   ['Timing', ['fit_translation', 'allow_voice_speedup', 'max_voice_speedup', 'min_video_speed']],
-  ['Server', ['reserved_model', 'reserved_requests']],
+  ['Server', ['device_render', 'device_check', 'reserved_model', 'reserved_requests']],
 ];
 const LABELS = {
   filename: 'File name', mode: 'Mode', output: 'Output', aspect: 'Format', fit_mode: 'Fit / crop', pan_x: 'Pan x', pan_y: 'Pan y', target_language: 'Language',
@@ -18,6 +18,7 @@ const LABELS = {
   blur_subtitles: 'Blur original subtitles', enable_subtitles: 'Burmese subtitles', remove_watermark: 'Blur watermark', enable_flip: 'Flip horizontally', flip_vertical: 'Flip vertically',
   video_speed: 'Video speed', brightness: 'Brightness', contrast: 'Contrast', saturation: 'Saturation', logo_position: 'Logo corner', logo_size: 'Logo size', logo_x: 'Logo x', logo_y: 'Logo y',
   manual_blurs: 'Manual blur boxes', fit_translation: 'Fit script to speech', allow_voice_speedup: 'Allow voice speed-up', max_voice_speedup: 'Max voice speed-up', min_video_speed: 'Min video speed',
+  device_render: 'Render on the device', device_check: 'Device test (on / unticked / unsupported / checking)',
   reserved_model: 'Reserved voice model', reserved_requests: 'Reserved voice requests',
 };
 

@@ -661,6 +661,25 @@ def enforce_real_length(path: str, declared: float) -> tuple[float, dict | None]
     return kept, ({"declared": round(declared, 1), "real": round(real, 1)} if real is not None else None)
 
 
+def _clean_device_check(raw: str) -> dict | None:
+    """The app's device-render test result sent with an upload: only known keys, short values (it is shown to admins, never trusted)."""
+    try:
+        d = json.loads(raw) if raw else None
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(d, dict):
+        return None
+    out = {}
+    if d.get("state") in ("on", "unticked", "unsupported", "checking"):
+        out["state"] = d["state"]
+    if isinstance(d.get("reason"), str) and d["reason"]:
+        out["reason"] = d["reason"][:120]
+    for k in ("fps", "cores", "memory"):
+        if isinstance(d.get(k), (int, float)) and not isinstance(d.get(k), bool):
+            out[k] = round(float(d[k]), 1)
+    return out or None
+
+
 def _clean_caption_style(raw: str) -> dict | None:
     """Subtitle style sent with the upload (JSON text) -> a normalised style, or None for the default. A broken value is ignored
     (the video is made with the default look) rather than refusing the whole upload."""
@@ -769,6 +788,7 @@ def create_job(
     logo_x: float = Form(-1.0),           # dragged logo position: left edge as a fraction of video width (-1 = use logo_position)
     logo_y: float = Form(-1.0),           # top edge as a fraction of video height
     device_render: bool = Form(False),    # the phone draws the picture (WebCodecs); the server only returns a plan + the sound
+    device_check: str = Form(""),        # JSON from the app: why device render is on / off (state, reason, fps, cores, memory); admin only
     resolution: int = Form(720),          # output size: 720 (faster render, recommended) | 1080 = short side in pixels
     aspect: str = Form("original"),       # final frame: original | 9:16 | 1:1 | 4:5 | 16:9
     fit_mode: str = Form("blur"),         # blur: whole picture over a blurred copy | crop: fill the frame
@@ -841,6 +861,9 @@ def create_job(
               "border_color": border_color if re.fullmatch(r"#[0-9a-fA-F]{6}", border_color or "") else "#ffffff",
               "filename": (os.path.basename(video_file.filename or "") if video_file else (link_title.strip() or "Video from a link"))[:120],
               "from_link": bool(linked and not video_file), "plan": plan, "gpu_voice": bool(use_gpu_voice)}   # shown in "My videos"
+    check = _clean_device_check(device_check)
+    if check:
+        params["device_check"] = check
     if plan == "free" and mode == "full" and voice_quality == "standard" and output == "dub":
         params["nara_full"] = True   # Free plan: a full movie is voiced on our CPU (Nara) too, never with Moe Moe / Ko Ko
     device_id, ip = getattr(request.state, "device_id", None), auth.client_ip(request)

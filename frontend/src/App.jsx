@@ -460,7 +460,8 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   useEffect(() => {
     if (!token) return undefined;
     let active = true;
-    loadDeviceRender().then(({ deviceCapability }) => deviceCapability()).then((cap) => { if (active) setDeviceCap(cap); }).catch(() => {});
+    loadDeviceRender().then(({ deviceCapability }) => deviceCapability()).then((cap) => { if (active) setDeviceCap(cap); })
+      .catch((e) => { if (active) setDeviceCap({ ok: false, reason: `test did not load: ${String(e?.message || e).slice(0, 80)}` }); });
     return () => { active = false; };
   }, [token]);
   useEffect(() => {
@@ -828,6 +829,11 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     if (JSON.stringify(captionStyle) !== JSON.stringify(DEFAULT_CAPTION_STYLE)) formData.append('caption_style', JSON.stringify(captionStyle));
     formData.append('resolution', resolution);
     formData.append('device_render', !!(useDevice && deviceCap?.ok));
+    // Why the server renders (admin Video details): 'on', 'unticked' (the user turned it off), 'unsupported' (the device test failed, box hidden), 'checking' (test not finished yet)
+    formData.append('device_check', JSON.stringify({
+      state: !deviceCap ? 'checking' : !deviceCap.ok ? 'unsupported' : useDevice ? 'on' : 'unticked',
+      reason: deviceCap?.reason || '', fps: deviceCap?.fps ?? null, cores: deviceCap?.cores ?? null, memory: deviceCap?.memory ?? null,
+    }));
     setDeviceJob(!!(useDevice && deviceCap?.ok));
     formData.append('aspect', aspect);
     formData.append('fit_mode', fitMode);

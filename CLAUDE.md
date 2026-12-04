@@ -1169,6 +1169,8 @@ render time of a 10-min auto-zoom video.
 
 ## 8. Changelog
 
+- 2026-12-04: uploads carry the device-render test result (`params.device_check`: on / unticked / unsupported / checking + reason, fps, cores, memory), shown in admin Video details, so a server render can be explained.
+
 - 2026-12-04: the RedNote / YouTube / TikTok link field is shown in the phone app again (owner); Top up stays hidden in the app.
 
 - 2026-12-04: step 2: zoom, slow auto zoom in/out and a coloured border (preview, server and phone render, presets).
