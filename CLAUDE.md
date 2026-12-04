@@ -1150,11 +1150,13 @@ only: the reader skipped Burmese lines it could not read) is thrown away and the
 reads up to 12 frames per poster); subtitles are never blurred or kept. Progress percent per request (`data.progress`: frames 15, story 20-40, each
 poster +20; the app creeps between steps), finished requests listed in Profile -> My Thumbnails (`MyThumbnails.jsx`, last 40). **Price lowered 25 -> 10
 credits** (measured 0.6-0.74 THB per 3 posters on the GPU, ~2 THB with cold starts; 10 credits = 12.5-20 THB = ~85-95% margin; a Gemini-only fallback
-costs more, ~4 THB). Profile texts shortened, credits-per-minute line removed.
+costs more, ~4 THB). **GPU only (owner, 2026-12-04): Gemini does NOT draw** (`THUMB_GEMINI_DRAW=1` turns it back on): GPU switched off = 503 at upload,
+GPU failing = the request fails with "Thumbnails are not available at the moment. Please try again later." and the credits come back. Profile texts shortened, credits-per-minute line removed.
 Open: tune the layout on more clips (action, many characters, landscape sources), GPU cost per poster, admin cost view, history beyond the latest request, Burmese texts AI-written.
 
 ## 8. Changelog
 
+- 2026-12-04: thumbnails drawn by our GPU only; GPU down = "not available, try again later" (credits back), Gemini drawing kept off.
 - 2026-12-04: thumbnails: cut-outs with movie subtitles skipped (other frame used), progress %, Profile -> My Thumbnails, 10 credits; Profile texts shortened.
 - 2026-12-04: Thumbnail posters use the REAL actors cut out of the video (YuNet faces, MODNet cut-out) over a GPU-drawn background; Burmese title checked.
 - 2026-12-04: Thumbnail Maker on the Presets page (3 posters from a video up to 30 min, caption or Burmese auto title, 25 credits, Nano Banana Pro then backups; GPU hook ready).

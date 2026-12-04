@@ -90,6 +90,9 @@ No text, letters, logos or watermarks.{wish}"""
 
 NOT_ENOUGH = "Your available credits are not enough for thumbnails. Please top up credits to make them."
 TOO_LONG = "Thumbnails can be made from videos up to 30 minutes long."
+UNAVAILABLE = "Thumbnails are not available at the moment. Please try again later."
+# Gemini image models draw only when THUMB_GEMINI_DRAW=1 (owner, 2026-12-04: GPU only for now; Gemini kept for later). GPU down = UNAVAILABLE.
+GEMINI_DRAW = os.getenv("THUMB_GEMINI_DRAW", "0") == "1"
 FAILED = "We couldn't make thumbnails from this video right now. Your credits were given back. Please try again later."
 
 
@@ -290,6 +293,14 @@ def read_plan(cands: list[tuple[float, str]], audio: str | None, wish: str = "")
 
 # ---------- drawing ----------
 
+class GpuUnavailable(RuntimeError):
+    """The GPU could not draw and Gemini drawing is switched off: the user is told to try again later."""
+
+
+def can_draw() -> bool:
+    return gpu_enabled() or GEMINI_DRAW
+
+
 class DrawFailed(RuntimeError):
     pass
 
@@ -387,7 +398,11 @@ def draw_background(setting: str, wish: str, log) -> tuple[bytes, str]:
         try:
             return _gpu_run({"prompt": prompt, "frames": [], "style": [], "raw_prompt": True, "width": 768, "height": 1344}, log), GPU_MODEL
         except Exception as exc:   # noqa: BLE001
+            if not GEMINI_DRAW:
+                raise GpuUnavailable(f"GPU background failed: {str(exc)[:200]}") from exc
             log(f"GPU background failed, using Gemini: {str(exc)[:160]}")
+    if not GEMINI_DRAW:
+        raise GpuUnavailable("the GPU is switched off")
     return _gemini_background(prompt, log)
 
 
@@ -497,8 +512,12 @@ def draw(frames: list[str], idea: str, story: str, log, wish: str = "", faces: l
     if gpu_enabled():
         try:
             return _gpu_draw(frames, idea, story, log, wish, faces), GPU_MODEL
-        except Exception as exc:   # noqa: BLE001  any GPU problem: Google draws it
+        except Exception as exc:   # noqa: BLE001  any GPU problem: Google draws it (only when switched on)
+            if not GEMINI_DRAW:
+                raise GpuUnavailable(f"GPU failed: {str(exc)[:200]}") from exc
             log(f"GPU failed, using Gemini: {str(exc)[:160]}")
+    if not GEMINI_DRAW:
+        raise GpuUnavailable("the GPU is switched off")
     return _gemini_draw((faces or [])[:2] + frames, idea, story, log, wish)
 
 
@@ -661,7 +680,7 @@ def run(tid: str, video: str, caption: str, auto: bool, wish: str = ""):
             log(f"poster {i}: {model}, {len(faces)} face crop(s)")
             return i, key, model
 
-        results = {}
+        results, gpu_down = {}, []
         with ThreadPoolExecutor(3) as ex:
             futs = [ex.submit(one, x) for x in enumerate(plan["concepts"][:3], 1)]
             for f in futs:
@@ -670,8 +689,12 @@ def run(tid: str, video: str, caption: str, auto: bool, wish: str = ""):
                     results[i] = {"key": key, "model": model}
                     made.append(key)
                 except Exception as exc:   # noqa: BLE001  one failed poster must not lose the others
+                    if isinstance(exc, GpuUnavailable):
+                        gpu_down.append(exc)
                     log(f"a poster failed: {str(exc)[:200]}")
         if not results:
+            if gpu_down:
+                raise gpu_down[0]
             raise RuntimeError("no poster could be drawn")
         files = [results[i] for i in sorted(results)]
         _set(tid, status="done", stage="Done", finished_at=utcnow(),
@@ -680,7 +703,7 @@ def run(tid: str, video: str, caption: str, auto: bool, wish: str = ""):
         log(f"failed: {exc}")
         _refund(tid)
         _set(tid, status="error", stage="Failed", error=str(exc)[:2000], finished_at=utcnow(),
-             data={"log": lines[-80:], "usage": usage.snapshot(tid), "seconds": round(time.time() - t0, 1)})
+             data={"unavailable": isinstance(exc, GpuUnavailable), "log": lines[-80:], "usage": usage.snapshot(tid), "seconds": round(time.time() - t0, 1)})
     finally:
         usage.forget(tid)
         shutil.rmtree(work, ignore_errors=True)
@@ -709,7 +732,7 @@ def _view(t: Thumbnail) -> dict:
         if storage.output_exists(f["key"]):
             files.append({"url": _file_url(f["key"], False), "download_url": _file_url(f["key"], True)})
     return {"id": t.id, "status": t.status, "stage": t.stage, "progress": 100 if t.status == "done" else (d.get("progress") or 0), "title": d.get("title"), "caption": t.caption, "auto_caption": t.auto_caption, "prompt": d.get("prompt") or "",
-            "files": files, "error": FAILED if t.status == "error" else None,
+            "files": files, "error": (UNAVAILABLE if d.get("unavailable") else FAILED) if t.status == "error" else None,
             "credits": round(((t.charged_seconds or 0) + (t.credit_seconds or 0)) / 60, 2),
             "created_at": t.created_at.isoformat() if t.created_at else None}
 
@@ -735,6 +758,8 @@ def create(video: UploadFile = File(...), caption: str = Form(""), auto_caption:
            user: User = Depends(auth.current_user)):
     if S.maintenance():
         raise HTTPException(status_code=503, detail="We're temporarily not accepting new work. Please try again later.")
+    if not can_draw():
+        raise HTTPException(status_code=503, detail=UNAVAILABLE)
     wish = " ".join((prompt or "").split())[:300]
     with Session() as s:
         busy = s.execute(select(Thumbnail).where(Thumbnail.user_id == user.id, Thumbnail.status.in_(("queued", "running")))).scalars().first()

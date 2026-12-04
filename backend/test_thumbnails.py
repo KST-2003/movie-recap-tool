@@ -34,6 +34,9 @@ def fake_draw(frames, idea, story, log, wish="", faces=None):
         raise thumbnails.DrawFailed("busy")
     b = io.BytesIO(); Image.new("RGB", (576, 1024), (30, 40, 90)).save(b, "PNG")
     return b.getvalue(), "fake-image"
+orig_draw, orig_can = thumbnails.draw, thumbnails.can_draw
+thumbnails.can_draw = lambda: True
+thumbnails.wake_gpu = lambda: None
 thumbnails.read_plan, thumbnails.draw = fake_plan, fake_draw
 
 c = TestClient(main.app)
@@ -111,4 +114,20 @@ ok(thumbnails._face_crop(cands[0][1], [100, 200, 500, 600], f"{tmp}/face.jpg") a
 ok(not thumbnails._face_crop(cands[0][1], [10, 10, 12, 12], f"{tmp}/tiny.jpg"), "a tiny box is not used")
 gp = thumbnails.GPU_PROMPT.format(nf=2, style_note="", idea="x", story="y", wish=thumbnails._wish_line("red sky"))
 ok("first 2 reference" in gp and "red sky" in gp, "GPU prompt names the face references and the wish")
+# GPU only (Gemini drawing off by default): GPU down = "not available", credits back, Gemini never asked
+thumbnails.draw, thumbnails.can_draw = orig_draw, orig_can
+thumbnails.REAL_FACES = False
+asked = []
+thumbnails._gemini_draw = lambda *a, **k: asked.append(1) or (_ for _ in ()).throw(RuntimeError("must not be called"))
+ok(not thumbnails.GEMINI_DRAW and not thumbnails.can_draw() and send().status_code == 503, "GPU not configured: refused as not available")
+os.environ["THUMB_GPU_ENDPOINT_ID"], os.environ["RUNPOD_API_KEY"] = "x", "y"
+def gpu_down(*a, **k): raise RuntimeError("worker failed")
+thumbnails._gpu_draw = gpu_down
+with Session() as s:
+    s.get(User, uid).credit_seconds = 100 * 60.0; s.query(Thumbnail).filter_by(status="running").delete(); s.commit()
+r = send(); v = wait(r.json()["id"])
+with Session() as s:
+    left = s.get(User, uid).credit_seconds
+ok(v["status"] == "error" and v["error"] == thumbnails.UNAVAILABLE and v["credits"] == 0 and abs(left - 100 * 60) < 1 and not asked,
+   f"GPU down: 'not available', credits back, Gemini not used ({v['status']}, {v['error']}, {left})")
 print("ALL OK" if not bad else f"{bad} FAILED"); sys.exit(1 if bad else 0)

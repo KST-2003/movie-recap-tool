@@ -368,6 +368,7 @@ const MY = {
   "The style we aim for:": "ရည်မှန်းထားသော ပုံစံ:",
   "Thumbnails can be made from videos up to 30 minutes long.": "Thumbnail ကို ၃၀ မိနစ်အထိ ရှည်သော ဗီဒီယိုများမှသာ ပြုလုပ်နိုင်ပါသည်။",
   "Your available credits are not enough for thumbnails. Please top up credits to make them.": "Thumbnail ပြုလုပ်ရန် ခရက်ဒစ် မလုံလောက်ပါ။ ခရက်ဒစ် ဝယ်ပြီး ပြုလုပ်ပါ။",
+  "Thumbnails are not available at the moment. Please try again later.": "Thumbnail ပြုလုပ်ခြင်းကို ယခု အသုံးမပြုနိုင်သေးပါ။ နောက်မှ ထပ်ကြိုးစားပါ။",
   "We couldn't make thumbnails from this video right now. Your credits were given back. Please try again later.": "ယခု ဤဗီဒီယိုမှ thumbnail မပြုလုပ်နိုင်ပါ။ ခရက်ဒစ်ကို ပြန်ပေးပြီးပါပြီ။ နောက်မှ ထပ်ကြိုးစားပါ။",
   "Your thumbnails are still being made. Please wait for them to finish.": "သင့် thumbnail များ ပြုလုပ်ဆဲဖြစ်သည်။ ပြီးသည်အထိ စောင့်ပါ။",
   "This video is too big for this device to make smaller. Please choose a smaller file.": "ဤဗီဒီယိုသည် ဤစက်ပေါ်တွင် သေးအောင်လုပ်ရန် ကြီးလွန်းသည်။ ဖိုင်ငယ်တစ်ခု ရွေးပါ။",
