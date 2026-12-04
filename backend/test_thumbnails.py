@@ -20,12 +20,15 @@ def clip(path, seconds):
 short = f"{tmp}/short.mp4"; clip(short, 20)
 
 calls = {"read": 0, "draw": 0, "fail_draw": False, "fail_read": False}
-def fake_plan(cands, audio):
+seen = {}
+def fake_plan(cands, audio, wish=""):
+    seen["wish"] = wish
     calls["read"] += 1
     if calls["fail_read"]:
         raise RuntimeError("Google busy")
-    return {"story": "A hero.", "title_my": "သူရဲကောင်း", "concepts": [{"idea": f"idea {i}", "frames": [0, 1]} for i in range(3)]}, "fake-read"
-def fake_draw(frames, idea, story, log):
+    return {"story": "A hero.", "title_my": "သူရဲကောင်း", "concepts": [{"idea": f"idea {i}", "frames": [0, 1], "faces": [{"frame": 1, "box": [100, 200, 600, 700]}]} for i in range(3)]}, "fake-read"
+def fake_draw(frames, idea, story, log, wish="", faces=None):
+    seen["draw_wish"], seen["faces"] = wish, list(faces or [])
     calls["draw"] += 1
     if calls["fail_draw"]:
         raise thumbnails.DrawFailed("busy")
@@ -65,6 +68,9 @@ ok(c.get(v["files"][0]["url"]).status_code == 200, "the poster is served by its 
 with Session() as s:
     ok(abs(main.used_seconds_today(s, uid) - 25 * 60) < 1, "it counts in today's credits like a video")
 
+r = send(caption="", auto_caption="true", prompt="  hero  holding a sword,\n red sky  "); v = wait(r.json()["id"])
+ok(seen["wish"] == "hero holding a sword, red sky" and seen["draw_wish"] == seen["wish"] and v["prompt"] == seen["wish"], "the user's prompt reaches the plan and the drawing")
+ok(len(seen["faces"]) == 1 and Image.open(seen["faces"][0]).size[0] >= 512 if os.path.exists(seen["faces"][0]) else len(seen["faces"]) == 1, "a face crop (>= 512 px) is sent for the poster")
 r = send(caption="ကိုယ်ပိုင်", auto_caption="false"); v = wait(r.json()["id"])
 ok(v["title"] == "ကိုယ်ပိုင်", "a typed caption wins")
 r = send(caption="", auto_caption="false"); v = wait(r.json()["id"])
@@ -101,4 +107,8 @@ thumbnails.MAX_SECONDS = 1800
 cands = thumbnails.candidates(short, 20, tmp)
 ok(4 <= len(cands) <= 16 and all(os.path.exists(p) for _, p in cands) and cands == sorted(cands), f"candidate frames picked in time order ({len(cands)})")
 ok(thumbnails._audio(short, tmp) is not None, "audio extracted for the reader")
+ok(thumbnails._face_crop(cands[0][1], [100, 200, 500, 600], f"{tmp}/face.jpg") and max(Image.open(f"{tmp}/face.jpg").size) >= 512, "face crop is enlarged to >= 512 px")
+ok(not thumbnails._face_crop(cands[0][1], [10, 10, 12, 12], f"{tmp}/tiny.jpg"), "a tiny box is not used")
+gp = thumbnails.GPU_PROMPT.format(nf=2, style_note="", idea="x", story="y", wish=thumbnails._wish_line("red sky"))
+ok("first 2 reference" in gp and "red sky" in gp, "GPU prompt names the face references and the wish")
 print("ALL OK" if not bad else f"{bad} FAILED"); sys.exit(1 if bad else 0)

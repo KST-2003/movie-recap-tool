@@ -1129,7 +1129,12 @@ credits; counted in `used_seconds_today / _month`); a request that makes NO pict
 (`cleanup_orphans`). Tokens are kept per request in `data.usage` (image models priced in `usage.DEFAULT_PRICES`, "out" = image output) but NOT shown on the
 admin Real cost card yet. Results are normal output files (signed links, kept like videos). Measured cost: none yet (the 2026-12-03 tests hit Google's
 "high demand" for hours); estimate ~15 THB a request with Nano Banana Pro. Test: `test_thumbnails.py` (fakes for Gemini). Research script: `thumb_test.py`.
-Open: how well FLUX keeps the real faces (first test frames had none), GPU cost per poster, admin cost view, history beyond the latest request, Burmese texts AI-written.
+**Prompt + faces (2026-12-04, owner: "style is how I want, faces differ from my movie"):** optional "Describe your poster" box (`prompt` form field,
+<= 300 chars, `data.prompt`) goes to the Gemini plan (every concept follows it; may be Burmese) and to the drawing prompt. The plan also returns
+`faces` = Gemini boxes (0-1000) of 1-3 main faces per concept; `_face_crop` cuts them from full-size frames (x1.6 margin, >= 512 px). The GPU gets the
+face crops FIRST + only `THUMB_GPU_STYLE_REFS` (1) style sample, with `GPU_PROMPT` ("exactly the people in the first N references... the last image is
+only colour / layout"); `raw_prompt` tells the worker to use it as is. Gemini drawing also gets the face crops first. NOT yet judged by eye.
+Open: whether the face crops fix identity (else try Qwen-Image-Edit, or 2-3 crops of the same face), GPU cost per poster, admin cost view, history beyond the latest request, Burmese texts AI-written.
 
 ## 8. Changelog
 

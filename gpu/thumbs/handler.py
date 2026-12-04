@@ -32,8 +32,10 @@ def handler(job):
     p = pipe()
     if inp.get("task") == "warmup":
         return {"ok": True, "seconds": round(time.time() - t0, 1)}
-    refs = [image(b) for b in (inp.get("frames") or [])[:3]] + [image(b, 768) for b in (inp.get("style") or [])[:2]]
-    prompt = (inp.get("prompt") or "").replace("FRAME images", "the first reference images").replace("STYLE images", "the last reference images")
+    refs = [image(b) for b in (inp.get("frames") or [])[:3]] + [image(b, 768) for b in (inp.get("style") or [])[:2]]   # people first, look last
+    prompt = inp.get("prompt") or ""
+    if not inp.get("raw_prompt"):   # old servers wrote the prompt for Gemini's labelled images
+        prompt = prompt.replace("FRAME images", "the first reference images").replace("STYLE images", "the last reference images")
     w, h = int(inp.get("width", 768)) // 16 * 16, int(inp.get("height", 1344)) // 16 * 16
     gen = torch.Generator("cuda").manual_seed(int(inp.get("seed", int(time.time()) % 100000)))
     kw = dict(prompt=prompt, width=w, height=h, num_inference_steps=int(inp.get("steps", 4)), guidance_scale=1.0, generator=gen)

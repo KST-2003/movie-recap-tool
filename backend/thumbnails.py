@@ -47,6 +47,7 @@ IMAGE_TRIES = int(os.getenv("THUMB_IMAGE_TRIES", "3"))   # per model, waits 10 /
 STYLE_DIR = Path(os.getenv("THUMB_STYLE_DIR", str(Path(__file__).resolve().parent / "thumb_style")))
 FONT = Path(__file__).with_name("fonts") / "NotoSansMyanmar-Bold.ttf"
 GPU_MODEL = "runpod/thumbs"
+GPU_STYLE_REFS = int(os.getenv("THUMB_GPU_STYLE_REFS", "1"))   # style samples sent to FLUX (their faces compete with the actors')
 
 _pool = ThreadPoolExecutor(WORKERS, thread_name_prefix="thumb")
 
@@ -55,8 +56,11 @@ You get CANDIDATE frames from one video (numbered from 0, in time order) and its
 Answer ONLY with JSON:
 {"story": "<3-4 sentences in English: what happens, the hook>",
  "title_my": "<a short, catchy Burmese poster title, at most 25 characters, like a drama title>",
- "concepts": [{"idea": "<the poster's scene and mood in one sentence>", "frames": [<2 or 3 candidate numbers where the main faces are clear>]}]}
-Give exactly 3 different concepts (for example the emotional core, the danger or conflict, the relationship)."""
+ "concepts": [{"idea": "<the poster's scene and mood in one sentence, in English>", "frames": [<2 or 3 candidate numbers where the main faces are clear>],
+               "faces": [{"frame": <candidate number>, "box": [ymin, xmin, ymax, xmax], "who": "<short description>"}]}]}
+"faces": the 1-3 MAIN characters this poster shows, each ONE clear, large, sharp, front-facing face from the candidates, box in 0-1000 of that
+frame (face and hair only). Use the same people as the story's leads.
+Give exactly 3 different concepts (for example the emotional core, the danger or conflict, the relationship).{wish}"""
 
 DRAW_PROMPT = """Create a vertical 9:16 movie-recap thumbnail poster.
 STYLE: copy the look of the STYLE images: dramatic cinematic poster, several characters layered as a collage, one big emotional
@@ -65,7 +69,16 @@ the bottom quarter reserved for a title.
 PEOPLE: use the FRAME images: keep these real people's faces, hair and clothes recognisable. Do not invent other main characters.
 SCENE: {idea}
 Story for context: {story}
-Do NOT write any text, letters, numbers, logos or watermarks anywhere in the image."""
+Do NOT write any text, letters, numbers, logos or watermarks anywhere in the image.{wish}"""
+
+GPU_PROMPT = """A vertical 9:16 dramatic cinematic movie poster: several characters layered as a collage, one big emotional close-up face
+at the top, action or conflict in the middle, glowing light effects, rich saturated colours, sharp detail, dark empty space in the bottom
+quarter for a title.
+The people MUST be exactly the people in the first {nf} reference image(s): same faces, same face shape, eyes, nose, mouth, hairstyle, skin,
+age and clothes. Do not change or beautify their faces. Do not add other main characters.
+{style_note}SCENE: {idea}
+Story: {story}
+No text, letters, numbers, logos or watermarks.{wish}"""
 
 NOT_ENOUGH = "Your available credits are not enough for thumbnails. Please top up credits to make them."
 TOO_LONG = "Thumbnails can be made from videos up to 30 minutes long."
@@ -93,6 +106,30 @@ def _grab(video: str, t: float, out: str, width: int | None = None) -> bool:
     r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{max(0.0, t):.2f}", "-i", video, "-frames:v", "1", *vf, "-q:v", "3", out],
                        capture_output=True, timeout=60)
     return r.returncode == 0 and os.path.exists(out) and os.path.getsize(out) > 0
+
+
+def _face_crop(frame: str, box: list[float], out: str) -> bool:
+    """Crop one face (Gemini box, 0-1000 of the frame) with room for hair and chin, at least 512 px on the long side."""
+    try:
+        from PIL import Image
+        img = Image.open(frame).convert("RGB")
+        W, H = img.size
+        y0, x0, y1, x1 = [max(0.0, min(1000.0, v)) / 1000 for v in box]
+        cx, cy, w, h = (x0 + x1) / 2 * W, (y0 + y1) / 2 * H, (x1 - x0) * W, (y1 - y0) * H
+        side = max(w, h) * 1.6
+        if side < 40:
+            return False
+        l, t = max(0, int(cx - side / 2)), max(0, int(cy - side / 2 - 0.05 * side))
+        crop = img.crop((l, t, min(W, int(l + side)), min(H, int(t + side))))
+        if min(crop.size) < 40:
+            return False
+        if max(crop.size) < 512:
+            k = 512 / max(crop.size)
+            crop = crop.resize((int(crop.width * k), int(crop.height * k)), Image.LANCZOS)
+        crop.save(out, quality=94)
+        return True
+    except Exception:   # noqa: BLE001
+        return False
 
 
 def _sharpness(path: str) -> float:
@@ -135,7 +172,7 @@ def _audio(video: str, work: str) -> str | None:
 
 # ---------- Gemini: read ----------
 
-def read_plan(cands: list[tuple[float, str]], audio: str | None) -> tuple[dict, str]:
+def read_plan(cands: list[tuple[float, str]], audio: str | None, wish: str = "") -> tuple[dict, str]:
     from google.genai import types
     import gemini_tts
     import text_models
@@ -145,7 +182,7 @@ def read_plan(cands: list[tuple[float, str]], audio: str | None) -> tuple[dict, 
         parts += [f"CANDIDATE {i} (at {int(t // 60)}:{int(t % 60):02d})", types.Part.from_bytes(data=Path(p).read_bytes(), mime_type="image/jpeg")]
     if audio:
         parts += ["AUDIO of the whole video:", types.Part.from_bytes(data=Path(audio).read_bytes(), mime_type="audio/mp3")]
-    parts.append(PLAN_PROMPT)
+    parts.append(PLAN_PROMPT.replace("{wish}", f"\nTHE USER ASKS FOR (follow it in every concept; it may be in Burmese): {wish}" if wish else ""))
 
     def call(model, thinking):
         r = client.models.generate_content(model=model, contents=parts, config=types.GenerateContentConfig(
@@ -164,7 +201,15 @@ def read_plan(cands: list[tuple[float, str]], audio: str | None) -> tuple[dict, 
     concepts = []
     for c in (plan.get("concepts") or [])[:3]:
         idx = [int(i) for i in (c.get("frames") or []) if str(i).lstrip("-").isdigit() and 0 <= int(i) < n][:3]
-        concepts.append({"idea": str(c.get("idea") or "")[:400], "frames": idx or [random.randrange(n)]})
+        faces = []
+        for f in (c.get("faces") or [])[:3]:
+            try:
+                fi, box = int(f.get("frame")), [float(v) for v in f.get("box")][:4]
+            except Exception:   # noqa: BLE001
+                continue
+            if 0 <= fi < n and len(box) == 4 and box[2] > box[0] and box[3] > box[1]:
+                faces.append({"frame": fi, "box": box})
+        concepts.append({"idea": str(c.get("idea") or "")[:400], "frames": idx or [random.randrange(n)], "faces": faces})
     while len(concepts) < 3:   # always 3 posters
         concepts.append({"idea": "the most dramatic moment of the story", "frames": random.sample(range(n), min(2, n))})
     plan["concepts"] = concepts
@@ -183,13 +228,13 @@ def _style_parts():
     return [types.Part.from_bytes(data=f.read_bytes(), mime_type="image/jpeg") for f in files]
 
 
-def _gemini_draw(frames: list[str], idea: str, story: str, log) -> tuple[bytes, str]:
+def _gemini_draw(frames: list[str], idea: str, story: str, log, wish: str = "") -> tuple[bytes, str]:
     from google.genai import types
     import gemini_tts
     client = gemini_tts.get_text_client()
     contents = ["STYLE images:", *_style_parts(), "FRAME images (the real people):",
                 *[types.Part.from_bytes(data=Path(p).read_bytes(), mime_type="image/jpeg") for p in frames],
-                DRAW_PROMPT.format(idea=idea, story=story)]
+                DRAW_PROMPT.format(idea=idea, story=story, wish=_wish_line(wish))]
     last = None
     for model in IMAGE_MODELS:
         for attempt in range(IMAGE_TRIES):
@@ -215,15 +260,21 @@ def gpu_enabled() -> bool:
     return bool(os.getenv("THUMB_GPU_ENDPOINT_ID", "").strip() and os.getenv("RUNPOD_API_KEY", "").strip()) and os.getenv("THUMB_GPU", "1") != "0"
 
 
-def _gpu_draw(frames: list[str], idea: str, story: str, log) -> bytes:
+def _wish_line(wish: str) -> str:
+    return f"\nTHE USER ASKS FOR: {wish}" if wish else ""
+
+
+def _gpu_draw(frames: list[str], idea: str, story: str, log, wish: str = "", faces: list[str] | None = None) -> bytes:
     """Our RunPod endpoint (gpu/thumbs/handler.py): JSON in (base64 frames + style + prompt), base64 PNG out."""
     import base64
     import urllib.request
     eid, key = os.getenv("THUMB_GPU_ENDPOINT_ID", "").strip(), os.getenv("RUNPOD_API_KEY", "").strip()
-    body = {"input": {"prompt": DRAW_PROMPT.format(idea=idea, story=story),
-                      "frames": [base64.b64encode(Path(p).read_bytes()).decode() for p in frames],
-                      "style": [base64.b64encode(f.read_bytes()).decode() for f in sorted(STYLE_DIR.glob("*.jpg"))[:2]],
-                      "width": 768, "height": 1344}}
+    people = (faces or [])[:3] or frames[:2]   # close face crops keep identity far better than whole frames
+    style = [base64.b64encode(f.read_bytes()).decode() for f in sorted(STYLE_DIR.glob("*.jpg"))[:GPU_STYLE_REFS]]
+    note = "The last reference image shows ONLY the colour, light and layout to copy: never use its people or faces.\n" if style else ""
+    body = {"input": {"prompt": GPU_PROMPT.format(nf=len(people), style_note=note, idea=idea, story=story, wish=_wish_line(wish)),
+                      "frames": [base64.b64encode(Path(p).read_bytes()).decode() for p in people],
+                      "style": style, "raw_prompt": True, "width": 768, "height": 1344}}
     req = urllib.request.Request(f"https://api.runpod.ai/v2/{eid}/runsync", data=json.dumps(body).encode(),
                                  headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, method="POST")
     limit = float(os.getenv("THUMB_GPU_TIMEOUT", "480"))   # a cold start (worker boots, model loads) took ~5-6 min the first time
@@ -267,13 +318,13 @@ def wake_gpu():
     threading.Thread(target=go, daemon=True).start()
 
 
-def draw(frames: list[str], idea: str, story: str, log) -> tuple[bytes, str]:
+def draw(frames: list[str], idea: str, story: str, log, wish: str = "", faces: list[str] | None = None) -> tuple[bytes, str]:
     if gpu_enabled():
         try:
-            return _gpu_draw(frames, idea, story, log), GPU_MODEL
+            return _gpu_draw(frames, idea, story, log, wish, faces), GPU_MODEL
         except Exception as exc:   # noqa: BLE001  any GPU problem: Google draws it
             log(f"GPU failed, using Gemini: {str(exc)[:160]}")
-    return _gemini_draw(frames, idea, story, log)
+    return _gemini_draw((faces or [])[:2] + frames, idea, story, log, wish)
 
 
 def add_title(img, text: str):
@@ -335,7 +386,7 @@ def _refund(tid: str):
         s.commit()
 
 
-def run(tid: str, video: str, caption: str, auto: bool):
+def run(tid: str, video: str, caption: str, auto: bool, wish: str = ""):
     usage.install()
     usage.start(tid)
     work = tempfile.mkdtemp(prefix=f"thumb_{tid}_")
@@ -356,7 +407,7 @@ def run(tid: str, video: str, caption: str, auto: bool):
             raise RuntimeError("no frames could be read from the video")
         audio = _audio(video, work)
         log(f"{len(cands)} candidate frames, audio {'yes' if audio else 'no'}, {seconds:.0f} s")
-        plan, read_model = read_plan(cands, audio)
+        plan, read_model = read_plan(cands, audio, wish)
         title = caption.strip()[:60] or (str(plan.get("title_my") or "").strip()[:40] if auto else "")
         log(f"plan by {read_model}; title {title!r}")
         _set(tid, stage="Drawing your thumbnails", data={"plan": plan, "title": title, "read_model": read_model})
@@ -370,7 +421,18 @@ def run(tid: str, video: str, caption: str, auto: bool):
                     frames.append(p)
             if not frames:
                 frames = [cands[c["frames"][0]][1]]
-            png, model = draw(frames, c["idea"], str(plan.get("story") or ""), log)
+            faces, grabbed = [], {}
+            for k, f in enumerate(c.get("faces") or []):
+                full = grabbed.get(f["frame"])
+                if not full:
+                    full = os.path.join(work, f"cand{f['frame']}_full.jpg")
+                    if not _grab(video, cands[f["frame"]][0], full):
+                        continue
+                    grabbed[f["frame"]] = full
+                out = os.path.join(work, f"poster{i}_face{k}.jpg")
+                if _face_crop(full, f["box"], out):
+                    faces.append(out)
+            png, model = draw(frames, c["idea"], str(plan.get("story") or ""), log, wish, faces)
             from PIL import Image
             img = Image.open(io.BytesIO(png))
             if title:
@@ -379,7 +441,7 @@ def run(tid: str, video: str, caption: str, auto: bool):
             out = os.path.join(OUTPUT_DIR, f"thumb_{tid}_{i}.jpg")
             img.convert("RGB").save(out, quality=92)
             key = storage.put_output(out)
-            log(f"poster {i}: {model}")
+            log(f"poster {i}: {model}, {len(faces)} face crop(s)")
             return i, key, model
 
         results = {}
@@ -429,7 +491,7 @@ def _view(t: Thumbnail) -> dict:
     for f in d.get("files") or []:
         if storage.output_exists(f["key"]):
             files.append({"url": _file_url(f["key"], False), "download_url": _file_url(f["key"], True)})
-    return {"id": t.id, "status": t.status, "stage": t.stage, "title": d.get("title"), "caption": t.caption, "auto_caption": t.auto_caption,
+    return {"id": t.id, "status": t.status, "stage": t.stage, "title": d.get("title"), "caption": t.caption, "auto_caption": t.auto_caption, "prompt": d.get("prompt") or "",
             "files": files, "error": FAILED if t.status == "error" else None,
             "credits": round(((t.charged_seconds or 0) + (t.credit_seconds or 0)) / 60, 2),
             "created_at": t.created_at.isoformat() if t.created_at else None}
@@ -452,9 +514,11 @@ def get_one(tid: str, user: User = Depends(auth.current_user)):
 
 
 @router.post("/api/thumbnails")
-def create(video: UploadFile = File(...), caption: str = Form(""), auto_caption: bool = Form(True), user: User = Depends(auth.current_user)):
+def create(video: UploadFile = File(...), caption: str = Form(""), auto_caption: bool = Form(True), prompt: str = Form(""),
+           user: User = Depends(auth.current_user)):
     if S.maintenance():
         raise HTTPException(status_code=503, detail="We're temporarily not accepting new work. Please try again later.")
+    wish = " ".join((prompt or "").split())[:300]
     with Session() as s:
         busy = s.execute(select(Thumbnail).where(Thumbnail.user_id == user.id, Thumbnail.status.in_(("queued", "running")))).scalars().first()
     if busy is not None:
@@ -487,11 +551,11 @@ def create(video: UploadFile = File(...), caption: str = Form(""), auto_caption:
                 if not taken:
                     raise HTTPException(status_code=402, detail=NOT_ENOUGH)
             s.add(Thumbnail(id=tid, user_id=user.id, status="queued", stage="Queued", caption=caption.strip()[:200],
-                            auto_caption=bool(auto_caption), data={}, charged_seconds=cost - credit_part, credit_seconds=credit_part))
+                            auto_caption=bool(auto_caption), data={"prompt": wish}, charged_seconds=cost - credit_part, credit_seconds=credit_part))
     except Exception:
         if os.path.exists(path):
             os.remove(path)
         raise
-    _pool.submit(run, tid, path, caption, bool(auto_caption))
+    _pool.submit(run, tid, path, caption, bool(auto_caption), wish)
     with Session() as s:
         return _view(s.get(Thumbnail, tid))

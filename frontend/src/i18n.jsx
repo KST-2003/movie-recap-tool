@@ -346,6 +346,8 @@ const MY = {
   "Failed": "မအောင်မြင်ပါ",
   "Download": "ဒေါင်းလုဒ်",
   "Something went wrong. Please try again.": "တစ်ခုခု မှားသွားသည်။ ထပ်ကြိုးစားပါ။",
+  "Describe your poster (optional)": "ပိုစတာကို ဖော်ပြပါ (မထည့်လည်းရ)",
+  "e.g. the hero holding a sword, red sky, the villain behind him": "ဥပမာ - ဓားကိုင်ထားသော သူရဲကောင်း၊ နီရဲသောကောင်းကင်၊ နောက်တွင် လူဆိုး",
   "Make 3 thumbnails": "Thumbnail ၃ ခု ပြုလုပ်မည်",
   "uses {n} credits": "ခရက်ဒစ် {n} သုံးမည်",
   "Making the video smaller on this device: {n}%": "ဤစက်ပေါ်တွင် ဗီဒီယိုကို သေးအောင်လုပ်နေသည်: {n}%",
