@@ -48,16 +48,18 @@ def cutout(img: Image.Image) -> Image.Image:
 
 
 def _text_boxes(img: Image.Image) -> list[tuple[int, int, int, int]]:
-    """Burned-in text (subtitles, channel watermarks) in a picture: (left, top, right, bottom) boxes."""
+    """Burned-in text (subtitles in ANY script, channel watermarks): (left, top, right, bottom) boxes. Detection only: the reading step
+    knows Chinese / English and silently dropped Burmese subtitle lines it could not read (seen on a real poster, 2026-12-04)."""
     try:
         import subtitle_detect
-        small = img.convert("RGB")
-        k = min(1.0, 960 / max(small.size))
-        if k < 1:
-            small = small.resize((int(small.width * k), int(small.height * k)))
-        result, _ = subtitle_detect._engine()(np.asarray(small)[:, :, ::-1])
+        im = img.convert("RGB")
+        k = 1280 / max(im.size)
+        k = min(k, 2.0)   # small crops are enlarged (small subtitle text), big frames shrunk
+        if abs(k - 1) > 0.05:
+            im = im.resize((max(1, int(im.width * k)), max(1, int(im.height * k))))
+        det = subtitle_detect._engine()(np.asarray(im)[:, :, ::-1], use_det=True, use_cls=False, use_rec=False)[0]
         out = []
-        for box, _txt, _c in result or []:
+        for box in det or []:
             xs, ys = [p[0] / k for p in box], [p[1] / k for p in box]
             out.append((int(min(xs)), int(min(ys)), int(max(xs)), int(max(ys))))
         return out
@@ -82,6 +84,20 @@ def _remove_marks(img: Image.Image, boxes) -> Image.Image:
         return img
 
 
+def _is_subtitle(b, width: int) -> bool:
+    """A line of dialogue text (wide), not a small channel name."""
+    return (b[2] - b[0]) >= width * 0.16 or (b[2] - b[0]) >= 3.5 * (b[3] - b[1]) and (b[2] - b[0]) >= width * 0.1
+
+
+def prepare(frame: Image.Image, face, kind: str) -> Image.Image | None:
+    """One graded cut-out person (RGBA), or None when the movie's subtitle would still be in it (the caller then uses another frame:
+    subtitles are never blurred or kept, owner 2026-12-04)."""
+    img = _region(frame, face, kind)
+    if any(_is_subtitle(b, img.width) for b in _text_boxes(img)):
+        return None
+    return _grade(cutout(img))
+
+
 def _region(frame: Image.Image, face, kind: str) -> Image.Image:
     img = _crop(frame, face, kind)
     boxes = _text_boxes(img)
@@ -94,7 +110,7 @@ def _region(frame: Image.Image, face, kind: str) -> Image.Image:
     faces = [(face[0] - ox, face[1] - oy, face[0] - ox + face[2], face[1] - oy + face[3])]
     def on_face(b):
         return any(b[0] < f[2] and b[2] > f[0] and b[1] < f[3] + (f[3] - f[1]) * 0.3 and b[3] > f[1] - (f[3] - f[1]) * 0.3 for f in faces)
-    return _remove_marks(img, [b for b in boxes if b[3] < img.height and not on_face(b)])
+    return _remove_marks(img, [b for b in boxes if b[3] < img.height and not on_face(b) and not _is_subtitle(b, img.width)])
 
 
 def _crop_left(frame: Image.Image, face, kind: str) -> int:
@@ -184,9 +200,9 @@ def _paste_glow(canvas: Image.Image, cut: Image.Image, x: int, y: int, colour=(2
     canvas.alpha_composite(cut, (x, y))
 
 
-def compose(background: Image.Image, hero: tuple[Image.Image, tuple], people: list[tuple[Image.Image, tuple]]) -> Image.Image:
-    """background: the drawn scene (no people). hero: (frame, face box) for the big face on top. people: up to 2 (frame, face box) for the
-    middle. Returns a 1080x1920 RGB poster; the bottom ~18 % is darkened for the title (thumbnails.add_title)."""
+def compose(background: Image.Image, head: Image.Image, bodies: list[Image.Image]) -> Image.Image:
+    """background: the drawn scene (no people). head: prepare(..., "head") for the big face on top. bodies: up to 2 prepare(...) cut-outs for
+    the middle. Returns a 1080x1920 RGB poster; the bottom ~18 % is darkened for the title (thumbnails.add_title)."""
     bg = background.convert("RGB")
     k = max(W / bg.width, H / bg.height)
     bg = bg.resize((int(bg.width * k + 0.5), int(bg.height * k + 0.5)), Image.LANCZOS)
@@ -194,15 +210,14 @@ def compose(background: Image.Image, hero: tuple[Image.Image, tuple], people: li
     canvas = bg.convert("RGBA")
 
     # 1. the big face on top, melting into the scene
-    head = _feather(_grade(cutout(_region(*hero, "head"))), 0.12)
+    head = _feather(head, 0.12)
     head = _fade_bottom(_fit(head, width=int(W * 0.86)), 0.62)
     if head.height > int(H * 0.52):
         head = _fade_bottom(_fit(head, height=int(H * 0.52)), 0.62)
     canvas.alpha_composite(head, ((W - head.width) // 2, 0))
 
     # 2. the characters in the middle, with a warm rim glow (the samples' look)
-    bodies = [_fade_bottom(_feather(_grade(cutout(_region(f, b, "group" if len(b) == 6 else "body")))), 0.72)
-              for f, b in people[:2]]
+    bodies = [_fade_bottom(_feather(b), 0.72) for b in bodies[:2]]
     if len(bodies) == 1:
         b = _fit(bodies[0], height=int(H * 0.46))
         if b.width > W * 0.8:

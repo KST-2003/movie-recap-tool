@@ -20,7 +20,7 @@ function readDuration(file) {
   });
 }
 
-export default function ThumbnailMaker({ apiBase }) {
+export default function ThumbnailMaker({ apiBase, onOpenAll }) {
   const { tr } = useI18n();
   const [info, setInfo] = useState(null);
   const [file, setFile] = useState(null);
@@ -32,6 +32,7 @@ export default function ThumbnailMaker({ apiBase }) {
   const [error, setError] = useState('');
   const [current, setCurrent] = useState(null);
   const [viewer, setViewer] = useState(null);
+  const [shown, setShown] = useState(0);   // the bar: the server's percent, creeping slowly between its steps so it never looks stuck
   const poll = useRef(null);
   const abort = useRef(null);
 
@@ -93,6 +94,16 @@ export default function ThumbnailMaker({ apiBase }) {
   };
 
   const running = busy === 'making' || current?.status === 'queued' || current?.status === 'running';
+  const serverPct = current?.progress || 0;
+  useEffect(() => {
+    if (!running) { setShown(0); return undefined; }
+    const t = setInterval(() => setShown((v) => {
+      const base = Math.max(v, serverPct);
+      const cap = Math.min(97, serverPct + (serverPct >= 40 ? 18 : 12));   // never runs far ahead of the server
+      return base < cap ? Math.min(cap, base + 0.4) : base;
+    }), 1000);
+    return () => clearInterval(t);
+  }, [running, serverPct]);
   const save = (f, i) => {
     if (isNative) saveToDevice(`${apiBase}${f.download_url}`, `recat-thumbnail-${i + 1}.jpg`, tr('Save thumbnail'));
     else window.open(`${apiBase}${f.download_url}`, '_blank');
@@ -133,12 +144,19 @@ export default function ThumbnailMaker({ apiBase }) {
         </button>
         {busy === 'upload' && <button type="button" onClick={() => abort.current?.abort()} className="text-sm text-ink-soft underline">{tr('Cancel')}</button>}
       </div>
-      {(busy === 'shrink' || busy === 'upload') && (
-        <p className="text-xs text-ink-soft">{busy === 'shrink' ? tr('Making the video smaller on this device: {n}%', { n: pct }) : tr('Uploading: {n}%', { n: pct })}</p>
-      )}
-      {running && busy !== 'upload' && busy !== 'shrink' && (
-        <p className="text-sm text-violet-700" data-testid="thumb-progress">{tr(current?.stage || 'Queued')} · {tr('this takes about 1-3 minutes')}</p>
-      )}
+      {(busy === 'shrink' || busy === 'upload' || running) && (() => {
+        const pctNow = running && busy !== 'upload' && busy !== 'shrink' ? Math.round(Math.max(shown, serverPct)) : pct;
+        const label = busy === 'shrink' ? tr('Making the video smaller on this device') : busy === 'upload' ? tr('Uploading') : tr(current?.stage || 'Queued');
+        return (
+          <div className="space-y-1.5 rounded-2xl bg-violet-50 p-3" data-testid="thumb-progress">
+            <div className="flex items-center justify-between text-xs font-semibold text-violet-700"><span>{label}</span><span>{pctNow}%</span></div>
+            <div className="h-2.5 overflow-hidden rounded-full bg-white">
+              <div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-pink-400 transition-all duration-700" style={{ width: `${Math.max(3, pctNow)}%` }} />
+            </div>
+            {running && busy !== 'upload' && busy !== 'shrink' && <p className="text-[11px] text-ink-soft">{tr('this takes about 1-3 minutes')}</p>}
+          </div>
+        );
+      })()}
 
       {current?.status === 'error' && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">{tr(current.error || 'Something went wrong. Please try again.')}</p>}
       {current?.status === 'done' && current.files?.length > 0 && (
@@ -152,6 +170,9 @@ export default function ThumbnailMaker({ apiBase }) {
             </div>
           ))}
         </div>
+      )}
+      {current?.status === 'done' && onOpenAll && (
+        <button type="button" onClick={onOpenAll} className="text-xs font-semibold text-violet-600 hover:underline">{tr('Saved in Profile › My Thumbnails')} →</button>
       )}
       {viewer && (
         <div role="dialog" aria-modal="true" onClick={() => setViewer(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4">

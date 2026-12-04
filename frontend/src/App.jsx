@@ -16,6 +16,7 @@ import Shell, { ReferralBox } from './Shell.jsx';
 import ProfilePage from './ProfilePage.jsx';
 import TrimPanel from './TrimPanel.jsx';
 import UsageDashboard from './UsageDashboard.jsx';
+import MyThumbnails from './MyThumbnails.jsx';
 import PlanEndNotice from './PlanEndNotice.jsx';
 import HistoryPage from './HistoryPage.jsx';
 import TopUpPage from './TopUpPage.jsx';
@@ -1773,14 +1774,17 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       {!isNative && (view === 'topup' || visitedPages.topup) && <div hidden={view !== 'topup'}><TopUpPage apiBase={API_BASE} active={view === 'topup'} onChanged={refreshAccount} /></div>}
       {view === 'help' && <FaqPage />}
       {(view === 'profile' || visitedPages.profile) && <div hidden={view !== 'profile'}>
-        <ProfilePage apiBase={API_BASE} account={account} active={view === 'profile'} refreshKey={usageKey} onUsage={() => setView('usage')} onHelp={() => setView('help')}
+        <ProfilePage apiBase={API_BASE} account={account} active={view === 'profile'} refreshKey={usageKey} onUsage={() => setView('usage')} onThumbs={() => setView('thumbs')} onHelp={() => setView('help')}
           onLogout={() => logout()} onDeleteAccount={() => setShowDelete(true)} onInvite={makeInvite} onAccountChanged={refreshAccount}>
           {account && !account.is_admin && <ReferralBox account={account} />}
         </ProfilePage></div>}
       {(view === 'usage' || visitedPages.usage) && <div hidden={view !== 'usage'}>
         <button type="button" onClick={() => setView('profile')} className="mb-3 text-sm font-medium text-violet-600 hover:underline">← {tr('Profile')}</button>
         <UsageDashboard apiBase={API_BASE} active={view === 'usage'} refreshKey={usageKey} expiresAt={account?.expires_at || null} /></div>}
-      {(view === 'presets' || visitedPages.presets) && <div ref={presetsPageRef} hidden={view !== 'presets'}><PresetsPage apiBase={API_BASE} active={view === 'presets'} onUse={(p) => { applyPreset(p); setView('create'); }} /></div>}
+      {(view === 'thumbs' || visitedPages.thumbs) && <div hidden={view !== 'thumbs'}>
+        <button type="button" onClick={() => setView('profile')} className="mb-3 text-sm font-medium text-violet-600 hover:underline">← {tr('Profile')}</button>
+        <MyThumbnails apiBase={API_BASE} active={view === 'thumbs'} onMake={() => setView('presets')} /></div>}
+      {(view === 'presets' || visitedPages.presets) && <div ref={presetsPageRef} hidden={view !== 'presets'}><PresetsPage apiBase={API_BASE} active={view === 'presets'} onThumbs={() => setView('thumbs')} onUse={(p) => { applyPreset(p); setView('create'); }} /></div>}
     </Shell>
   );
 }

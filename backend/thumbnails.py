@@ -10,7 +10,7 @@ Steps (one background thread per request, same inline pool idea as videos; no Re
    models are often "busy");
 4. our server writes the title with Pillow + our Burmese fonts (image models misspell Myanmar script). Empty caption + auto off = no title.
 
-Cost: credits per request = admin Settings -> thumbnail_credits (default 25), taken like a video's (allowance, then bought credits);
+Cost: credits per request = admin Settings -> thumbnail_credits (default 10), taken like a video's (allowance, then bought credits);
 a request that fails before any picture is made gives its credits back. Tokens are recorded per request (usage.py) in data.usage."""
 import io
 import json
@@ -415,48 +415,67 @@ def _gemini_background(prompt: str, log) -> tuple[bytes, str]:
 
 
 def cast_for_poster(concept: dict, cands: list, video: str, work: str, tag: str):
-    """Real people for one poster: hero = (frame image, face) for the big face on top, people = up to 2 (frame image, face or face group).
-    Faces come from the detector on full-size frames of the moments Gemini chose; Gemini's rough boxes only say which face is meant.
-    Returns None when no face is found (then the poster is drawn the old way)."""
+    """Real people for one poster: (head cut-out for the big face on top, [up to 2 cut-outs for the middle]).
+    Faces come from the detector on full-size frames: first the moments Gemini chose for this poster (its rough boxes only say which face is
+    meant), then the other candidate moments. A cut that would still carry the movie's subtitle is never used: the next frame is tried.
+    Returns None when no clean face is found (then the poster is drawn the old way)."""
     from PIL import Image
     import poster
-    idx = []
-    for f in concept.get("faces") or []:
-        idx.append(f["frame"])
-    idx += [i for i in concept.get("frames") or [] if i not in idx]
-    found = []   # (frame index, PIL image, [faces], gemini box or None)
-    for n, ci in enumerate(idx[:4]):
+    chosen = [f["frame"] for f in concept.get("faces") or []]
+    chosen += [i for i in concept.get("frames") or [] if i not in chosen]
+    order = chosen + [i for i in range(len(cands)) if i not in chosen]
+    boxes = {f["frame"]: f["box"] for f in concept.get("faces") or []}
+
+    def frame(ci):
         full = os.path.join(work, f"{tag}_full{ci}.jpg")
         if not os.path.exists(full) and not _grab(video, cands[ci][0], full):
-            continue
-        faces = detect_faces(full)
-        if faces:
-            box = next((f["box"] for f in concept.get("faces") or [] if f["frame"] == ci), None)
-            found.append((ci, Image.open(full).convert("RGB"), faces, box))
-    if not found:
-        return None
+            return None, []
+        return Image.open(full).convert("RGB"), detect_faces(full)
 
-    def pick(item):
-        _ci, img, faces, box = item
+    def pick(img, faces, box):
         if not box:
             return faces[0]
         y0, x0, y1, x1 = [max(0.0, min(1000.0, v)) / 1000 for v in box]
         gx, gy = (x0 + x1) / 2 * img.width, (y0 + y1) / 2 * img.height
         return min(faces, key=lambda f: (f[0] + f[2] / 2 - gx) ** 2 + (f[1] + f[3] / 2 - gy) ** 2)
 
-    hero_item = max(found, key=lambda it: pick(it)[2] * pick(it)[3])   # the biggest (clearest) chosen face goes on top
-    hero = (hero_item[1], pick(hero_item))
-    people = []
-    for it in found:
-        if it is hero_item and len(found) > 1:
-            continue
-        if any(poster.similar(it[1], p[0]) for p in people):
-            continue   # the same shot twice would show the same people twice
-        faces = it[2][:3]
-        people.append((it[1], poster.group_faces(faces) if len(faces) > 1 else faces[0]))
-        if len(people) == 2:
+    seen = {}
+
+    def moments():   # frames are read lazily (at most 12 per poster), only until the poster has its people
+        for ci in order[:12]:
+            if ci not in seen:
+                img, faces = frame(ci)
+                seen[ci] = (img, faces) if img is not None and faces else None
+            if seen[ci]:
+                yield ci, seen[ci]
+
+    # 1. the big face on top: the chosen face of the first clean moment
+    head, head_frame = None, None
+    for ci, (img, faces) in moments():
+        cut = poster.prepare(img, pick(img, faces, boxes.get(ci)), "head")
+        if cut is not None:
+            head, head_frame = cut, ci
             break
-    return hero, people
+    if head is None:
+        return None
+    # 2. up to 2 other clean shots for the middle (faces of one frame grouped; near-identical shots skipped)
+    bodies, used = [], []
+    for ci, (img, faces) in moments():
+        if ci == head_frame or any(poster.similar(img, u) for u in used):
+            continue
+        group = faces[:3]
+        cut = poster.prepare(img, poster.group_faces(group) if len(group) > 1 else group[0], "group" if len(group) > 1 else "body")
+        if cut is not None:
+            bodies.append(cut)
+            used.append(img)
+            if len(bodies) == 2:
+                break
+    if not bodies:   # only one usable moment: its people go in the middle too
+        img, faces = seen[head_frame]
+        group = faces[:3]
+        cut = poster.prepare(img, poster.group_faces(group) if len(group) > 1 else group[0], "group" if len(group) > 1 else "body")
+        bodies = [cut] if cut is not None else []
+    return head, bodies
 
 
 def wake_gpu():
@@ -554,15 +573,25 @@ def run(tid: str, video: str, caption: str, auto: bool, wish: str = ""):
 
     t0 = time.time()
     made: list[str] = []
+    done_pct = [0.0]
+    plock = threading.Lock()
+
+    def prog(add: float = 0.0, to: float | None = None, **kw):   # percent shown to the user (data.progress), only ever goes up
+        with plock:
+            done_pct[0] = max(done_pct[0], to if to is not None else done_pct[0] + add)
+            _set(tid, data={"progress": round(min(99.0, done_pct[0]), 1)}, **kw)
     try:
         _set(tid, status="running", stage="Watching your video")
+        prog(to=3)
         wake_gpu()
         seconds = min(_duration(video), MAX_SECONDS)
         cands = candidates(video, seconds, work)
+        prog(to=15)
         if not cands:
             raise RuntimeError("no frames could be read from the video")
         audio = _audio(video, work)
         log(f"{len(cands)} candidate frames, audio {'yes' if audio else 'no'}, {seconds:.0f} s")
+        prog(to=20, stage="Understanding the story")
         plan, read_model = read_plan(cands, audio, wish)
         if wish:   # FLUX understands English best: draw with Gemini's translation (the user may write Burmese)
             wish = " ".join(str(plan.get("wish_en") or "").split())[:300] or wish
@@ -575,6 +604,7 @@ def run(tid: str, video: str, caption: str, auto: bool, wish: str = ""):
                 title = burmese_title(str(plan.get("story") or ""))
         log(f"plan by {read_model}; title {title!r}")
         _set(tid, stage="Drawing your thumbnails", data={"plan": plan, "title": title, "read_model": read_model})
+        prog(to=40)   # each of the 3 posters then adds 20 (people found 6, background drawn 11, finished 3)
 
         def one(i_c):
             i, c = i_c
@@ -591,10 +621,12 @@ def run(tid: str, video: str, caption: str, auto: bool, wish: str = ""):
                     cast = cast_for_poster(c, cands, video, work, f"p{i}") if poster.available() else None
                 except Exception as exc:   # noqa: BLE001
                     cast, _ = None, log(f"poster {i}: face search failed: {str(exc)[:120]}")
+                prog(6)
                 if cast:
                     from PIL import Image
                     png, model = draw_background(c.get("setting") or c["idea"], wish, log)
-                    img = poster.compose(Image.open(io.BytesIO(png)), cast[0], cast[1])
+                    prog(11)
+                    img = poster.compose(Image.open(io.BytesIO(png)), cast[0], cast[1])   # head cut-out, middle cut-outs
                     if title:
                         img = add_title(img, title)
                     os.makedirs(OUTPUT_DIR, exist_ok=True)
@@ -602,6 +634,7 @@ def run(tid: str, video: str, caption: str, auto: bool, wish: str = ""):
                     img.convert("RGB").save(out, quality=92)
                     key = storage.put_output(out)
                     log(f"poster {i}: real faces ({1 + len(cast[1])} cut-outs) on a {model} background")
+                    prog(3)
                     return i, key, model
                 log(f"poster {i}: no face found, drawing the people")
             faces, grabbed = [], {}
@@ -616,6 +649,7 @@ def run(tid: str, video: str, caption: str, auto: bool, wish: str = ""):
                 if _face_crop(full, f["box"], out):
                     faces.append(out)
             png, model = draw(frames, c["idea"], str(plan.get("story") or ""), log, wish, faces)
+            prog(14 if not REAL_FACES else 11)
             from PIL import Image
             img = Image.open(io.BytesIO(png))
             if title:
@@ -641,7 +675,7 @@ def run(tid: str, video: str, caption: str, auto: bool, wish: str = ""):
             raise RuntimeError("no poster could be drawn")
         files = [results[i] for i in sorted(results)]
         _set(tid, status="done", stage="Done", finished_at=utcnow(),
-             data={"files": files, "seconds": round(time.time() - t0, 1), "log": lines[-80:], "usage": usage.snapshot(tid)})
+             data={"progress": 100, "files": files, "seconds": round(time.time() - t0, 1), "log": lines[-80:], "usage": usage.snapshot(tid)})
     except Exception as exc:   # noqa: BLE001
         log(f"failed: {exc}")
         _refund(tid)
@@ -674,7 +708,7 @@ def _view(t: Thumbnail) -> dict:
     for f in d.get("files") or []:
         if storage.output_exists(f["key"]):
             files.append({"url": _file_url(f["key"], False), "download_url": _file_url(f["key"], True)})
-    return {"id": t.id, "status": t.status, "stage": t.stage, "title": d.get("title"), "caption": t.caption, "auto_caption": t.auto_caption, "prompt": d.get("prompt") or "",
+    return {"id": t.id, "status": t.status, "stage": t.stage, "progress": 100 if t.status == "done" else (d.get("progress") or 0), "title": d.get("title"), "caption": t.caption, "auto_caption": t.auto_caption, "prompt": d.get("prompt") or "",
             "files": files, "error": FAILED if t.status == "error" else None,
             "credits": round(((t.charged_seconds or 0) + (t.credit_seconds or 0)) / 60, 2),
             "created_at": t.created_at.isoformat() if t.created_at else None}
@@ -683,7 +717,7 @@ def _view(t: Thumbnail) -> dict:
 @router.get("/api/thumbnails")
 def list_mine(user: User = Depends(auth.current_user)):
     with Session() as s:
-        rows = s.execute(select(Thumbnail).where(Thumbnail.user_id == user.id).order_by(Thumbnail.created_at.desc()).limit(10)).scalars().all()
+        rows = s.execute(select(Thumbnail).where(Thumbnail.user_id == user.id).order_by(Thumbnail.created_at.desc()).limit(40)).scalars().all()
         return {"credits": credits_per_request(), "max_minutes": MAX_SECONDS / 60, "items": [_view(t) for t in rows]}
 
 

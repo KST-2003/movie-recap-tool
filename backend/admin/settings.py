@@ -82,7 +82,7 @@ def free_nokey_monthly_minutes() -> float:
 def thumbnail_credits() -> float:
     """Credits one Thumbnail Maker request (3 posters) costs (owner, 2026-12-04; Nano Banana Pro ~15 THB of cost a request)."""
     value = _load().get("thumbnail_credits")
-    return float(os.getenv("THUMBNAIL_CREDITS", "25")) if value is None else float(value)
+    return float(os.getenv("THUMBNAIL_CREDITS", "10")) if value is None else float(value)
 
 
 def free_activation_credits() -> float:

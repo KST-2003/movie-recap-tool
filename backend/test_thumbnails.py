@@ -56,17 +56,17 @@ def send(path=short, **form):
         return c.post("/api/thumbnails", headers=H, files={"video": ("v.mp4", f, "video/mp4")}, data=form)
 
 ok(c.post("/api/thumbnails", files={"video": ("v.mp4", b"x", "video/mp4")}).status_code == 401, "login needed")
-ok(c.get("/api/thumbnails", headers=H).json()["credits"] == 25, "default price 25 credits a request")
+ok(c.get("/api/thumbnails", headers=H).json()["credits"] == 10, "default price 10 credits a request")
 r = send(caption="", auto_caption="true")
 ok(r.status_code == 200, f"accepted ({r.status_code} {r.text[:80]})")
 v = wait(r.json()["id"])
 ok(v["status"] == "done" and len(v["files"]) == 3, f"3 posters made ({v['status']}, {len(v.get('files', []))})")
-ok(v["title"] == "သူရဲကောင်း" and v["credits"] == 25, "auto caption used; 25 credits charged")
+ok(v["title"] == "သူရဲကောင်း" and v["credits"] == 10, "auto caption used; 10 credits charged")
 img = Image.open(f"{tmp}/out/thumb_{v['id']}_1.jpg")
 ok(img.size == (576, 1024) and sum(abs(a - b) for a, b in zip(img.getpixel((288, int(1024 * 0.86))), (30, 40, 90))) > 60, "the title is drawn at the bottom")
 ok(c.get(v["files"][0]["url"]).status_code == 200, "the poster is served by its signed link")
 with Session() as s:
-    ok(abs(main.used_seconds_today(s, uid) - 25 * 60) < 1, "it counts in today's credits like a video")
+    ok(abs(main.used_seconds_today(s, uid) - 10 * 60) < 1, "it counts in today's credits like a video")
 
 r = send(caption="", auto_caption="true", prompt="  hero  holding a sword,\n red sky  "); v = wait(r.json()["id"])
 ok(seen["wish"] == "hero holding a sword, red sky" and seen["draw_wish"] == "EN: " + seen["wish"] and v["prompt"] == seen["wish"], "the user's prompt reaches the plan; the drawing gets Gemini's English")
@@ -88,10 +88,10 @@ ok(v["status"] == "error" and v["credits"] == 0, "reading failed: credits given 
 calls["fail_read"] = False
 
 with Session() as s:
-    u = s.get(User, uid); u.daily_minutes = u.monthly_minutes = 0; u.credit_seconds = 30 * 60.0; s.commit()
+    u = s.get(User, uid); u.daily_minutes = u.monthly_minutes = 0; u.credit_seconds = 15 * 60.0; s.commit()
 r = send(); v = wait(r.json()["id"])
 with Session() as s:
-    ok(v["status"] == "done" and abs(s.get(User, uid).credit_seconds - 5 * 60) < 1, "no allowance: paid with bought credits (30 -> 5)")
+    ok(v["status"] == "done" and abs(s.get(User, uid).credit_seconds - 5 * 60) < 1, "no allowance: paid with bought credits (15 -> 5)")
 ok(send().status_code == 402, "not enough credits: refused")
 with Session() as s:
     s.get(User, uid).credit_seconds = 100 * 60.0; s.commit()

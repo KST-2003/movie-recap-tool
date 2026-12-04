@@ -1145,10 +1145,17 @@ model) in the samples' layout: big face on top, people in the middle with warm /
 drawn poster. The Burmese title is checked (`is_burmese`): Gemini returned Khmer / Thai titles twice in tests, so a wrong one is asked again
 (`burmese_title`). Measured on the server (30 s Thai clip): ~35-45 s per poster with a warm GPU. Known: a source logo badge can still come along;
 the same actor can appear in the top face and the middle; a hard top edge when the face touches the frame top.
+**2026-12-04 (later): no movie subtitle on a poster.** A cut-out still showing burned-in subtitle text (wide text line, found by text DETECTION
+only: the reader skipped Burmese lines it could not read) is thrown away and the next frame is tried (`poster.prepare` returns None; `cast_for_poster`
+reads up to 12 frames per poster); subtitles are never blurred or kept. Progress percent per request (`data.progress`: frames 15, story 20-40, each
+poster +20; the app creeps between steps), finished requests listed in Profile -> My Thumbnails (`MyThumbnails.jsx`, last 40). **Price lowered 25 -> 10
+credits** (measured 0.6-0.74 THB per 3 posters on the GPU, ~2 THB with cold starts; 10 credits = 12.5-20 THB = ~85-95% margin; a Gemini-only fallback
+costs more, ~4 THB). Profile texts shortened, credits-per-minute line removed.
 Open: tune the layout on more clips (action, many characters, landscape sources), GPU cost per poster, admin cost view, history beyond the latest request, Burmese texts AI-written.
 
 ## 8. Changelog
 
+- 2026-12-04: thumbnails: cut-outs with movie subtitles skipped (other frame used), progress %, Profile -> My Thumbnails, 10 credits; Profile texts shortened.
 - 2026-12-04: Thumbnail posters use the REAL actors cut out of the video (YuNet faces, MODNet cut-out) over a GPU-drawn background; Burmese title checked.
 - 2026-12-04: Thumbnail Maker on the Presets page (3 posters from a video up to 30 min, caption or Burmese auto title, 25 credits, Nano Banana Pro then backups; GPU hook ready).
 - 2026-12-04: Free activation lasts one month (500 THB a month, 10 credits that expire with it, key removed at month end); a paid plan that ends becomes a non-activated Free account that can use bought credits; no grace days or suspension (trial logins still close).

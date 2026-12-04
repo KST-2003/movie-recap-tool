@@ -39,7 +39,7 @@ function PresetCard({ p, onUse, onEdit, onDelete, badge }) {
   );
 }
 
-export default function PresetsPage({ apiBase, onUse, active = true }) {
+export default function PresetsPage({ apiBase, onUse, active = true, onThumbs }) {
   const { tr, trs } = useI18n();
   const [data, setData] = useState(null);       // { max, mine, shared }
   const [editing, setEditing] = useState(null);  // null | 'new' | preset
@@ -88,7 +88,7 @@ export default function PresetsPage({ apiBase, onUse, active = true }) {
 
       <section className="space-y-3" data-testid="thumbnails-soon">
         <h2 className="text-sm font-semibold text-ink">{tr('Thumbnails')}</h2>
-        <ThumbnailMaker apiBase={apiBase} />
+        <ThumbnailMaker apiBase={apiBase} onOpenAll={onThumbs} />
         <div className="space-y-2 rounded-2xl border border-violet-100 bg-white/60 p-4">
           <p className="text-xs text-ink-soft">{tr('The style we aim for:')}</p>
         <ThumbnailSamples />

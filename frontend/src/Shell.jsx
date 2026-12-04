@@ -172,7 +172,7 @@ export default function Shell({ view, setView, account, onLogout, onDeleteAccoun
   }, [open]);
   const trial = !!account?.is_trial;
   const left = account && !trial ? Math.floor(account.remaining_seconds / 60) : null;   // trial: time per device instead
-  const navOn = (key) => view === key || (key === 'profile' && view === 'usage');   // the usage details belong to the profile
+  const navOn = (key) => view === key || (key === 'profile' && (view === 'usage' || view === 'thumbs'));   // the usage details belong to the profile
   const initial = (account?.email || '?').slice(0, 1).toUpperCase();
 
   return (
