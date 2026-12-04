@@ -1169,6 +1169,8 @@ render time of a 10-min auto-zoom video.
 
 ## 8. Changelog
 
+- 2026-12-04: YouTube / TikTok links: at most 720p; videos up to 30 min downloaded whole and cut here (the time-range mode took 6-10 min on the server; `LINK_WHOLE_SECONDS`). Deno (YouTube's JS runtime for yt-dlp) NOT installed yet: needs the owner's go-ahead.
+
 - 2026-12-04: uploads carry the device-render test result (`params.device_check`: on / unticked / unsupported / checking + reason, fps, cores, memory), shown in admin Video details, so a server render can be explained.
 
 - 2026-12-04: the RedNote / YouTube / TikTok link field is shown in the phone app again (owner); Top up stays hidden in the app.

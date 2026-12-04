@@ -15,6 +15,7 @@ host lists), so a pasted address cannot make the server fetch anything else; the
 import html
 import json
 import os
+import subprocess
 import re
 import time
 import uuid
@@ -29,8 +30,13 @@ KEEP_SECONDS = int(os.getenv("LINK_KEEP_SECONDS", "7200"))      # a fetched file
 MAX_HOPS = 6
 SITE_HOSTS = {"YouTube": ("youtube.com", "youtu.be"), "TikTok": ("tiktok.com",)}      # fetched with yt-dlp
 SITE_EXTRACTORS = ["youtube", "tiktok", r"vm\.tiktok"]     # yt-dlp extractor names (single videos only, nothing else is loaded)
-SITE_FORMAT = ("bv*[vcodec^=avc1][height<=1080]+ba[ext=m4a]/b[vcodec^=avc1][height<=1080]/b[vcodec^=h264][height<=1080]/"
-               "b[ext=mp4][height<=1080]/b[height<=1080]/b")     # H.264 first: every browser and phone decodes it
+# H.264 first (every browser and phone decodes it), at most 720p (owner, 2026-12-04): the result is 720p by default and the phone downloads
+# the fetched file again for its preview, so 1080p only made both downloads ~2-3x bigger.
+SITE_FORMAT = ("bv*[vcodec^=avc1][height<=720]+ba[ext=m4a]/b[vcodec^=avc1][height<=720]/b[vcodec^=h264][height<=720]/"
+               "b[ext=mp4][height<=720]/b[height<=720]/b")
+# A video up to this long is downloaded WHOLE (fast: plain HTTP in pieces) and then cut to the first minutes here; only longer ones use
+# yt-dlp's "download a time range" mode, which reads through ffmpeg and was ~5-10x slower on the server (a 10-min cut took 6-10 minutes).
+WHOLE_SECONDS = float(os.getenv("LINK_WHOLE_SECONDS", "1800"))
 
 
 class LinkError(Exception):
@@ -75,7 +81,8 @@ def _site_fetch(url: str, site: str, base: str, max_mb: int, max_seconds: float)
         debug = warning = error = staticmethod(lambda *a, **k: None)
     opts = {"quiet": True, "no_warnings": True, "noprogress": True, "noplaylist": True, "cachedir": False, "logger": Quiet,
             "allowed_extractors": SITE_EXTRACTORS, "format": SITE_FORMAT, "merge_output_format": "mp4",
-            "outtmpl": base + ".%(ext)s", "socket_timeout": 25, "retries": 2, "fragment_retries": 2, "max_filesize": limit}
+            "outtmpl": base + ".%(ext)s", "socket_timeout": 25, "retries": 2, "fragment_retries": 2, "max_filesize": limit,
+            "http_chunk_size": 10 * 1024 * 1024}   # ranged requests: YouTube throttles one long request
     made = lambda: [os.path.join(os.path.dirname(base), n) for n in os.listdir(os.path.dirname(base))
                     if n.startswith(os.path.basename(base) + ".")]
     try:
@@ -87,8 +94,11 @@ def _site_fetch(url: str, site: str, base: str, max_mb: int, max_seconds: float)
             raise LinkError(f"Live {site} videos cannot be fetched. Please upload the video file instead.")
         duration = float(info.get("duration") or 0)
         cut = bool(max_seconds and duration > max_seconds + 5)
-        if cut:      # a long video: fetch only the part we will use (the upload rule keeps the first minutes anyway)
+        trim_here = cut and duration <= WHOLE_SECONDS
+        if cut and not trim_here:   # a very long video: fetch only the part we will use (slow, but never the whole film)
             opts["download_ranges"] = yt_dlp.utils.download_range_func(None, [(0, max_seconds + 2)])
+        elif trim_here:
+            opts["max_filesize"] = None   # the whole file may be bigger than the limit before it is cut; checked after cutting
         else:
             size = info.get("filesize") or info.get("filesize_approx") or 0
             if size > limit:
@@ -98,6 +108,14 @@ def _site_fetch(url: str, site: str, base: str, max_mb: int, max_seconds: float)
         files = [p for p in made() if not p.endswith((".part", ".ytdl"))]
         if not files or os.path.getsize(files[0]) < 10_000:
             raise LinkError(f"{site} did not give the video file. Please upload the video file instead.")
+        if trim_here:   # keep the first minutes only (stream copy: seconds, no re-encoding)
+            short = base + ".cut.mp4"
+            res = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", files[0], "-t", f"{max_seconds + 2:.1f}", "-map", "0:v:0", "-map", "0:a:0?",
+                                  "-c", "copy", "-movflags", "+faststart", short], capture_output=True, timeout=300)
+            if res.returncode != 0 or not os.path.exists(short) or os.path.getsize(short) < 10_000:
+                raise LinkError(f"{site} did not give the video file. Please upload the video file instead.")
+            os.remove(files[0])
+            files = [short]
         size = os.path.getsize(files[0])
         if size > limit:
             raise LinkError(f"This video is larger than {max_mb} MB.")
