@@ -23,6 +23,7 @@ import TopUpPage from './TopUpPage.jsx';
 import PresetsPage from './PresetsPage.jsx';
 import FaqPage from './FaqPage.jsx';
 import DeleteAccountDialog from './DeleteAccountDialog.jsx';
+import GoogleButton from './GoogleButton.jsx';
 import PresetPicker from './PresetPicker.jsx';
 import PostBanner from './PostBanner.jsx';
 import { LangSwitch, useI18n } from './i18n.jsx';
@@ -131,7 +132,20 @@ function AuthScreen({ onAuth, notice }) {
   const [signup, setSignup] = useState(false);   // "Create account": a Free-plan account on the user's own Gemini key
   const [canSignup, setCanSignup] = useState(false);
   const [password2, setPassword2] = useState('');
-  useEffect(() => { axios.get(`${API_BASE}/api/auth/options`).then((r) => setCanSignup(!!r.data.free_signup)).catch(() => {}); }, []);
+  const [googleId, setGoogleId] = useState(null);   // the Web client ID: no ID = no Google button (backend/google_login.py)
+  useEffect(() => { axios.get(`${API_BASE}/api/auth/options`).then((r) => { setCanSignup(!!r.data.free_signup); setGoogleId(r.data.google_client_id || null); }).catch(() => {}); }, []);
+  const google = async (idToken) => {
+    setBusy(true); setError('');
+    try {
+      const device = (await nativeDeviceId()) || deviceId();
+      const { data } = await axios.post(`${API_BASE}/api/auth/google`, { id_token: idToken, device_id: device, referral_code: referral.trim() || null });
+      onAuth(data);
+    } catch (err) {
+      setError(trs(err.response?.data?.detail) || tr('Could not reach the server.'));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -172,6 +186,12 @@ function AuthScreen({ onAuth, notice }) {
         <input className={`${input} font-mono uppercase placeholder:font-sans placeholder:normal-case`} type="text" autoCapitalize="characters" spellCheck={false} maxLength={40}
           placeholder={tr('Referral code (optional)')} value={referral} onChange={(e) => setReferral(e.target.value)} />
         {error && <p className="rounded-2xl bg-rose-50 px-3 py-2 text-sm text-rose-600 animate-pop">{error}</p>}
+        {googleId && (canSignup || !signup) && (
+          <div className={busy ? 'pointer-events-none opacity-50' : ''}>
+            <GoogleButton clientId={googleId} onToken={google} text={signup ? 'signup_with' : 'continue_with'} />
+            <div className="mt-4 flex items-center gap-3 text-[11px] text-ink-faint" aria-hidden="true"><span className="h-px flex-1 bg-violet-100" />{tr('or')}<span className="h-px flex-1 bg-violet-100" /></div>
+          </div>
+        )}
         <button disabled={busy} className="btn-candy animate-shimmer w-full py-3 rounded-2xl font-semibold text-white shadow-pop hover:-translate-y-0.5 disabled:opacity-50">{busy ? '…' : tr(signup ? 'Create account' : 'Log in')}</button>
         <p className="text-center text-xs text-ink-faint">{tr(signup ? 'Remember your password: if you forget it, ask the admin for a new one.' : (canSignup ? 'Forgot your password? Ask the admin for a new one.' : 'Your username and password are given to you by the admin.'))}</p>
         {canSignup && (
@@ -1114,7 +1134,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   return (
     <Shell view={view} setView={setView} menuOpen={menuOpen} onMenuChange={setMenuOpen} account={account} onLogout={() => logout()} onDeleteAccount={() => setShowDelete(true)}
       onInvite={makeInvite}>
-      {showDelete && <DeleteAccountDialog apiBase={API_BASE} onClose={() => setShowDelete(false)} onDeleted={() => { setShowDelete(false); logout(tr('Your account was deleted. Thank you for using Recat.')); }} />}
+      {showDelete && <DeleteAccountDialog apiBase={API_BASE} noPassword={account?.google?.connected && account?.google?.has_password === false} onClose={() => setShowDelete(false)} onDeleted={() => { setShowDelete(false); logout(tr('Your account was deleted. Thank you for using Recat.')); }} />}
       {splash && <Splash onDone={() => setSplash(false)} />}
       {dragOver && view === 'create' && (
         <div className="fixed inset-0 z-50 pointer-events-none flex items-center justify-center bg-ink/80 p-6 text-white">
@@ -1405,6 +1425,70 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
           </div>
 
           <div className={stepCls(3)}>
+          {/* What kind of video is this? */}
+          <div className="rounded-2xl border border-violet-100 bg-violet-50/30 p-4 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {[['recap', tr('Recap video'), tr('One narrator voice')], ['full', tr('Full movie / drama'), tr('A voice for each character')]].map(([k, title, sub]) => {
+                const on = filmMode === k;
+                return (
+                  <button
+                    key={k} type="button" onClick={() => setFilmMode(k)} aria-pressed={on}
+                    className={`group flex sm:flex-col items-center sm:text-center gap-4 sm:gap-3 rounded-2xl px-4 py-5 sm:py-6 text-left border-2 transition-all duration-300 ease-out active:scale-[0.98] ${on
+                      ? 'border-violet-400 bg-violet-500/25 shadow-[0_8px_30px_-8px_rgba(139,92,246,0.45)] sm:-translate-y-0.5'
+                      : 'border-violet-200 bg-violet-50/50 hover:border-violet-300 hover:bg-violet-50'}`}
+                  >
+                    <span className={`shrink-0 transition-transform duration-300 ease-out ${on ? 'scale-110 -rotate-3' : 'group-hover:scale-105'}`}>
+                      {k === 'recap' ? <RecapIcon /> : <MovieIcon />}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-base font-bold text-ink">{title}</span>
+                      <span className={`block text-xs mt-0.5 transition-colors duration-300 ${on ? 'text-violet-600' : 'text-ink-soft'}`}>{sub}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="text-sm text-ink-soft">
+                <div className="flex gap-4 flex-wrap">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input type="radio" name="outputKind" checked={outputKind === 'dub'} onChange={() => setOutputKind('dub')} className="accent-violet-500" />
+                    {tr('Burmese voice-over + subtitles')}
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input type="radio" name="outputKind" checked={outputKind === 'voice'} onChange={() => setOutputKind('voice')} className="accent-violet-500" />
+                    {tr('Burmese voice-over only (no subtitles)')}
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input type="radio" name="outputKind" checked={outputKind === 'subtitles'} onChange={() => setOutputKind('subtitles')} className="accent-violet-500" />
+                    {tr('Burmese subtitles only (original sound stays)')}
+                  </label>
+                </div>
+            </div>
+            {filmMode === 'full' && (
+              <div className="space-y-3 text-sm text-ink-soft">
+                {outputKind !== 'subtitles' && (
+                  <>
+                    <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
+                      <span>{tr('Original music & sounds')}</span>
+                      <Select size="sm" className="w-full sm:w-auto min-w-0 sm:max-w-md" value={bgMode} onChange={setBgMode} options={[
+                        ...(separationOk ? [{ value: 'separate', label: tr('Keep music & sound effects, remove the original speech (recommended)') }] : []),
+                        { value: 'original', label: tr(separationOk ? 'Keep everything, lowered (original speech stays faintly audible)' : 'Keep everything, original sound quiet under the Burmese voice (recommended)') },
+                        { value: 'off', label: tr('Remove all original sound') }]} />
+                    </label>
+                    {!standard && !gpuVoice && (<label className="flex items-center gap-2 cursor-pointer">
+                      <input type="checkbox" checked={emotionOn} onChange={(e) => setEmotionOn(e.target.checked)} className="w-4 h-4 accent-violet-500" />
+                      {tr('Add emotion to the voices (angry, sad, scared…; a few key lines)')}
+                    </label>)}
+                  </>
+                )}
+              </div>
+            )}
+            <BgMusicPicker apiBase={API_BASE} value={bgMusic} onChange={setBgMusic} volume={bgMusicVolume} onVolume={setBgMusicVolume} />
+            {!bgMusic && (<label className="flex items-center gap-2 cursor-pointer text-sm text-ink-soft">
+              <input type="checkbox" checked={softMusic} onChange={(e) => setSoftMusic(e.target.checked)} className="w-4 h-4 accent-violet-500" />
+              {tr('Add a soft background tone (optional)')}
+            </label>)}
+          </div>
           {standardOk && (
             <div className="rounded-2xl border border-violet-100 bg-violet-50/30 p-4 space-y-2">
               <label className="block text-sm font-medium text-ink-soft">{tr('Voice quality')}</label>
@@ -1577,70 +1661,6 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
           )}
           </>)}
 
-          {/* What kind of video is this? */}
-          <div className="rounded-2xl border border-violet-100 bg-violet-50/30 p-4 space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {[['recap', tr('Recap video'), tr('One narrator voice')], ['full', tr('Full movie / drama'), tr('A voice for each character')]].map(([k, title, sub]) => {
-                const on = filmMode === k;
-                return (
-                  <button
-                    key={k} type="button" onClick={() => setFilmMode(k)} aria-pressed={on}
-                    className={`group flex sm:flex-col items-center sm:text-center gap-4 sm:gap-3 rounded-2xl px-4 py-5 sm:py-6 text-left border-2 transition-all duration-300 ease-out active:scale-[0.98] ${on
-                      ? 'border-violet-400 bg-violet-500/25 shadow-[0_8px_30px_-8px_rgba(139,92,246,0.45)] sm:-translate-y-0.5'
-                      : 'border-violet-200 bg-violet-50/50 hover:border-violet-300 hover:bg-violet-50'}`}
-                  >
-                    <span className={`shrink-0 transition-transform duration-300 ease-out ${on ? 'scale-110 -rotate-3' : 'group-hover:scale-105'}`}>
-                      {k === 'recap' ? <RecapIcon /> : <MovieIcon />}
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block text-base font-bold text-ink">{title}</span>
-                      <span className={`block text-xs mt-0.5 transition-colors duration-300 ${on ? 'text-violet-600' : 'text-ink-soft'}`}>{sub}</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="text-sm text-ink-soft">
-                <div className="flex gap-4 flex-wrap">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input type="radio" name="outputKind" checked={outputKind === 'dub'} onChange={() => setOutputKind('dub')} className="accent-violet-500" />
-                    {tr('Burmese voice-over + subtitles')}
-                  </label>
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input type="radio" name="outputKind" checked={outputKind === 'voice'} onChange={() => setOutputKind('voice')} className="accent-violet-500" />
-                    {tr('Burmese voice-over only (no subtitles)')}
-                  </label>
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input type="radio" name="outputKind" checked={outputKind === 'subtitles'} onChange={() => setOutputKind('subtitles')} className="accent-violet-500" />
-                    {tr('Burmese subtitles only (original sound stays)')}
-                  </label>
-                </div>
-            </div>
-            {filmMode === 'full' && (
-              <div className="space-y-3 text-sm text-ink-soft">
-                {outputKind !== 'subtitles' && (
-                  <>
-                    <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
-                      <span>{tr('Original music & sounds')}</span>
-                      <Select size="sm" className="w-full sm:w-auto min-w-0 sm:max-w-md" value={bgMode} onChange={setBgMode} options={[
-                        ...(separationOk ? [{ value: 'separate', label: tr('Keep music & sound effects, remove the original speech (recommended)') }] : []),
-                        { value: 'original', label: tr(separationOk ? 'Keep everything, lowered (original speech stays faintly audible)' : 'Keep everything, original sound quiet under the Burmese voice (recommended)') },
-                        { value: 'off', label: tr('Remove all original sound') }]} />
-                    </label>
-                    {!standard && !gpuVoice && (<label className="flex items-center gap-2 cursor-pointer">
-                      <input type="checkbox" checked={emotionOn} onChange={(e) => setEmotionOn(e.target.checked)} className="w-4 h-4 accent-violet-500" />
-                      {tr('Add emotion to the voices (angry, sad, scared…; a few key lines)')}
-                    </label>)}
-                  </>
-                )}
-              </div>
-            )}
-            <BgMusicPicker apiBase={API_BASE} value={bgMusic} onChange={setBgMusic} volume={bgMusicVolume} onVolume={setBgMusicVolume} />
-            {!bgMusic && (<label className="flex items-center gap-2 cursor-pointer text-sm text-ink-soft">
-              <input type="checkbox" checked={softMusic} onChange={(e) => setSoftMusic(e.target.checked)} className="w-4 h-4 accent-violet-500" />
-              {tr('Add a soft background tone (optional)')}
-            </label>)}
-          </div>
           </div>
 
           <div className={stepCls(4)}>

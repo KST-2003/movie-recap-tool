@@ -26,7 +26,7 @@ def check(cond, msg):
 
 
 c = TestClient(main.app, raise_server_exceptions=False)
-check(c.get("/api/auth/options").json() == {"free_signup": True}, "the login page is told that sign-up is open")
+check(c.get("/api/auth/options").json()["free_signup"] is True, "the login page is told that sign-up is open")
 r = c.post("/api/auth/signup", json={"username": "  Mg.Mg ", "password": "my-password-1", "device_id": "dev-a"}, headers={"X-Forwarded-For": "1.1.1.1"})
 body = r.json()
 check(r.status_code == 200 and body["token"] and body["email"] == "mg.mg", f"a new user signs up and is logged in at once ({r.status_code})")

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import PlanEndNotice from './PlanEndNotice.jsx';
 import GeminiKeyCard from './GeminiKeyCard.jsx';
+import GoogleButton from './GoogleButton.jsx';
 import axios from 'axios';
 import { LangSwitch, useI18n } from './i18n.jsx';
 import { isNative, nativeVersionLabel } from './native.js';
@@ -107,6 +108,38 @@ function Bar({ label, used, limit, unit }) {
   );
 }
 
+// Connect / disconnect Google sign-in (backend/google_login.py). Website only for now (the phone app needs a native plugin).
+function GoogleCard({ apiBase, info, onChanged, L }) {
+  const { trs } = useI18n();
+  const [clientId, setClientId] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  useEffect(() => { axios.get(`${apiBase}/api/auth/options`).then((r) => setClientId(r.data.google_client_id || null)).catch(() => {}); }, [apiBase]);
+  if (!info || isNative || (!clientId && !info.connected)) return null;
+  const run = async (fn) => {
+    setBusy(true); setMsg('');
+    try { await fn(); onChanged?.(); } catch (err) { setMsg(trs(err.response?.data?.detail) || L('Could not reach the server.', 'ဆာဗာသို့ မရောက်ပါ။')); } finally { setBusy(false); }
+  };
+  return (
+    <Card title={L('Google sign-in', 'Google ဖြင့် ဝင်ရောက်ခြင်း')}>
+      {info.connected ? (
+        <div className="space-y-2 text-sm" data-testid="google-connected">
+          <p className="text-ink">{L('Connected', 'ချိတ်ဆက်ထားသည်')}: <b>{info.email}</b></p>
+          {info.has_password
+            ? <button type="button" disabled={busy} onClick={() => run(() => axios.delete(`${apiBase}/api/auth/google/link`))} className="rounded-full px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50">{L('Disconnect Google', 'Google ချိတ်ဆက်မှု ဖြုတ်ရန်')}</button>
+            : <p className="text-xs text-ink-soft">{L('You log in with Google. To also log in with a password, ask the admin to set one.', 'သင် Google ဖြင့် ဝင်ပါသည်။ စကားဝှက်ဖြင့်လည်း ဝင်လိုပါက admin ကို စကားဝှက် သတ်မှတ်ပေးရန် ပြောပါ။')}</p>}
+        </div>
+      ) : (
+        <div className={`space-y-2 ${busy ? 'pointer-events-none opacity-50' : ''}`}>
+          <p className="text-xs text-ink-soft">{L('Connect your Google account to log in with it next time.', 'နောက်တစ်ကြိမ် Google ဖြင့် ဝင်နိုင်ရန် သင့် Google အကောင့်ကို ချိတ်ဆက်ပါ။')}</p>
+          <GoogleButton clientId={clientId} text="continue_with" onToken={(tok) => run(() => axios.post(`${apiBase}/api/auth/google/link`, { id_token: tok }))} />
+        </div>
+      )}
+      {msg && <p className="mt-2 rounded-2xl bg-rose-50 px-3 py-2 text-xs text-rose-600">{msg}</p>}
+    </Card>
+  );
+}
+
 export default function ProfilePage({ apiBase, account, active = true, refreshKey, onUsage, onThumbs, onHelp, onLogout, onDeleteAccount, onInvite, onAccountChanged, children }) {
   const { tr, lang } = useI18n();
   const my = lang === 'my';
@@ -178,6 +211,8 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
       )}
 
       {/* Free plan: the user's own Gemini API key (shown only when the server says it is needed) */}
+      {account?.google && <GoogleCard apiBase={apiBase} info={account.google} onChanged={onAccountChanged} L={L} />}
+
       {account?.gemini_key && <GeminiKeyCard apiBase={apiBase} info={account.gemini_key} onChanged={onAccountChanged} />}
 
       {/* limits */}

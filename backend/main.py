@@ -24,6 +24,7 @@ import auth
 import plans
 import plan_credits
 import ratelimit
+import google_login
 from admin import router as admin_router, settings as runtime_settings
 import capacity
 import eta
@@ -44,7 +45,7 @@ import credits
 from common import media_duration, real_media_duration, tts_provider
 from guard import RequestGuard
 from db import ended as db_ended
-from db import Job, PreviewRequest, Session, User, admission_session, active_jobs, failure_wait_seconds, keeps_minutes, month_start, refund_credit, user_role, used_seconds_month, used_seconds_today, utcnow
+from db import AuditLog, Job, PreviewRequest, Session, User, admission_session, active_jobs, failure_wait_seconds, keeps_minutes, month_start, refund_credit, user_role, used_seconds_month, used_seconds_today, utcnow
 from voices import VOICES, VOICE_NAMES
 
 import logging
@@ -219,7 +220,7 @@ USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._@+-]{2,63}$")   # same rule as admi
 @app.get("/api/auth/options")
 def auth_options():
     """What the login page offers (no login needed)."""
-    return {"free_signup": FREE_SIGNUP}
+    return {"free_signup": FREE_SIGNUP, "google_client_id": google_login.WEB_CLIENT_ID or None}   # no ID = no Google button
 
 
 @app.post("/api/auth/signup")
@@ -260,6 +261,107 @@ def signup(body: SignUp, request: Request):
         print(f"[signup] new Free account {name} (user {user.id})", flush=True)
     return {"token": auth.make_token(user, device_id), "device_id": device_id, "email": user.email, "is_admin": False, "is_superadmin": False,
             "role": "user", "is_trial": False, **_quota(user), **_plan_view(user, device_id, auth.client_ip(request))}
+
+
+class GoogleBody(BaseModel):
+    id_token: str = Field(..., max_length=4096)
+    device_id: str | None = None
+    referral_code: str | None = Field(None, max_length=40)
+
+
+@app.post("/api/auth/google")
+def google_auth(body: GoogleBody, request: Request):
+    """Sign up or log in with Google (google_login.py has the rules). Same answer as /api/auth/login (+ new_account)."""
+    ip = auth.client_ip(request)
+    wait = ratelimit._store.take(f"google:ip:{ip}", *google_login.PER_IP)
+    if wait:
+        raise HTTPException(status_code=429, detail="Too many attempts. Please wait a few minutes and try again.", headers={"Retry-After": str(wait)})
+    g = google_login.verify(body.id_token)
+    created = False
+    with Session() as s:
+        user = s.execute(select(User).where(User.google_sub == g["sub"])).scalar_one_or_none()
+        if user is None:
+            if s.execute(select(User).where(User.email == g["email"])).scalar_one_or_none():   # never linked by email (takeover)
+                raise HTTPException(status_code=409, detail=google_login.EMAIL_EXISTS)
+            ratelimit.register_attempt(ip)   # the same budget as "Create account"
+            if not FREE_SIGNUP:
+                raise HTTPException(status_code=403, detail="Sign-ups are closed.")
+            if runtime_settings.maintenance():
+                raise HTTPException(status_code=503, detail="We're temporarily not accepting new work. Please try again later.")
+            ref = None
+            if (body.referral_code or "").strip():
+                ref = referrals.find_active(s, body.referral_code)
+                if ref is None:
+                    raise HTTPException(status_code=400, detail=referrals.INVALID)
+            daily, monthly, devices = plans.limits_for("free")
+            user = User(email=g["email"][:255], password_hash=google_login.random_password_hash(), daily_minutes=daily, monthly_minutes=monthly,
+                        device_limit=devices, plan="free", google_sub=g["sub"], google_email=g["email"], password_login=False)
+            if ref is not None:
+                referrals.attach(user, ref)
+            s.add(user)
+            s.flush()
+            created = True
+            print(f"[signup] new Free account {user.email} with Google (user {user.id})", flush=True)
+        else:
+            if user.is_admin:   # admin accounts sign in with their password only
+                raise HTTPException(status_code=403, detail="Admin accounts sign in with their username and password.")
+            if user.status != "active":
+                raise HTTPException(status_code=403, detail=auth.STATUS_MESSAGES.get(user.status, "Account unavailable."))
+            if auth.expired(user):
+                raise HTTPException(status_code=403, detail=auth.EXPIRED_MESSAGE)
+            if (body.referral_code or "").strip() and not user.referral_code_id:
+                referrals.use_on_login(s, user, body.referral_code)
+            user.google_email = g["email"]
+        device_id = auth.clean_device_id(body.device_id)
+        auth.register_device(s, user, device_id, request)
+        s.commit()
+    return {"token": auth.make_token(user, device_id), "device_id": device_id, "email": user.email, "is_admin": False, "is_superadmin": False,
+            "role": "user", "is_trial": bool(user.is_trial), "new_account": created,
+            **_quota(user), **_plan_view(user, device_id, auth.client_ip(request))}
+
+
+class GoogleLinkBody(BaseModel):
+    id_token: str = Field(..., max_length=4096)
+
+
+@app.post("/api/auth/google/link")
+def google_link(body: GoogleLinkBody, user: User = Depends(auth.current_user)):
+    """Connect Google to the signed-in account (Profile), so it can also log in with Google."""
+    if user.is_admin or user.is_trial:
+        raise HTTPException(status_code=400, detail="This account cannot use Google sign-in.")
+    wait = ratelimit._store.take(f"google:user:{user.id}", 10, 900)
+    if wait:
+        raise HTTPException(status_code=429, detail="Too many attempts. Please wait a few minutes and try again.", headers={"Retry-After": str(wait)})
+    g = google_login.verify(body.id_token)
+    with Session() as s:
+        other = s.execute(select(User).where(User.google_sub == g["sub"])).scalar_one_or_none()
+        if other is not None and other.id != user.id:
+            raise HTTPException(status_code=409, detail=google_login.TAKEN)
+        u = s.get(User, user.id)
+        u.google_sub, u.google_email = g["sub"], g["email"]
+        s.add(AuditLog(admin_id=u.id, admin_email=u.email, action="user.google", target_type="user", target_id=str(u.id), target_label=u.email,
+                       details={"connected": True, "google_email": g["email"]}))
+        s.commit()
+        return _google_view(u)
+
+
+@app.delete("/api/auth/google/link")
+def google_unlink(user: User = Depends(auth.current_user)):
+    with Session() as s:
+        u = s.get(User, user.id)
+        if not u.google_sub:
+            return _google_view(u)
+        if not u.password_login:
+            raise HTTPException(status_code=409, detail=google_login.LAST_METHOD)
+        s.add(AuditLog(admin_id=u.id, admin_email=u.email, action="user.google", target_type="user", target_id=str(u.id), target_label=u.email,
+                       details={"connected": False, "google_email": u.google_email}))
+        u.google_sub = u.google_email = None
+        s.commit()
+        return _google_view(u)
+
+
+def _google_view(user: User) -> dict:
+    return {"connected": bool(user.google_sub), "email": user.google_email if user.google_sub else None, "has_password": bool(user.password_login)}
 
 
 @app.post("/api/auth/login")
@@ -307,6 +409,8 @@ def _plan_view(user: User, device_id: str | None, ip: str) -> dict:
     """The user's plan and, on a trial (shared) account, the seconds left on THIS device (and on this network today)."""
     plan = plans.plan_of(user)
     out = {"plan": plan}
+    if not user.is_admin and not user.is_trial:
+        out["google"] = _google_view(user)   # Profile: connect / disconnect Google; accounts made with Google have no password of their own
     if db_ended(user) and not plans.is_shared(user):   # the paid plan's end date passed: a Free account (not activated) until renewed
         out.update({"plan_ended": True, "paid_plan": user.plan or "pro"})
     if plans.is_shared(user):   # trial (shared) login: seconds per device ("free" = the device's time left)
@@ -406,7 +510,8 @@ def plan_list(user: User = Depends(auth.current_user)):
 
 
 class DeleteAccountBody(BaseModel):
-    password: str = Field(max_length=200)
+    password: str = Field("", max_length=200)
+    confirm: bool = False   # accounts made with Google have no password of their own: they confirm instead (google_login.py)
 
 
 @app.delete("/api/account")
@@ -423,7 +528,10 @@ def delete_my_account(body: DeleteAccountBody, user: User = Depends(auth.current
             raise HTTPException(status_code=404, detail="Unknown user")
         if u.is_admin or u.is_superadmin:
             raise HTTPException(status_code=400, detail="Admin accounts are deleted by the owner. Please contact them.")
-        if len(body.password) > ratelimit.MAX_PASSWORD_CHARS or not auth.verify_password(body.password, u.password_hash):
+        if not u.password_login:
+            if not body.confirm:
+                raise HTTPException(status_code=400, detail="Please confirm that you want to delete your account.")
+        elif len(body.password) > ratelimit.MAX_PASSWORD_CHARS or not auth.verify_password(body.password, u.password_hash):
             raise HTTPException(status_code=403, detail="That password is not correct.")
         ratelimit.password_check_ok(check)
         jobs, topups, files, slips = purge_user_data(s, u, "A video is still being made. Cancel it or wait until it finishes, then delete your account.")

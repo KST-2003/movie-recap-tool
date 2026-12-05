@@ -768,6 +768,29 @@ Only on the owner's explicit go-ahead: it changes what EVERY installed app (iOS 
 - **Plan end**: `db.GRACE_DAYS`, `grace_until`, `in_grace` removed; `db.expired` = trial only (`EXPIRED_MESSAGE` "This trial account has ended."). Users list chip "plan ended <d> · now Free"; Manage shows "Activated · Active until <d>". `/api/gemini-key` + `me.gemini_key` carry `active_until`, `activation_credits`. Yellow box (`PlanEndNotice`) 7 days before a paid plan ends AND before the Free month ends.
 - Texts updated: FAQ, Profile policy, Create notice, key card, admin, website Pricing (Free 500 THB / month) + Terms, Burmese policy markdown + PDF (`docs/Recat_Studio_User_Policy_Guidelines_MM.pdf`, Markdown -> HTML with Noto Sans Myanmar -> Chrome `--print-to-pdf`). Tests: `test_user_keys.py` (section 7 = monthly rule), `test_expiry.py`, `test_credits.py`, `test_signup.py`, `planEndNotice.test.jsx`. NOT verified in a browser.
 
+### Sign up / log in with Google (owner, 2026-12-05, BUILT; OFF until the owner sets GOOGLE_CLIENT_ID)
+Ported from the owner's Laravel app (`backend/google_login.py`). The page sends ONLY Google's ID token to `POST /api/auth/google {id_token,
+device_id, referral_code}`; the backend checks it with `google-auth` (already installed with google-genai, no new package): audience must be
+`GOOGLE_CLIENT_ID` (Web client) or one of `GOOGLE_EXTRA_CLIENT_IDS` (iOS / Android clients, comma list), issuer Google, `email_verified` true
+(else 422). Users are found by `users.google_sub` (unique index `uq_users_google_sub`), NEVER by email: a Google email that is already a
+login name here = 409 "log in with your password and connect Google from Profile" (no takeover). A new Google user = a normal Free account
+(same rules as Create account: `FREE_SIGNUP`, maintenance, 10 an hour per IP, optional referral code), login name = the Google email, a
+random password (`users.password_login` False). Same answer as the password login (+ `new_account`). Refused: admin accounts (password only),
+suspended / banned / deactivated, ended trials. 20 Google logins / 15 min per IP (`GOOGLE_LOGIN_PER_IP`). Profile card "Google sign-in":
+connect (`POST /api/auth/google/link`, 409 if that Google account belongs to another user) / disconnect (`DELETE`, 409 when Google is the
+only way in; an admin password reset sets `password_login` True). A Google-only account deletes itself with a tick instead of a password
+(`DELETE /api/account {confirm: true}`, store rule). Audit `user.google`; admin user rows carry `google_email`. `/api/auth/options` gives
+`google_client_id` (none = no button); `/me` + login carry `google {connected, email, has_password}`.
+Website: Google Identity Services button (`frontend/src/GoogleButton.jsx`, script `accounts.google.com/gsi/client?hl=en|my`, popup mode),
+checked in headless Chrome with a placeholder client ID (button drawn, English). **Phone app: NOT built** (Google blocks its sign-in page in
+an app's web view): needs a native plugin (e.g. `@capgo/capacitor-social-login`), iOS + Android OAuth clients (one Android client per SHA-1:
+debug, upload key, Play app signing), the iOS URL scheme, and a new store build; until then the button is hidden in the app (`isNative`).
+**Owner's steps to switch it on (website):** Google Cloud console (project `recaptool-514214` or a new one) -> OAuth consent screen (External,
+scopes openid / email / profile, app name, support email, privacy policy URL) -> Credentials -> OAuth client ID, type Web application,
+Authorised JavaScript origins `https://movie-recap.bronicon.co` (+ `http://localhost:3000` for testing; no redirect URI needed for the popup)
+-> put the client ID in the server `.env` as `GOOGLE_CLIENT_ID=...` and restart. Publish the consent screen (Testing mode = only listed
+test users can sign in). Test: `test_google_login.py` (24 checks, Google faked), `src/googleLogin.test.jsx`.
+
 ### Plan credits frozen at the plan's end, bought credits separate (owner, 2026-12-05, BUILT)
 `backend/plan_credits.py`. Three kinds of credits: **bought** (top-ups: never expire, never frozen, usable any time, also on a Free account
 that is not activated, on our key), **activation** (the Free month's 10, spent first, removed at the month end), **plan** (what a Plus / Pro
@@ -1237,6 +1260,7 @@ render time of a 10-min auto-zoom video.
 
 ## 8. Changelog
 
+- 2026-12-05: sign up / log in with Google on the website (off until GOOGLE_CLIENT_ID is set; phone app needs a native plugin); Profile connect / disconnect; step 3 shows Recap / Full movie before Voice quality.
 - 2026-12-05: Tools header pinned while scrolling (overflow-x clip, phone top bar sticky again); poster description box removed; Gemini key card shortened.
 - 2026-12-05: user app "Presets" becomes "Tools" (presets, thumbnails, voice clone, sound library); admin sidebar scrolls without a scroll bar, red Jobs (in progress) and Users (new since last view) badges.
 - 2026-12-05: background music library (12 CC0 tracks by mood, preview, volume) mixed under server and device renders; licence record docs/bg-music-licenses.md.

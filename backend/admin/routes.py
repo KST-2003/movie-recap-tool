@@ -27,7 +27,7 @@ from db import STATUSES as USER_STATUSES, add_months, ended, expired, AuditLog, 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 STATUSES = ("queued", "running", "done", "error", "cancelled")
 AUDIT_ACTIONS = ("user.create", "user.update", "user.device", "topup.approve", "topup.reject", "credit.adjust", "job.cancel", "settings.update",
-                 "user.delete", "user.self_delete", "post.create", "post.update", "post.delete", "preset.create", "preset.update", "preset.delete",
+                 "user.delete", "user.self_delete", "user.google", "plan.end", "post.create", "post.update", "post.delete", "preset.create", "preset.update", "preset.delete",
                  "unlock.approve", "unlock.reject", "referral.create", "referral.update", "referral.delete", "referral.use", "free.lapse")
 USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._@+-]{2,63}$")
 PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789"   # no 0/O/1/l/I: easy to read out or type from a message
@@ -238,7 +238,7 @@ def _user_row(u: User, used_seconds: float, month_seconds: float = 0.0, devices:
             "last_device": last.name if last else None, "last_browser": last.browser if last else None, "last_os": last.os if last else None,
             "created_at": _iso(u.created_at), "used_minutes_today": round(used_seconds / 60, 1),
             "used_minutes_month": round(month_seconds / 60, 1), "referral": referral,
-            "has_referral": bool(u.referral_code_id)}   # true even when `referral` is hidden from this admin (another admin's code)
+            "has_referral": bool(u.referral_code_id), "google_email": u.google_email if u.google_sub else None}   # true even when `referral` is hidden from this admin (another admin's code)
 
 
 @router.get("/users")
@@ -497,6 +497,7 @@ def patch_user(user_id: int, body: UserPatch, admin: User = Depends(require_admi
             user.gemini_key_editable = bool(body.key_change)
         if body.password is not None:
             user.password_hash = auth.hash_password(body.password)
+            user.password_login = True   # the user now has a password: Google can be disconnected (google_login.py)
             changes["password_reset"] = True   # the password itself is never stored in the log
         if (user.held_credit_seconds or 0) > 0 and not user.is_admin and not user.is_trial and (
                 user_keys_mod.activated(user) or ((user.plan or "pro") in ("plus", "pro") and not ended(user))):
@@ -597,6 +598,7 @@ def reset_password(user_id: int, admin: User = Depends(require_admin)):
         _guard_target(admin, user)
         password = make_password()
         user.password_hash = auth.hash_password(password)
+        user.password_login = True   # the user now has a password: Google can be disconnected (google_login.py)
         _audit(s, admin, "user.update", "user", user.id, user.email, {"password_reset": True})
         s.commit()
     return {"username": user.email, "password": password}
