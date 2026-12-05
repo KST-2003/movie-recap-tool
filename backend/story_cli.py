@@ -1,7 +1,7 @@
 """Story Recap, phase 1: command-line prototype (see story_recap.py).
 
     cd backend
-    python story_cli.py path/to/clip.mp4 --minutes 3 --voice-quality standard --voice su --out ../story_out/
+    python story_cli.py path/to/clip.mp4 --minutes 3 --voice zayar --out ../story_out/
     python story_cli.py clip.mp4 --out ../story_out/ --redo script          # redo one step (and every step after it)
     python story_cli.py clip.mp4 --out ../story_out/ --dry-run              # fake Gemini + fake voice, no network
 
@@ -17,8 +17,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Raw drama / film clip -> Burmese narrated story recap (prototype).")
     ap.add_argument("clip")
     ap.add_argument("--minutes", type=float, default=3.0, help="target recap length")
-    ap.add_argument("--voice-quality", choices=["standard", "premium"], default="standard")
-    ap.add_argument("--voice", default="su", help="'su' = default voice of the quality; or Kore, nara:shoon, 'Hla Hla', Charon ...")
+    ap.add_argument("--voice", default="su", help="a Nara voice: 'Hla Hla' (shoon), 'Nwe Nwe' (thazin), Zayar (ko-banyar), Kaung (htet-myat); su = Hla Hla")
     ap.add_argument("--out", default="../story_out/")
     ap.add_argument("--names", help="JSON file: character id -> name")
     ap.add_argument("--redo", choices=["prepare", "watch", "plan", "script", "check", "voice", "fit", "edit", "render"])
@@ -33,6 +32,12 @@ def main(argv=None):
     for key, sub in (("DATA_DIR", "data"), ("OUTPUT_DIR", "outputs"), ("UPLOAD_DIR", "uploads")):
         os.environ[key] = os.path.join(work, sub)
     os.environ.pop("DATABASE_URL", None)
+    if not os.environ.get("NARA_MODEL_DIR"):   # the Nara voice models: the app's own copy, else the research download
+        here = os.path.dirname(os.path.abspath(__file__))
+        for cand in (os.path.join(here, "data", "models", "nara-mini-v1"), os.path.join(here, "..", "research", "models", "nara-mini-v1")):
+            if os.path.isdir(os.path.join(cand, "onnx")):
+                os.environ["NARA_MODEL_DIR"] = os.path.abspath(cand)
+                break
     if args.dry_run:
         os.environ["TTS_PROVIDER"] = "fake"
         for k in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "ANTHROPIC_API_KEY", "AZURE_SPEECH_KEY", "AZURE_FREE_SPEECH_KEY",
@@ -45,14 +50,14 @@ def main(argv=None):
     if args.names:
         with open(args.names, encoding="utf-8") as f:
             names = json.load(f)
-    run = story_recap.StoryRun(args.clip, out, minutes=args.minutes, quality=args.voice_quality, voice=args.voice, names=names,
+    run = story_recap.StoryRun(args.clip, out, minutes=args.minutes, voice=args.voice, names=names,
                                soft_tone=args.soft_tone, dry_run=args.dry_run, redo=args.redo, resolution=args.resolution)
     summary = run.run()
     r = summary["result"]
     print(f"\nDone in {summary['run_seconds']}s: {r['video']} ({r['seconds']}s, {r['lines']} lines, {r['captions']} captions)")
     print(f"  {r['chars_per_second_speech']} characters per second of speech (reference recap ~{r['reference_chars_per_second']:.0f}), "
           f"longest gap {r['max_gap']}s, picture sped up {r['sped_up_picture']} / slowed {r['slowed_picture']} / frozen {r['frozen']}")
-    print(f"  Gemini text requests: {summary['requests']}, cost: {summary['cost']}")
+    print(f"  Gemini text requests: {summary['requests']}, cost: {summary['cost']}  (voice: Nara on this computer, no cost)")
     if summary["doubtful_lines"]:
         print(f"  still doubtful after the fact check: {len(summary['doubtful_lines'])} (see check.json)")
     for w in summary["timeline_warnings"]:

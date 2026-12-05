@@ -872,7 +872,17 @@ into unused footage (never into a neighbour), then picture speed 0.85-1.20, then
 `MAX_SPEEDUP_CAP`); the narration is NEVER cut: if nothing else fits the frame is held longer with a warning) -> render
 (`recap_engine.render`, server path, source subtitles detected + blurred, original sound off, `--soft-tone` optional, `recap.mp4`, `recap.srt`,
 `summary.json` with run time, step times, requests, token usage, cost from `usage.py`, characters per second vs the ~22 of the reference recap).
-Voice tempo `STORY_VOICE_TEMPO` 1.5 (capped by `MAX_SPEEDUP_CAP`), gap after each line `STORY_LINE_GAP` 0.25 s. Text model = `gemini_dub.MODEL`
+Voice tempo `STORY_VOICE_TEMPO` 1.5 (capped by `MAX_SPEEDUP_CAP`), gap after each line `STORY_LINE_GAP` 0.25 s.
+**Owner's rules (2026-12-06):** story mode is voiced ONLY with the 4 Nara voices (our CPU, no voice cost; no Azure, no Gemini voice; `--voice`
+Hla Hla / Nwe Nwe / Zayar / Kaung, su = Hla Hla; the CLI finds the models in `backend/data/models` or `research/models` unless `NARA_MODEL_DIR`
+is set), on our Gemini key, cheap settings: video watched at 0.5 frames a second (`STORY_WATCH_FPS`), one fix round after the fact check
+(`STORY_CHECK_ROUNDS`). `voice_bakeoff.py` is Nara only (free).
+**First real run (2026-12-06, `samples/fullmovie.mp4`, 2:49, target 1.5 min, Hla Hla):** 80 s on the M2, 4 Flash-Lite requests, **0.25 THB**.
+Story understood correctly; spoken style good; 21.4 chars/s of speech (reference ~22); gaps 0.25 s. Problems: only 7 coarse scenes (one 59 s)
+and the planner returned 5 beats instead of 15 (21.6 s video instead of ~90 s); the script SPOKE internal ids ("C5", "C1"), the fact check
+missed it. Fixed after it (not yet re-run): the watch prompt asks for 3-12 s moments (~1 per 6 s), the plan prompt for an exact beat
+count (asked again once when < 60 % come back), `id_leaks` turns a spoken C<n> into a fact-check issue, the style note forbids ids.
+Nara bake-off (free): Hla Hla 14.7, Nwe Nwe 14.3, Zayar 17.3, Kaung 14.6 chars/s at 1.0x (x1.5 = 21-26). Text model = `gemini_dub.MODEL`
 (Flash-Lite first) or `STORY_MODEL`; the planning / script quality of Flash-Lite on video is UNKNOWN.
 **recap_engine changes (default off / no effect on other modes):** `EffectOptions.caption_phrases` + `split_phrases` = short captions,
 one phrase (~1-2.5 s) at a time, broken at ။ ၊, spaces, else only where a Burmese syllable starts (story mode only); the background track

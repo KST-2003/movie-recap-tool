@@ -80,6 +80,10 @@ ok(abs(fast[0].src_end - 2.25) < 0.01 and fast[0].video_speed == 1.0, "a short v
 squeeze, _ = s.plan_story_timeline([{"start": 0.0, "end": 3.0}, {"start": 3.0, "end": 6.0}], [3.0, 3.0], 6.0, tempo=1.5, gap=0.25)
 ok(all(x.video_speed <= 1.2 + 1e-6 for x in squeeze), "picture never faster than 1.2x")
 
+# ---------- internal ids must not be spoken ----------
+leaks = s.id_leaks([{"beat": 0, "text": "C5 က ရန်လိုနေတယ်။ C12 လည်း"}, {"beat": 1, "text": "ABC1 မဟုတ်ဘူး၊ ဒါပေမဲ့ သူမ"}])
+ok(sorted(i["claim"] for i in leaks) == ["C12", "C5"] and all(i["beat"] == 0 for i in leaks), "a spoken C<n> id becomes a fact-check issue")
+
 # ---------- phrase captions ----------
 line = "ဒီည သူမ အိမ်ပြန်လာတယ်။ ဒါပေမဲ့ တံခါးက ပွင့်နေပြီး အထဲမှာ တစ်ယောက်ယောက် စောင့်နေတာကို သူမ မသိသေးပါဘူး။"
 ph = r.split_phrases(line, 7.0)

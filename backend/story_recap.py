@@ -10,7 +10,7 @@ Steps (each saves its result as JSON in the output folder; a re-run skips finish
   plan     -> plan.json      beats (hook / setup / escalation / twist / ending), one contiguous source range each, in time order, no overlap
   script   -> script.json + script.md   one Burmese narration line per beat (+ English gloss)
   check    -> check.json     second request: unsupported claims -> those lines rewritten (max 2 rounds); what is still doubtful
-  voice    -> voice.json     pipeline.voice_many (clip cache, fallbacks), lengths per line
+  voice    -> voice.json     pipeline.voice_many with a Nara voice (our CPU, no voice cost), clip cache, lengths per line
   fit      -> fit.json       lines whose voice (after tempo) misses its range by > 20% are rewritten (fit_text.rewrite_many) and re-voiced
   edit     -> timeline.json  plan_story_timeline: recap_engine.Scene per line; the voice sets the length
   render   -> recap.mp4 + recap.srt + render.json   recap_engine.render (server path), source subtitles blurred, short phrase captions
@@ -37,7 +37,7 @@ ROLES = ["hook", "setup", "escalation", "twist", "ending"]
 
 PART_SECONDS = float(os.getenv("STORY_PART_SECONDS", "300"))       # clips longer than this are watched in parts (one shared character list)
 PROXY_HEIGHT = int(os.getenv("STORY_PROXY_HEIGHT", "480"))
-WATCH_FPS = float(os.getenv("STORY_WATCH_FPS", "1"))                # frames per second Gemini samples
+WATCH_FPS = float(os.getenv("STORY_WATCH_FPS", "0.5"))              # frames per second Gemini samples (0.5 = half the video tokens of 1)
 VOICE_TEMPO = float(os.getenv("STORY_VOICE_TEMPO", "1.5"))
 LINE_GAP = float(os.getenv("STORY_LINE_GAP", "0.25"))               # silence after each line (dead air must stay under 0.4 s)
 MIN_RANGE, MAX_RANGE = 2.0, 8.0                                     # a beat's source range, seconds
@@ -45,7 +45,7 @@ MIN_SPEED, MAX_SPEED = 0.85, 1.20                                   # picture sp
 MAX_FREEZE = 1.0
 FIT_MISS = 0.20                                                     # rewrite a line whose voice misses its range by more than this
 FIT_ROUNDS = int(os.getenv("STORY_FIT_ROUNDS", "1"))
-CHECK_ROUNDS = 2
+CHECK_ROUNDS = int(os.getenv("STORY_CHECK_ROUNDS", "1"))             # fix rounds after the fact check (owner: cheap first)
 STORY_CPS = float(os.getenv("STORY_CPS", "14"))                     # first guess: Burmese characters per second at the story tempo
 REFERENCE_CPS = 22.0                                                # the recap the owner likes (TikTok auto captions, rough)
 
@@ -59,7 +59,8 @@ DEFAULT_STYLE = """\
 - Describe what is on screen WHILE it is on screen (each line belongs to its beat's footage).
 - Tension may be raised by wording, NEVER by inventing events, names, relationships or motives that the notes do not support.
 - End with the outcome and one reflective or cliffhanger line, only if the clip supports it.
-- Keep every name exactly the same each time. A character with no known name is described (ကောင်လေး, အမျိုးသမီးကြီး, ရဲအရာရှိ).
+- Keep every name exactly the same each time. A character with no known name is described (ကောင်လေး, အမျိုးသမီးကြီး, ရဲအရာရှိ,
+  အစ်မဖြစ်သူ, သူဌေးသား). NEVER write the notes' internal ids (C1, C2 ...) in the narration.
 - Write original lines. Never copy another creator's script or the film's own subtitles word for word."""
 STYLE_NOTE = os.getenv("STORY_STYLE_NOTE", DEFAULT_STYLE)
 
@@ -235,6 +236,15 @@ CHECK_SCHEMA = {"type": "object", "properties": {"issues": {"type": "array", "it
     "required": ["issues"]}
 
 
+ID_RE = re.compile(r"(?<![A-Za-z])C\d+(?!\d)")
+
+
+def id_leaks(lines: list[dict]) -> list[dict]:
+    """Lines that speak an internal character id (C1, C2 ...): Gemini did this on the first real run. Added to the fact-check issues."""
+    return [{"beat": l["beat"], "claim": m, "problem": "an internal character id is spoken; describe the person or use the given name"}
+            for l in lines for m in sorted(set(ID_RE.findall(l["text"])))]
+
+
 def _names_text(names: dict) -> str:
     return "\n".join(f"- {k}: {v}" for k, v in names.items()) if names else "(none given: use names only if the notes say a name was said or shown)"
 
@@ -252,20 +262,25 @@ def _watch_prompt(part: tuple[float, float], total: float, cuts: list[float], kn
         "Return:\n"
         "- characters: id (C1, C2, ...), looks (how to recognise them on screen), role in the story, relations to others, name ONLY if it is "
         "actually spoken or shown (else empty).\n"
-        "- scenes: in time order, covering the file: start, end, place, who (ids), action (visible actions), dialogue_meaning (what the "
-        "dialogue means, in English, short), emotion, importance 1 (filler) to 5 (key plot moment), skip=true for intro / logo / credits / ads / "
-        "recap of an earlier episode.\n"
+        f"- scenes: in time order, covering the whole file, SHORT moments of about 3 to 12 seconds each (a new scene at every new shot, "
+        f"action or line of dialogue that matters; never one scene for a whole conversation); this file should give about "
+        f"{max(6, round((part[1] - part[0]) / 6))} scenes. For each: start, end, place, who (ids), action (visible actions), dialogue_meaning "
+        "(what is said and what it means, in English, short), emotion, importance 1 (filler) to 5 (key plot moment), skip=true for intro / "
+        "logo / credits / ads / recap of an earlier episode.\n"
         "- story: summary, conflict, turning_points, ending (of THIS file).\n"
         "Describe only what is shown or said. Do not guess motives that are not shown; say 'unclear' instead.")
 
 
-def _plan_prompt(analysis: dict, duration: float, target: float, n_beats: int) -> str:
-    return (
+def _plan_prompt(analysis: dict, duration: float, target: float, n_beats: int, few: int = 0) -> str:
+    again = (f"Your last plan had only {few} beats, far too few for {target:.0f} s of narration. " if few else "")
+    return (again +
         "Plan a gripping narrated recap of a film clip from the scene notes below. Pick beats in this order of story roles: one hook, setup, "
         "escalation, twist (if the clip has one), ending. For each beat choose ONE contiguous source range of about 2 to 8 seconds of the "
         "clip (start and end in SECONDS from the clip start) whose picture best shows that moment, and write `evidence` (what is visible "
         "and said in that range, from the notes) and `point` (what this beat must tell the viewer).\n"
-        f"Clip length: {duration:.1f} s. Target recap length: about {target:.0f} s of narration, so about {n_beats} beats.\n"
+        f"Clip length: {duration:.1f} s. Target recap length: about {target:.0f} s of narration, so return EXACTLY {n_beats} beats "
+        f"(never fewer than {max(3, n_beats - 2)}): 1 hook, 2-4 setup, most of them escalation, a twist only if the clip has one, 1-2 ending. "
+        "A long scene can give several beats (different moments inside it).\n"
         "Rules: beats in TIME ORDER, ranges never overlap, no beat from scenes marked skip, no teaser from later in the clip, every key "
         "turning point and the ending must have a beat. Use only facts in the notes.\n\nNOTES:\n" + json.dumps(analysis, ensure_ascii=False))
 
@@ -354,8 +369,8 @@ class RealLLM:
             except Exception:
                 pass
 
-    def plan(self, analysis, duration, target, n_beats):
-        return self._json(_plan_prompt(analysis, duration, target, n_beats), PLAN_SCHEMA, "story plan")["beats"]
+    def plan(self, analysis, duration, target, n_beats, few=0):
+        return self._json(_plan_prompt(analysis, duration, target, n_beats, few), PLAN_SCHEMA, "story plan")["beats"]
 
     def script(self, analysis, beats, names, cps):
         return self._json(_script_prompt(analysis, beats, names, cps), SCRIPT_SCHEMA, "story script", temperature=0.7)["lines"]
@@ -405,7 +420,7 @@ class FakeLLM:
         return {"characters": chars, "scenes": scenes,
                 "story": {"summary": "fake summary", "conflict": "fake conflict", "turning_points": ["tp"], "ending": "fake end"}}
 
-    def plan(self, analysis, duration, target, n_beats):
+    def plan(self, analysis, duration, target, n_beats, few=0):
         self.requests += 1
         scenes = sorted((s for s in analysis["scenes"] if not s["skip"]), key=lambda s: (-s["importance"], s["start"]))[:n_beats]
         scenes.sort(key=lambda s: s["start"])
@@ -436,11 +451,11 @@ class FakeLLM:
 # ---------- the run ----------
 
 class StoryRun:
-    def __init__(self, clip: str, out_dir: str, minutes: float = 3.0, quality: str = "standard", voice: str = "su",
+    def __init__(self, clip: str, out_dir: str, minutes: float = 3.0, voice: str = "su",
                  names: dict | None = None, soft_tone: bool = False, dry_run: bool = False, redo: str | None = None,
                  resolution: int = 720, log=print):
         self.clip, self.out = os.path.abspath(clip), os.path.abspath(out_dir)
-        self.minutes, self.quality, self.names = minutes, quality, names or {}
+        self.minutes, self.quality, self.names = minutes, "standard", names or {}   # Nara voices only (owner, 2026-12-06)
         self.soft_tone, self.dry_run, self.resolution, self.log = soft_tone, dry_run, resolution, log
         os.makedirs(self.out, exist_ok=True)
         self.work = os.path.join(self.out, "_work")
@@ -456,18 +471,16 @@ class StoryRun:
 
     # -- voices --
     def _resolve_voice(self, voice: str) -> str:
-        """'su' = the default of the chosen quality. Accepts a voice id (Kore, nara:shoon), a Gemini voice name or a display name
-        (Hla Hla, Moe Moe), case-insensitive, also by its start (unique match)."""
+        """Story mode is voiced ONLY with the Nara voices (our CPU, no voice cost; owner, 2026-12-06: no Azure, no Gemini voice).
+        'su' = the first one. Accepts the id (nara:ko-banyar, ko-banyar) or the display name (Zayar, Hla Hla), also by its start."""
         if self.dry_run:
-            return "Kore"   # the fake voice: tones (Nara / Azure engines are never called in a dry run)
+            return "Kore"   # the fake voice: tones (the Nara engine is not called in a dry run)
+        import nara_tts
         import standard_voices
-        from voices import FEMALE, MALE
-        if self.quality == "standard":
-            cands = [(v["id"], v["name"]) for v in standard_voices.voices()]
-        else:
-            cands = [(n, n) for n in FEMALE + MALE]
+        cands = [(v["id"], v["name"]) for v in standard_voices.nara_list()]
         if not cands:
-            raise SystemExit("No voices of this quality are set up on this machine.")
+            raise SystemExit(f"No Nara voice models found in {nara_tts.model_dir()} (set NARA_MODEL_DIR, or run "
+                             "python manage.py download-nara).")
         if not voice or voice == "su":
             return cands[0][0]
         key = voice.lower().replace(" ", "")
@@ -477,7 +490,7 @@ class StoryRun:
         start = [i for i, n in cands if n.lower().replace(" ", "").startswith(key) or i.lower().split(":")[-1].startswith(key)]
         if len(start) == 1:
             return start[0]
-        raise SystemExit(f"Unknown voice '{voice}' for {self.quality}. Choose one of: " + ", ".join(f"{n} ({i})" for i, n in cands))
+        raise SystemExit(f"Unknown voice '{voice}'. Story mode uses the Nara voices: " + ", ".join(f"{n} ({i})" for i, n in cands))
 
     # -- bookkeeping --
     def path(self, name: str) -> str:
@@ -557,7 +570,15 @@ class StoryRun:
         n_beats = max(4, round(target / 6))
         raw = self.llm.plan(analysis, prep["duration"], target, n_beats)
         beats = normalize_beats(raw, prep["duration"], prep["cuts"])
-        return {"target_seconds": target, "asked_beats": n_beats, "beats": beats, "dropped": len(raw) - len(beats)}
+        asked_again = False
+        if len(beats) < 0.6 * n_beats:      # the first real run got 5 of 15: ask once more, saying so
+            self.log(f"  only {len(beats)} of {n_beats} beats: asking once more")
+            raw2 = self.llm.plan(analysis, prep["duration"], target, n_beats, few=len(beats))
+            beats2 = normalize_beats(raw2, prep["duration"], prep["cuts"])
+            asked_again = True
+            if len(beats2) > len(beats):
+                raw, beats = raw2, beats2
+        return {"target_seconds": target, "asked_beats": n_beats, "beats": beats, "dropped": len(raw) - len(beats), "asked_again": asked_again}
 
     def script(self, analysis: dict, plan: dict) -> dict:
         beats = plan["beats"]
@@ -573,7 +594,7 @@ class StoryRun:
         rounds, issues = [], []
         for r in range(CHECK_ROUNDS + 1):
             issues = [i for i in self.llm.check(lines, [beats[k] for k in sorted(beats)], analysis)
-                      if int(i.get("beat", -1)) in beats]
+                      if int(i.get("beat", -1)) in beats] + id_leaks(lines)
             for i in issues:
                 i["beat"] = int(i["beat"])
             rounds.append({"round": r, "issues": issues})
@@ -590,14 +611,10 @@ class StoryRun:
         """Voice texts (clip cache by text + voice, so an unchanged line is never voiced twice). -> [{path, seconds}]"""
         import pipeline
         import storage
-        import tts_pool
         clips = os.path.join(self.work, "clips")
         os.makedirs(clips, exist_ok=True)
-        chooser = None
-        if not self.dry_run and tts_provider() != "fake" and not self.voice.startswith("nara:"):
-            chooser = tts_pool.Chooser(len(texts), quality="premium" if self.quality == "premium" else "standard")
-        model = chooser.get() if chooser else None
-        names = [pipeline.clip_name(t, pipeline.clip_voice(self.voice, model=model)) for t in texts]
+        chooser = None     # Nara (or the fake voice in a dry run): no voice-service model to choose
+        names = [pipeline.clip_name(t, pipeline.clip_voice(self.voice)) for t in texts]
         paths = [os.path.join(clips, n) for n in names]
         todo = [i for i, p in enumerate(paths) if not (os.path.exists(p) or storage.fetch_clip(names[i], p))]
         if todo:
