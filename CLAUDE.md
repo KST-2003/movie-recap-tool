@@ -1334,8 +1334,19 @@ admin) + a CSS border. Tests: `test_zoom_border.py` (pixels read back: zoom move
 device render checked in headless Chrome against the same formula (0.2 / 4 / 8 s). Server ffmpeg 6.1 runs the filters. NOT verified: on a phone, the look by eye,
 render time of a 10-min auto-zoom video.
 
+### Nara for full movies on, credit estimate before Generate (owner, 2026-12-06)
+- Server `.env` `NARA_FULL_MOVIE=1`: a Standard full movie with a Nara voice picked (Hla Hla, Nwe Nwe, Zayar, Kaung) is voiced with Nara (all women share one
+  Nara voice, all men one: `pipeline._cast_nara`, the picked voice for its gender), 2 credits a minute and 0 THB voice cost; picking Moe Moe / Ko Ko still voices
+  it with Azure (3 credits). Both stay on offer. Why: a 530 s full movie on Azure cost ~9-11 THB, 60% of it Azure characters.
+- Stage label "Voiceover (<engine>)" now names the real engine (`pipeline._voice_engine`: nara / azure / gpu / gemini / fake); it said "gemini" for Azure.
+- Create page: the Generate button shows "(est. N credits)" = length of the part used (trim range, else the video up to the 10-min limit) x the chosen
+  voice's credits per minute + speech-removal credits when that is chosen; "(free)" when 0. Rates come from `/api/auth/me` `credit_rates`
+  (`main._credit_rates`: this user's rates incl. admin Credit prices, Free rates only on the own key / trial, `separation` = what speech removal adds).
+  An estimate only: the server charges the real length.
+
 ## 8. Changelog
 
+- 2026-12-06: Nara voices for Standard full movies (NARA_FULL_MOVIE=1 on the server), real voice engine in the stage label, "(est. N credits)" on the Generate button.
 - 2026-12-06: voice clone: users record their own voice in Tools and narrate High-quality recaps with it on the GPU (no fallback voice); branch feature/voice-clone.
 - 2026-12-05: sign up / log in with Google on the website (off until GOOGLE_CLIENT_ID is set; phone app needs a native plugin); Profile connect / disconnect; step 3 shows Recap / Full movie before Voice quality.
 - 2026-12-05: Tools header pinned while scrolling (overflow-x clip, phone top bar sticky again); poster description box removed; Gemini key card shortened.

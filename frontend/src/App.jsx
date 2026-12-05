@@ -570,14 +570,24 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   const needKey = !!account?.gemini_key?.needed && (notActivated ? !hasCredits
     : !(account.gemini_key.set && account.gemini_key.status === 'ok' && !account.gemini_key.blocked));   // active Free plan: no working own key = nothing can be made
   const maxUploadMb = account?.max_upload_mb || 200;
+  // Credits per video minute of the current choice. The server sends this user's real rates (admin -> Credit prices) in
+  // account.credit_rates; the fallback numbers are the defaults of backend/credits.py.
+  const creditRates = account?.credit_rates || null;
+  const voiceKind = (() => {
+    if (outputKind === 'subtitles') return 'subtitles';
+    const nara = standard && String(voiceType).startsWith('nara:') && (filmMode !== 'full' || standardFullNara || account?.plan === 'free');
+    if (nara) return 'nara';
+    if (standard) return 'azure';
+    return String(voiceType).startsWith('NAR-') || String(voiceType).startsWith('look:') ? 'gpu' : 'high';
+  })();
+  const voiceRate = creditRates && Number.isFinite(creditRates[voiceKind]) ? creditRates[voiceKind]
+    : ({ subtitles: account?.usage_by_key ? 0 : 1, nara: account?.usage_by_key ? 0 : 2, azure: 3, gpu: 4, high: 8 })[voiceKind];
   const allowedSeconds = (() => {
     const cap = account?.max_video_seconds || 600;
     if (!account) return cap;
     // credits (2026-12-03): remaining_seconds are CREDIT-seconds; a minute of this voice costs `rate` credits (server: backend/credits.py)
     // credits per minute (server: backend/credits.py): Nara 2 (0 on the Free plan), Moe Moe / Ko Ko 3, Natural (GPU) 4, High quality 8, subtitles 1
-    const nara = standard && String(voiceType).startsWith('nara:') && (filmMode !== 'full' || standardFullNara || account.plan === 'free');
-    const gpu = !standard && (String(voiceType).startsWith('NAR-') || String(voiceType).startsWith('look:'));
-    const rate = outputKind === 'subtitles' ? (account.usage_by_key ? 0 : 1) : nara ? (account.usage_by_key ? 0 : 2) : standard ? 3 : gpu ? 4 : 8;   // active Free plan: Nara + subtitles free, no daily cap
+    const rate = voiceRate;
     let left = account.free ? account.free.left : rate > 0 ? account.remaining_seconds / rate : Infinity;   // trial (shared login): time left on this device
     return Number.isFinite(left) ? Math.max(0, Math.min(cap, left)) : cap;
   })();
@@ -589,6 +599,16 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [videoFile, srcSeconds, needsTrim]);
   const tooBigFile = !!(videoFile && videoFile.size > maxUploadMb * 1024 * 1024);
+  // "uses about N credits" next to Generate (owner, 2026-12-06): length of the part that will be used x the voice's rate + speech removal
+  const estCredits = (() => {
+    if (!videoFile || !srcSeconds || !account) return null;
+    const cap = account.max_video_seconds || 600;
+    const secs = trimRange ? Math.max(0, trimRange.end - trimRange.start) : Math.min(srcSeconds, cap);
+    const removesSpeech = outputKind !== 'subtitles' && (filmMode === 'full' ? bgMode === 'separate' : keepBackground);
+    const sep = removesSpeech ? (creditRates?.separation ?? 0) : 0;
+    return Math.round(((secs / 60) * voiceRate + sep) * 10) / 10;
+  })();
+
   const uploadAbort = useRef(null);    // AbortController of the running upload (Cancel stops the upload itself)
   const prepareCancel = useRef(null);  // cancels the on-device cut / shrink step
 
@@ -1749,6 +1769,11 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
             className="btn-candy animate-shimmer w-full py-4 font-bold rounded-2xl shadow-pop hover:-translate-y-0.5 disabled:opacity-50 cursor-pointer text-white"
           >
             {loading ? tr('⚡ Processing…') : tr('✨ Generate video')}
+            {!loading && estCredits != null && (
+              <span data-testid="est-credits" className="ml-1.5 font-semibold opacity-90">
+                ({estCredits > 0 ? tr('est. {n} credits').replace('{n}', estCredits.toLocaleString(undefined, { maximumFractionDigits: 1 })) : tr('free')})
+              </span>
+            )}
           </button>
           </>)}
           </div>

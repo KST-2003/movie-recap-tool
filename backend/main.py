@@ -164,6 +164,18 @@ class Credentials(BaseModel):
     referral_code: str | None = Field(None, max_length=40)   # optional code typed on the login page (an admin's or a friend's invite code)
 
 
+def _credit_rates(user: User) -> dict:
+    """Credits per video minute for THIS user (admin -> Credit prices included) + what speech removal adds to a new video, so the app can
+    show an estimate before Generate. Same rules as credits.rate / credits.separation_units (Free rates only on the own key or a trial login)."""
+    free = plans.plan_of(user) == "free"
+    own = free and (user_keys.in_use(user) or bool(user.is_trial))
+    if free:
+        sep = credits.price("free_separation")
+    else:
+        sep = credits.price("separation") if voxcpm_tts.separation_enabled() else 0.0
+    return {**credits.rates_for("free" if own else None), "separation": sep}
+
+
 def _quota(user: User) -> dict:
     with Session() as s:
         used = used_seconds_today(s, user.id)
@@ -180,6 +192,7 @@ def _quota(user: User) -> dict:
             "month_remaining_seconds": round(month_left), "day_remaining_seconds": round(day_left),
             "upload_blocked_seconds": 0 if user.is_admin else round(blocked),
             "usage_by_key": user_keys.in_use(user),   # active Free plan: videos on the own key, credits only from activation / top-ups
+            "credit_rates": _credit_rates(user),   # the Create page shows "uses about N credits" before Generate
             "max_upload_mb": MAX_UPLOAD_MB, "max_video_seconds": MAX_VIDEO_MINUTES * 60,   # the app trims / shrinks a video to these before uploading
             "referral_code": None if user.is_admin else referrals.code_of(user),
             "my_invite": referrals.my_invite(user),

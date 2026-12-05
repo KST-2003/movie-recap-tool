@@ -594,6 +594,17 @@ def native_speed(segments: list[dict], scenes: list, job_id: str, temp_paths: li
         print(f"  nara: {n} line(s) voiced again at their timeline speed in {time.time() - t:.0f}s", flush=True)
 
 
+def _voice_engine(p) -> str:
+    """Name of the engine that voices this job, for the stage label / log (was always the TTS provider, so Azure showed as "gemini")."""
+    if tts_provider() == "fake":
+        return "fake"
+    if nara_tts.job_uses_nara(p):
+        return "nara"
+    if p.get("voice_quality") == "standard":
+        return "azure"
+    return "gpu" if p.get("gpu_voice") else "gemini"
+
+
 def _cast_nara(segments: list[dict], speakers: dict, chosen: str):
     """Full movie on Standard + Nara (option NARA_FULL_MOVIE=1): every character gets a Nara voice of its gender; the main character keeps
     the user's Nara voice when the gender fits (like the Azure mapping: all women share one voice, all men one)."""
@@ -1042,7 +1053,7 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
 
         if dub:
             # 4. Voice-over.
-            with pipeline_stage("Voiceover (nara)" if nara_tts.job_uses_nara(p) else f"Voiceover ({tts_provider()})"):
+            with pipeline_stage(f"Voiceover ({_voice_engine(p)})"):
                 if tts_provider() == "gemini" and not nara_tts.job_uses_nara(p):
                     gemini_tts._get_client()  # create the shared client before worker threads start
                 done = [0]

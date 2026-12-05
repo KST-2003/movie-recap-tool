@@ -514,6 +514,7 @@ const MY = {
   // actions
   '⚡ Processing…': '⚡ ဗီဒီယို ထုတ်လုပ်နေသည်…',
   '✨ Generate video': '✨ ဗီဒီယို ထုတ်ယူမည်',
+  'est. {n} credits': 'ခန့်မှန်း {n} ခရက်ဒစ်',
   'Cancel': 'ပယ်ဖျက်မည်',
   'Preview & download': 'ကြည့်ရှုရန်နှင့် ဒေါင်းလုဒ်ရန်',
   '📥 Download video (MP4)': '📥 ဗီဒီယို သိမ်းမည် (MP4)',
