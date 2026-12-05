@@ -853,6 +853,14 @@ NOT verified: a real VoxCPM2 clone of a real voice by ear (the research clone te
 (6-15 s guessed), recording in Safari / the iOS and Android web views, Burmese texts (AI-written). Open: Google / store policy on voice cloning
 (consent tick only, no voice verification), whether the reference text must match the speech (mode A ignores it), admin view of clones.
 
+### Recat Live: "Kick or Fall" TikTok LIVE gift game prototype (2026-12-06, merged into main; a local prototype, nothing to deploy)
+Separate folder `live-game/` (Vite + plain JS + Phaser 4.2.1 pinned + Vitest; nothing in backend / frontend / admin / website). Driven only by an
+HTML test panel; no TikTok connection, accounts or payments yet. A viewer may switch team at any time (owner; energy already given stays). Rules are pure JS in `live-game/src/logic/game.js` (to move to a Node server
+later), Phaser only renders. Run: `cd live-game && npm install && npm run dev -- --host` (port 5180). Details: `live-game/README.md`; the original
+brief: `live-game/PROMPT.md`; art from `live-game/art/make_art.py` (effect art added: shield, sparkle, heart, impact, rose / doughnut / crown icons).
+Checked: 15 rule tests, a full round in headless Chrome (idle, charge, shield break, kick, fall, winner, get ready, round 2), stress 200 events
+in 5 s (energy books balance, no errors), phone-width layout. NOT checked: a real phone on Wi-Fi, sound by ear, Burmese wording by a native reader.
+
 ### Push + AdMob: status and what is still open (2026-12-05, read this first)
 **Done (Apple / Firebase / server):** App ID `co.bronicon.recat` (team TRUSTED BROTHERS, Team ID `3TULJRMNLT`) has Push Notifications ticked (no SSL
 certificates: the APNs key is used); APNs key `AuthKey_G9N3B7VML2.p8` (Key ID `G9N3B7VML2`, the SAME team key Moi Order uses: do not revoke it without
@@ -1348,6 +1356,7 @@ render time of a 10-min auto-zoom video.
 
 - 2026-12-06: Nara voices for Standard full movies (NARA_FULL_MOVIE=1 on the server), real voice engine in the stage label, "(est. N credits)" on the Generate button.
 - 2026-12-06: voice clone: users record their own voice in Tools and narrate High-quality recaps with it on the GPU (no fallback voice); branch feature/voice-clone.
+- 2026-12-06: Recat Live "Kick or Fall" gift game prototype in live-game/ (test panel only, branch feature/live-game).
 - 2026-12-05: sign up / log in with Google on the website (off until GOOGLE_CLIENT_ID is set; phone app needs a native plugin); Profile connect / disconnect; step 3 shows Recap / Full movie before Voice quality.
 - 2026-12-05: Tools header pinned while scrolling (overflow-x clip, phone top bar sticky again); poster description box removed; Gemini key card shortened.
 - 2026-12-05: user app "Presets" becomes "Tools" (presets, thumbnails, voice clone, sound library); admin sidebar scrolls without a scroll bar, red Jobs (in progress) and Users (new since last view) badges.
