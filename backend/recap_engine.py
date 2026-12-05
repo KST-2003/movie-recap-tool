@@ -384,11 +384,12 @@ def _mm_syllable_start(text: str, j: int) -> bool:
     return not (j + 1 < len(text) and text[j + 1] in "\u103a\u1039")
 
 
-def _cut_long_piece(piece: str, max_chars: int) -> list[str]:
-    """Split a piece with no spaces at syllable starts (never inside a stacked or killed consonant), about max_chars each."""
+def _cut_long_piece(piece: str, max_chars: int, fits=None) -> list[str]:
+    """Split a piece with no spaces at syllable starts (never inside a stacked or killed consonant), about max_chars each
+    (and, with `fits`, never wider than one caption line)."""
     out, cur = [], ""
     for j, ch in enumerate(piece):
-        if len(cur) >= max_chars and _mm_syllable_start(piece, j):
+        if cur and _mm_syllable_start(piece, j) and (len(cur) >= max_chars or (fits and not fits(cur + piece[j:j + 3]))):
             out.append(cur)
             cur = ""
         cur += ch
@@ -399,22 +400,23 @@ def _cut_long_piece(piece: str, max_chars: int) -> list[str]:
     return out
 
 
-def split_phrases(text: str, seconds: float, min_s: float = 1.0, max_s: float = 2.5) -> list[str]:
+def split_phrases(text: str, seconds: float, min_s: float = 1.0, max_s: float = 2.5, fits=None) -> list[str]:
     """Cut one spoken line into caption phrases of about min_s..max_s seconds of speech (time shared by characters). Breaks prefer
-    Burmese punctuation (။ ၊), then spaces, then syllable starts; text is never changed or reordered."""
+    Burmese punctuation (။ ၊), then spaces, then syllable starts; text is never changed or reordered. `fits(phrase)` (optional) = the
+    phrase fits on ONE caption line: phrases are then also cut by width, even when that makes them shorter than min_s."""
     text = " ".join(text.split())
-    if not text or seconds <= max_s:
+    if not text or (seconds <= max_s and (fits is None or fits(text))):
         return [text] if text else []
     cps = len(text) / seconds
     max_chars = max(4, int(cps * max_s))
     min_chars = max(2, int(cps * min_s))
     words = []   # space-separated words, a word ending with ။ / ၊ marks a strong break
     for w in text.split(" "):
-        words += _cut_long_piece(w, max_chars) if len(w) > max_chars else [w]
+        words += _cut_long_piece(w, max_chars, fits) if (len(w) > max_chars or (fits and not fits(w))) else [w]
     out, cur = [], ""
     for w in words:
         joined = f"{cur} {w}" if cur else w
-        if cur and len(joined) > max_chars:
+        if cur and (len(joined) > max_chars or (fits and not fits(joined))):
             out.append(cur)
             cur = w
         else:
@@ -423,14 +425,28 @@ def split_phrases(text: str, seconds: float, min_s: float = 1.0, max_s: float = 
             out.append(cur)
             cur = ""
     if cur:
-        if out and len(cur) < min_chars // 2 and len(out[-1]) + len(cur) + 1 <= max_chars * 1.15:
+        if out and len(cur) < min_chars // 2 and len(out[-1]) + len(cur) + 1 <= max_chars * 1.15 and (fits is None or fits(f"{out[-1]} {cur}")):
             out[-1] = f"{out[-1]} {cur}"
         else:
             out.append(cur)
     return out
 
 
-def caption_cues(scenes: list[Scene], speed: float, phrases: bool = False) -> list[tuple[float, float, str]]:
+def phrase_fit(fx: "EffectOptions", W: int, SW: int, SH: int, H: int):
+    """Story mode: a test 'does this phrase fit on ONE caption line' with the font and size the render will use (same maths as
+    render_caption: usable width 88 % of the frame)."""
+    from PIL import Image, ImageDraw
+    st = caption_style(fx.caption_style)
+    cap_px = fx.caption_px
+    if cap_px and (W, H) != (SW, SH):
+        cap_px = max(12, int(cap_px * (max if fx.fit_mode == "crop" else min)(W / SW, H / SH)))
+    fonts = Fonts(caption_font_px(W, cap_px, st), st["font"])
+    draw = ImageDraw.Draw(Image.new("RGB", (8, 8)))
+    limit = W * 0.88 - fonts.size * 0.6   # room for the box padding / outline
+    return lambda text: fonts.width(draw, text) <= limit
+
+
+def caption_cues(scenes: list[Scene], speed: float, phrases: bool = False, fits=None) -> list[tuple[float, float, str]]:
     """One cue per sentence (phrases=True: one per short phrase, story mode); each scene's speech time is shared out by length."""
     cues = []
     for sc in scenes:
@@ -438,7 +454,7 @@ def caption_cues(scenes: list[Scene], speed: float, phrases: bool = False) -> li
             continue
         start = sc.out_start / speed
         end = (sc.out_start + sc.audio_len + BREATH / 2) / speed
-        sentences = split_phrases(sc.text, end - start) if phrases else _split_sentences(sc.text)
+        sentences = split_phrases(sc.text, end - start, fits=fits) if phrases else _split_sentences(sc.text)
         total = sum(len(x) for x in sentences) or 1
         t = start
         for n, sentence in enumerate(sentences):
@@ -773,7 +789,8 @@ def _render_single(video_path: str, segments: list[dict], scenes: list[Scene], f
         bg_idx = nxt
         nxt += 1
 
-    cue_list = caption_cues(scenes, speed, fx.caption_phrases)
+    fits = phrase_fit(fx, W, SW, SH, H) if fx.caption_phrases else None
+    cue_list = caption_cues(scenes, speed, fx.caption_phrases, fits)
     cap_idx, cap_files = None, []
     if fx.captions and cue_list and not audio_only:
         cap_h, cap_top, cap_valign = caption_box(fx, W, H, reframed)
@@ -1059,7 +1076,17 @@ def render_audio(video_path: str, segments: list[dict], scenes: list[Scene], fx:
         for p in parts + [playlist] + ([track[0]] if track else []):
             if os.path.exists(p):
                 os.remove(p)
-    return {"duration": total_len, "cues": caption_cues(scenes, speed, fx.caption_phrases)}
+    return {"duration": total_len, "cues": _all_cues(video_path, scenes, speed, fx)}
+
+
+def _all_cues(video_path: str, scenes: list[Scene], speed: float, fx: "EffectOptions") -> list:
+    """The whole video's caption cues (for the .srt), split the same way the render drew them."""
+    fits = None
+    if fx.caption_phrases:
+        info = probe_video(video_path)
+        W, H = fx.out_size or (info["width"], info["height"])
+        fits = phrase_fit(fx, W, info["width"], info["height"], H)
+    return caption_cues(scenes, speed, fx.caption_phrases, fits)
 
 
 def _ticker(on_progress, total: int):
@@ -1117,4 +1144,4 @@ def render(video_path: str, segments: list[dict], scenes: list[Scene], fx: Effec
         for p in chunk_paths + [playlist] + ([track[0]] if track else []):
             if os.path.exists(p):
                 os.remove(p)
-    return {"duration": total_len, "cues": caption_cues(scenes, speed, fx.caption_phrases)}
+    return {"duration": total_len, "cues": _all_cues(video_path, scenes, speed, fx)}

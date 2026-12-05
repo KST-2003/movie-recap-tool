@@ -46,7 +46,10 @@ MAX_FREEZE = 1.0
 FIT_MISS = 0.20                                                     # rewrite a line whose voice misses its range by more than this
 FIT_ROUNDS = int(os.getenv("STORY_FIT_ROUNDS", "1"))
 CHECK_ROUNDS = int(os.getenv("STORY_CHECK_ROUNDS", "1"))             # fix rounds after the fact check (owner: cheap first)
-STORY_CPS = float(os.getenv("STORY_CPS", "14"))                     # first guess: Burmese characters per second at the story tempo
+BEAT_SECONDS = float(os.getenv("STORY_BEAT_SECONDS", "4"))          # narration per beat: 90 s target -> ~22 beats (6 s gave 59 s of 90)
+# Burmese characters (no spaces) each Nara voice reads per second at 1.0x (voice_bakeoff.py, 2026-12-06); x the story tempo = line budget
+NARA_CPS = {"nara:shoon": 14.7, "nara:thazin": 14.3, "nara:ko-banyar": 17.3, "nara:htet-myat": 14.6}
+STORY_CPS = float(os.getenv("STORY_CPS", "0"))                      # override of the characters per second the script is written for
 REFERENCE_CPS = 22.0                                                # the recap the owner likes (TikTok auto captions, rough)
 
 DEFAULT_STYLE = """\
@@ -61,6 +64,7 @@ DEFAULT_STYLE = """\
 - End with the outcome and one reflective or cliffhanger line, only if the clip supports it.
 - Keep every name exactly the same each time. A character with no known name is described (ကောင်လေး, အမျိုးသမီးကြီး, ရဲအရာရှိ,
   အစ်မဖြစ်သူ, သူဌေးသား). NEVER write the notes' internal ids (C1, C2 ...) in the narration.
+- Burmese words only: no English words in the lines (say "etiquette class" as အပြုအမူ သင်တန်း); numbers in Burmese words or digits.
 - Write original lines. Never copy another creator's script or the film's own subtitles word for word."""
 STYLE_NOTE = os.getenv("STORY_STYLE_NOTE", DEFAULT_STYLE)
 
@@ -211,7 +215,8 @@ ANALYSIS_SCHEMA = {
     "properties": {
         "characters": {"type": "array", "items": {"type": "object", "properties": {
             "id": {"type": "string"}, "looks": {"type": "string"}, "role": {"type": "string"},
-            "relations": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "looks", "role"]}},
+            "relations": {"type": "string"}, "name": {"type": "string"}, "label_my": {"type": "string"}},
+            "required": ["id", "looks", "role", "label_my"]}},
         "scenes": {"type": "array", "items": {"type": "object", "properties": {
             "start": {"type": "string"}, "end": {"type": "string"}, "place": {"type": "string"},
             "who": {"type": "array", "items": {"type": "string"}}, "action": {"type": "string"},
@@ -228,15 +233,49 @@ PLAN_SCHEMA = {"type": "object", "properties": {"beats": {"type": "array", "item
     "role": {"type": "string", "enum": ROLES}, "start": {"type": "number"}, "end": {"type": "number"},
     "evidence": {"type": "string"}, "point": {"type": "string"}}, "required": ["role", "start", "end", "evidence", "point"]}}},
     "required": ["beats"]}
-SCRIPT_SCHEMA = {"type": "object", "properties": {"lines": {"type": "array", "items": {"type": "object", "properties": {
-    "beat": {"type": "integer"}, "text": {"type": "string"}, "gloss": {"type": "string"}}, "required": ["beat", "text", "gloss"]}}},
-    "required": ["lines"]}
+SCRIPT_SCHEMA = {"type": "object", "properties": {
+    "cast": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}},
+                                        "required": ["id", "label"]}},
+    "lines": {"type": "array", "items": {"type": "object", "properties": {
+        "beat": {"type": "integer"}, "text": {"type": "string"}, "gloss": {"type": "string"}}, "required": ["beat", "text", "gloss"]}}},
+    "required": ["cast", "lines"]}
 CHECK_SCHEMA = {"type": "object", "properties": {"issues": {"type": "array", "items": {"type": "object", "properties": {
     "beat": {"type": "integer"}, "claim": {"type": "string"}, "problem": {"type": "string"}}, "required": ["beat", "claim", "problem"]}}},
     "required": ["issues"]}
 
 
 ID_RE = re.compile(r"(?<![A-Za-z])C\d+(?!\d)")
+
+
+LATIN_RE = re.compile(r"[A-Za-z]{2,}")
+
+
+def cast_labels(analysis: dict, cast: list | None, names: dict) -> dict:
+    """id -> the Burmese label the narration uses: the owner's --names first, then the script's cast, then the notes' label_my."""
+    out = {c["id"]: c.get("label_my", "").strip() for c in analysis.get("characters", []) if c.get("id") and c.get("label_my", "").strip()}
+    out.update({c["id"]: c["label"].strip() for c in (cast or []) if c.get("id") and str(c.get("label", "")).strip()})
+    out.update({k: str(v).strip() for k, v in (names or {}).items() if str(v).strip()})
+    return out
+
+
+def replace_ids(lines: list[dict], labels: dict) -> int:
+    """Put the Burmese label in place of a spoken internal id (C3 -> သူဌေးသား). No request. Returns how many were replaced."""
+    n = 0
+    for l in lines:
+        def sub(m):
+            nonlocal n
+            if m.group() in labels:
+                n += 1
+                return labels[m.group()]
+            return m.group()
+        l["text"] = ID_RE.sub(sub, l["text"])
+    return n
+
+
+def latin_words(lines: list[dict]) -> list[dict]:
+    """Lines with English words (the voice reads them in English; owner wants Burmese only)."""
+    return [{"beat": l["beat"], "claim": " ".join(sorted(set(LATIN_RE.findall(l["text"])))),
+             "problem": "English words in a Burmese line; say it in Burmese"} for l in lines if LATIN_RE.search(l["text"])]
 
 
 def id_leaks(lines: list[dict]) -> list[dict]:
@@ -261,7 +300,8 @@ def _watch_prompt(part: tuple[float, float], total: float, cuts: list[float], kn
         f"Characters already known from earlier parts (keep their ids, add new ones as C<n>): {known_txt}\n\n"
         "Return:\n"
         "- characters: id (C1, C2, ...), looks (how to recognise them on screen), role in the story, relations to others, name ONLY if it is "
-        "actually spoken or shown (else empty).\n"
+        "actually spoken or shown (else empty), label_my: a short spoken-Burmese way a narrator would call this person, unique in this "
+        "clip (e.g. အစ်မဖြစ်သူ, ညီမလေး, သူဌေးသား, မွေးစားညီမ, အိမ်ဖော်ကြီး).\n"
         f"- scenes: in time order, covering the whole file, SHORT moments of about 3 to 12 seconds each (a new scene at every new shot, "
         f"action or line of dialogue that matters; never one scene for a whole conversation); this file should give about "
         f"{max(6, round((part[1] - part[0]) / 6))} scenes. For each: start, end, place, who (ids), action (visible actions), dialogue_meaning "
@@ -289,8 +329,12 @@ def _script_prompt(analysis: dict, beats: list[dict], names: dict, cps: float) -
     rows = [{"beat": b["beat"], "role": b.get("role"), "seconds": round(b["end"] - b["start"], 1),
              "target_chars": int((b["end"] - b["start"]) * cps), "evidence": b.get("evidence"), "point": b.get("point")} for b in beats]
     return (
-        "Write the Burmese narration for a story-recap video. One line per beat, written from the WHOLE plan so the story flows from line "
-        "to line. Each line is spoken over that beat's footage; `target_chars` is about how long it may be (the voice plays fast).\n"
+        "Write the Burmese narration for a story-recap video. First fill `cast`: for EVERY character id, the one Burmese way the narration "
+        "calls them (a NAME below if given, else the notes' label_my, else a short unique description such as အစ်မဖြစ်သူ / ညီမလေး / "
+        "သူဌေးသား). Use exactly that label every time the person is meant, so the viewer always knows who is who; never 'the woman' / "
+        "'another woman' when two women are on screen. Then one line per beat, written from the WHOLE plan so the story flows from line "
+        "to line. Each line is spoken over that beat's footage; aim for about `target_chars` characters (the voice plays fast, so a "
+        "line that is much shorter leaves the picture without narration).\n"
         f"STYLE:\n{STYLE_NOTE}\n\nNAMES (use exactly these; ids map to the characters in the notes):\n{_names_text(names)}\n\n"
         "For every line also give `gloss`: a short English meaning of the line (for the editor to check).\n\n"
         "STORY NOTES:\n" + json.dumps({"characters": analysis.get("characters"), "story": analysis.get("story")}, ensure_ascii=False)
@@ -310,6 +354,7 @@ def _check_prompt(lines: list[dict], beats: list[dict], analysis: dict) -> str:
 
 
 def _fix_prompt(lines: list[dict], issues: list[dict], beats: list[dict], names: dict) -> str:
+    """`names` here = the cast labels (id -> Burmese label) so a rewritten line calls people the same way as the rest."""
     todo = sorted({i["beat"] for i in issues})
     rows = [{"beat": b, "line": next(l["text"] for l in lines if l["beat"] == b), "evidence": beats[b].get("evidence"),
              "problems": [f"{i['claim']}: {i['problem']}" for i in issues if i["beat"] == b]} for b in todo]
@@ -373,13 +418,14 @@ class RealLLM:
         return self._json(_plan_prompt(analysis, duration, target, n_beats, few), PLAN_SCHEMA, "story plan")["beats"]
 
     def script(self, analysis, beats, names, cps):
-        return self._json(_script_prompt(analysis, beats, names, cps), SCRIPT_SCHEMA, "story script", temperature=0.7)["lines"]
+        return self._json(_script_prompt(analysis, beats, names, cps), SCRIPT_SCHEMA, "story script", temperature=0.7)
 
     def check(self, lines, beats, analysis):
         return self._json(_check_prompt(lines, beats, analysis), CHECK_SCHEMA, "story fact check", temperature=0.0)["issues"]
 
     def fix(self, lines, issues, beats, names):
-        return self._json(_fix_prompt(lines, issues, beats, names), SCRIPT_SCHEMA, "story fix", temperature=0.4)["lines"]
+        schema = {"type": "object", "properties": {"lines": SCRIPT_SCHEMA["properties"]["lines"]}, "required": ["lines"]}
+        return self._json(_fix_prompt(lines, issues, beats, names), schema, "story fix", temperature=0.4)["lines"]
 
     def rewrite(self, items):
         import fit_text
@@ -430,8 +476,11 @@ class FakeLLM:
 
     def script(self, analysis, beats, names, cps):
         self.requests += 1
-        return [{"beat": b["beat"], "text": fake_line(int((b["end"] - b["start"]) * cps * (0.6 + 0.3 * (b["beat"] % 3))), b["beat"]),
-                 "gloss": f"line {b['beat']}"} for b in beats]
+        lines = [{"beat": b["beat"], "text": fake_line(int((b["end"] - b["start"]) * cps * (0.6 + 0.3 * (b["beat"] % 3))), b["beat"]),
+                  "gloss": f"line {b['beat']}"} for b in beats]
+        if lines:
+            lines[-1]["text"] += " C2 ကတော့"      # a spoken id, replaced by the cast label without a request
+        return {"cast": [{"id": "C1", "label": "အစ်မဖြစ်သူ"}, {"id": "C2", "label": "သူဌေးသား"}], "lines": lines}
 
     def check(self, lines, beats, analysis):
         self.requests += 1
@@ -567,7 +616,7 @@ class StoryRun:
 
     def plan(self, prep: dict, analysis: dict) -> dict:
         target = self.minutes * 60
-        n_beats = max(4, round(target / 6))
+        n_beats = max(4, round(target / BEAT_SECONDS))
         raw = self.llm.plan(analysis, prep["duration"], target, n_beats)
         beats = normalize_beats(raw, prep["duration"], prep["cuts"])
         asked_again = False
@@ -582,30 +631,34 @@ class StoryRun:
 
     def script(self, analysis: dict, plan: dict) -> dict:
         beats = plan["beats"]
-        got = {int(l["beat"]): l for l in self.llm.script(analysis, beats, self.names, STORY_CPS) if str(l.get("text", "")).strip()}
+        cps = STORY_CPS or NARA_CPS.get(self.voice, 14.5) * self.tempo
+        answer = self.llm.script(analysis, beats, self.names, cps)
+        got = {int(l["beat"]): l for l in answer["lines"] if str(l.get("text", "")).strip()}
         lines = [{"beat": b["beat"], "text": got[b["beat"]]["text"].strip(), "gloss": got[b["beat"]].get("gloss", "")}
                  for b in beats if b["beat"] in got]
         missing = [b["beat"] for b in beats if b["beat"] not in got]
-        return {"lines": lines, "missing_beats": missing}
+        return {"lines": lines, "missing_beats": missing, "cast": cast_labels(analysis, answer.get("cast"), self.names), "cps": round(cps, 1)}
 
     def check(self, analysis: dict, plan: dict, script: dict) -> dict:
         beats = {b["beat"]: b for b in plan["beats"]}
         lines = [dict(l) for l in script["lines"]]
+        replaced = replace_ids(lines, script.get("cast") or cast_labels(analysis, None, self.names))
         rounds, issues = [], []
         for r in range(CHECK_ROUNDS + 1):
             issues = [i for i in self.llm.check(lines, [beats[k] for k in sorted(beats)], analysis)
-                      if int(i.get("beat", -1)) in beats] + id_leaks(lines)
+                      if int(i.get("beat", -1)) in beats] + id_leaks(lines) + latin_words(lines)
             for i in issues:
                 i["beat"] = int(i["beat"])
             rounds.append({"round": r, "issues": issues})
             if not issues or r == CHECK_ROUNDS:
                 break
-            fixed = {int(l["beat"]): l for l in self.llm.fix(lines, issues, [beats[k] for k in sorted(beats)], self.names)
+            fixed = {int(l["beat"]): l for l in self.llm.fix(lines, issues, [beats[k] for k in sorted(beats)],
+                                                             script.get("cast") or self.names)
                      if str(l.get("text", "")).strip()}
             for l in lines:
                 if l["beat"] in fixed:
                     l.update(text=fixed[l["beat"]]["text"].strip(), gloss=fixed[l["beat"]].get("gloss", l["gloss"]), fixed=True)
-        return {"lines": lines, "rounds": rounds, "doubtful": issues}
+        return {"lines": lines, "rounds": rounds, "doubtful": issues, "ids_replaced": replaced}
 
     def _voice_lines(self, texts: list[str], tag: str) -> list[dict]:
         """Voice texts (clip cache by text + voice, so an unchanged line is never voiced twice). -> [{path, seconds}]"""
@@ -686,7 +739,10 @@ class StoryRun:
         segments = [{"start": s.src_start, "translated_text": l["text"], "audio_path": l["path"], "audio_dur": l["seconds"]}
                     for s, l in zip(scenes, fitted["lines"])]
         out_mp4, out_srt = self.path("recap.mp4"), self.path("recap.srt")
-        res = recap_engine.render(self.clip, segments, scenes, recap_engine.EffectOptions(**fx), out_mp4, self.work, "story")
+        eff = recap_engine.EffectOptions(**fx)
+        res = recap_engine.render(self.clip, segments, scenes, eff, out_mp4, self.work, "story")
+        W, H = eff.out_size or (info["width"], info["height"])
+        fits = recap_engine.phrase_fit(eff, W, info["width"], info["height"], H)
         recap_engine.write_srt(res["cues"], out_srt)
         if self.soft_tone:
             from audio_tools import make_soft_tone, mix_music
@@ -701,7 +757,8 @@ class StoryRun:
                 "chars_per_second_speech": round(chars / max(speech, 0.1), 1), "chars_per_second_video": round(chars / max(total, 0.1), 1),
                 "reference_chars_per_second": REFERENCE_CPS, "max_gap": max(gaps, default=0.0),
                 "sped_up_picture": sum(1 for s in scenes if s.video_speed > 1.001), "slowed_picture": sum(1 for s in scenes if s.video_speed < 0.999),
-                "frozen": sum(1 for s in scenes if s.freeze > 0.01), "subtitle_blur": bool(fx.get("subtitle_rect"))}
+                "frozen": sum(1 for s in scenes if s.freeze > 0.01), "subtitle_blur": bool(fx.get("subtitle_rect")),
+                "captions_one_line": sum(1 for c in res["cues"] if fits(c[2])), "longest_caption_s": round(max((b - a for a, b, _ in res["cues"]), default=0), 2)}
 
     def write_script_md(self, plan: dict, lines: list[dict], title: str = "Script"):
         beats = {b["beat"]: b for b in plan["beats"]}

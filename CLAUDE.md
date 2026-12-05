@@ -888,7 +888,14 @@ Nara bake-off (free): Hla Hla 14.7, Nwe Nwe 14.3, Zayar 17.3, Kaung 14.6 chars/s
 Gemini again wrote C1-C5 in 9 lines, all caught by `id_leaks` and fixed. Weak spots: the fixes replaced ids by vague words ("the woman",
 "another woman") in the second half (needs a Burmese label per character); one English word ("etiquette") in a line; lines are shorter
 than the target (more beats, or longer lines, needed for 90 s); captions are still 2 lines on a 720x1280 picture (phrases should fit ONE
-line); the source's own channel logo / watermark stays (watermark blur off); the LLM fact check itself flagged nothing. Text model = `gemini_dub.MODEL`
+line); the source's own channel logo / watermark stays (watermark blur off); the LLM fact check itself flagged nothing.
+**Fixed after the second run (offline, 87 checks):** (1) every character gets ONE Burmese label: the watch step asks `label_my`, the script
+step returns a `cast` (id -> label; `--names` wins, then the script's cast, then label_my) and must use it every time; a spoken C<n> is
+replaced by its label without a request (`replace_ids`), an unknown one is still a fact-check issue; (2) beats = target / `STORY_BEAT_SECONDS`
+(4 s, was 6) and each line's `target_chars` uses the chosen Nara voice's measured speed x tempo (`NARA_CPS`; Zayar 17.3 x 1.5 = 26 / s; was
+a flat 14), so lines fill their footage; (3) story captions are cut to fit ONE line, measured with the render's font and size
+(`recap_engine.phrase_fit`, `split_phrases(fits=)`); `render.json` reports `captions_one_line`; (4) Burmese only: style rule + `latin_words`
+flags English words for the fix round. Text model = `gemini_dub.MODEL`
 (Flash-Lite first) or `STORY_MODEL`; the planning / script quality of Flash-Lite on video is UNKNOWN.
 **recap_engine changes (default off / no effect on other modes):** `EffectOptions.caption_phrases` + `split_phrases` = short captions,
 one phrase (~1-2.5 s) at a time, broken at ။ ၊, spaces, else only where a Burmese syllable starts (story mode only); the background track

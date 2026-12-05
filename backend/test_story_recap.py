@@ -84,6 +84,15 @@ ok(all(x.video_speed <= 1.2 + 1e-6 for x in squeeze), "picture never faster than
 leaks = s.id_leaks([{"beat": 0, "text": "C5 က ရန်လိုနေတယ်။ C12 လည်း"}, {"beat": 1, "text": "ABC1 မဟုတ်ဘူး၊ ဒါပေမဲ့ သူမ"}])
 ok(sorted(i["claim"] for i in leaks) == ["C12", "C5"] and all(i["beat"] == 0 for i in leaks), "a spoken C<n> id becomes a fact-check issue")
 
+lab = s.cast_labels({"characters": [{"id": "C1", "label_my": "အစ်မဖြစ်သူ"}, {"id": "C2", "label_my": "ညီမလေး"}]},
+                   [{"id": "C2", "label": "ညီမငယ်"}, {"id": "C3", "label": "သူဌေးသား"}], {"C3": "ကျော်ကျော်"})
+ok(lab == {"C1": "အစ်မဖြစ်သူ", "C2": "ညီမငယ်", "C3": "ကျော်ကျော်"}, "cast labels: --names beat the script's cast, which beats the notes")
+ln = [{"beat": 0, "text": "C3 က C1 ကို ကြည့်နေတယ်။ C9 လည်း"}]
+ok(s.replace_ids(ln, lab) == 2 and ln[0]["text"].startswith("ကျော်ကျော် က အစ်မဖြစ်သူ") and "C9" in ln[0]["text"],
+   "spoken ids are replaced by the labels without a request; an unknown id stays (then flagged)")
+lw = s.latin_words([{"beat": 0, "text": "etiquette သင်တန်း 6 လ"}, {"beat": 1, "text": "၆ လ သင်တန်း"}])
+ok(len(lw) == 1 and lw[0]["claim"] == "etiquette", "English words in a Burmese line are flagged (digits are fine)")
+
 # ---------- phrase captions ----------
 line = "ဒီည သူမ အိမ်ပြန်လာတယ်။ ဒါပေမဲ့ တံခါးက ပွင့်နေပြီး အထဲမှာ တစ်ယောက်ယောက် စောင့်နေတာကို သူမ မသိသေးပါဘူး။"
 ph = r.split_phrases(line, 7.0)
@@ -92,6 +101,9 @@ per = [7.0 * len(p) / len(line) for p in ph]
 ok(len(ph) >= 3 and all(0.6 <= x <= 2.9 for x in per), f"phrases are about 1-2.5 s each ({[round(x, 1) for x in per]})")
 long_word = "အမြဲတမ်းစိတ်ပူနေတဲ့အမေကတော့သားဖြစ်သူကိုရှာဖို့ညလုံးပေါက်ထွက်သွားတယ်"
 ph = r.split_phrases(long_word, 6.0)
+narrow = r.split_phrases(line, 7.0, fits=lambda t: len(t) <= 14)
+ok(all(len(p) <= 14 for p in narrow) and "".join(narrow).replace(" ", "") == line.replace(" ", ""),
+   "with a one-line width test every phrase fits (shorter than 1 s if it must), text unchanged")
 bad = [p for p in ph[1:] if p[0] in "်္" or p[0] in "ါာိီုူေဲံ့းျြွှ"]
 ok(len(ph) >= 2 and not bad, f"a line without spaces is cut only where a syllable starts ({ph})")
 for k, p in enumerate(ph[1:], 1):
@@ -156,6 +168,10 @@ for f in ("prepare.json", "analysis.json", "plan.json", "script.json", "script.m
 ok(set(run.times) == set(s.STEPS), "first run did every step")
 chk = json.load(open(f"{outdir}/check.json"))
 ok(len(chk["rounds"]) == 2 and chk["rounds"][0]["issues"] and not chk["doubtful"], "fact check: flagged line rewritten, second round clean")
+ok(chk["ids_replaced"] == 1 and "C2" not in json.dumps(chk["lines"], ensure_ascii=False), "the spoken id in the script was replaced by its label")
+ok(json.load(open(f"{outdir}/script.json"))["cast"]["C2"] == "သူဌေးသား", "script.json keeps the cast labels")
+rj = json.load(open(f"{outdir}/render.json"))
+ok(rj["captions_one_line"] == rj["captions"], f"every caption fits on ONE line ({rj['captions_one_line']} of {rj['captions']})")
 ok(summ["result"]["max_gap"] < 0.4, "dry-run video has no dead air over 0.4 s")
 again = s.StoryRun(clip, outdir, minutes=0.4, dry_run=True, log=lambda *_: None)
 again.run()
