@@ -23,6 +23,7 @@ import TopUpPage from './TopUpPage.jsx';
 import PresetsPage from './PresetsPage.jsx';
 import FaqPage from './FaqPage.jsx';
 import DeleteAccountDialog from './DeleteAccountDialog.jsx';
+import { dropPush, initPush } from './push.js';
 import GoogleButton, { googleAvailable } from './GoogleButton.jsx';
 import PresetPicker from './PresetPicker.jsx';
 import PostBanner from './PostBanner.jsx';
@@ -298,6 +299,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   if (token) axios.defaults.headers.common.Authorization = `Bearer ${token}`;
 
   const logout = (why) => {
+    dropPush(API_BASE, localStorage.getItem('token'));   // this phone stops getting this user's notifications
     setNotice(typeof why === 'string' ? why : '');
     localStorage.removeItem('token');
     delete axios.defaults.headers.common.Authorization;
@@ -312,6 +314,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     setToken(data.token);
     setAccount(data);
   };
+  useEffect(() => { if (account?.email) initPush(API_BASE); }, [account?.email]);   // phone app: ask for notifications once, save this phone's token
   const wasBlocked = useRef(false);
   const [justUnlocked, setJustUnlocked] = useState(false);   // an admin approved the review request while the pause card was showing
   const refreshAccount = () => axios.get(`${API_BASE}/api/auth/me`).then((r) => {

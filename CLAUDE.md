@@ -835,6 +835,20 @@ Same day (owner's go): (5) Standard-voice full movies (Moe Moe / Ko Ko / Nara: v
 High quality keeps the roster; (6) server `.env` `NARA_MAX_PARALLEL` 4 -> 6 (backup `/opt/movie-recap/env.bak-2026-12-04-nara6`; 6 lines measured
 4.6x vs 3.1x real time; up to 6 of the 8 cores for all Nara videos together). Test: `test_nara_time.py`.
 
+### Push notifications: admin page + phone side (2026-12-05, owner; needs the Firebase key on the server)
+Admin menu **Push notifications** (`admin/src/PushPage.jsx`, any admin): compose (title <= 100, message <= 500), send to **all active users** /
+**one user** / **several users** (username search), preview with the app icon, send history (paged 10, delivered / phones, detail with failed and
+uninstalled counts). Backend `backend/push.py`: tables `push_tokens` (one row per installed app, token unique: moves to whoever logs in on that phone)
+and `push_messages`; `POST/DELETE /api/push/token` (app), `/api/admin/push` (list + counts, send, detail); sending = FCM HTTP v1, one request per phone,
+8 at a time, in a background thread; dead tokens (UNREGISTERED) deleted; "all" = users with status active (banned / suspended skipped); audit
+`push.send`; account delete removes the tokens. Android payload: channel `recat`, icon `ic_stat_recat`, colour #8B5CF6. Key: `FCM_SERVICE_ACCOUNT_FILE`
+(service-account JSON of Firebase project `recat-studio-2026`; project id read from it); without it the page shows "not set up" and sending is 503.
+Phone (`frontend/src/push.js`): after login the app asks ONCE for notification permission (system dialog), makes the Android channel, saves the
+token; log out removes it. Only where the plugin exists (new store builds); older builds and the website skip it. Notification look: iPhone = app
+icon; Android = white clapperboard in the status bar, purple circle in the notification (no cat picture unless an image is attached later).
+Tests: `test_push.py` (22 checks, FCM faked); page checked in headless Chrome (desktop + phone, batch send). NOT verified: a real push on a phone
+(needs the key + APNs .p8 for iPhone), Burmese texts (AI-written), tapping a notification (opens the app; no deep link).
+
 ### Push notifications + AdMob: native parts in the store build (2026-12-05, owner; JS + server NOT built yet)
 Owner: put everything native into the next store build (iOS build 2, Android versionCode 2) so push and ads can be switched on later by
 OTA + a server deploy. Installed: `@capacitor-firebase/messaging` 8.7.0 + `firebase` 12 (push on BOTH phones through FCM = one sender on our

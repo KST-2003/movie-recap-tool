@@ -214,6 +214,40 @@ class Post(Base):
     updated_at = Column(DateTime(timezone=True), default=utcnow)
 
 
+class PushToken(Base):
+    """A phone that can get push notifications (push.py): the Firebase (FCM) token of one installed app, for the user logged in on it.
+    The token is unique: when another user logs in on the same phone, the row moves to that user."""
+    __tablename__ = "push_tokens"
+    id = Column(Integer, primary_key=True)
+    token = Column(String(512), unique=True, nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    platform = Column(String(12))                     # ios | android
+    device_id = Column(String(128))
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class PushMessage(Base):
+    """A notification an admin sent from the admin dashboard (push.py)."""
+    __tablename__ = "push_messages"
+    id = Column(Integer, primary_key=True)
+    title = Column(String(100), nullable=False)
+    body = Column(String(500), nullable=False)
+    target = Column(String(12), nullable=False)        # all | user | batch
+    user_ids = Column(JSON, default=list)              # chosen users (user / batch)
+    target_label = Column(String(255))                 # login name for "user", count text for "batch"
+    users = Column(Integer, default=0)                 # users who had at least one phone
+    devices = Column(Integer, default=0)               # phones it was sent to
+    sent = Column(Integer, default=0)                  # accepted by Google
+    failed = Column(Integer, default=0)
+    removed = Column(Integer, default=0)               # dead tokens deleted while sending
+    status = Column(String(12), default="sending")     # sending | done | error
+    error = Column(String(500))
+    admin_id = Column(Integer)
+    admin_email = Column(String(255))
+    created_at = Column(DateTime(timezone=True), default=utcnow, index=True)
+
+
 class Thumbnail(Base):
     """A Thumbnail Maker request (thumbnails.py): 3 movie-poster thumbnails from one video. Its credits count in the same daily /
     monthly totals as videos (used_seconds_today / _month), so the allowance and bought credits work the same way."""

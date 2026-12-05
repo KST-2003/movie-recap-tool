@@ -1,7 +1,7 @@
 import axios from 'axios';
 import React, { useEffect, useState } from 'react';
 import {
-  LayoutDashboard, Users, Wallet, ListVideo, Mic, Settings as SettingsIcon, Menu, X, LogOut, ExternalLink, ScrollText, Megaphone, Star, SlidersHorizontal, Unlock, Gift, Coins, History,
+  LayoutDashboard, Users, Wallet, ListVideo, Mic, Settings as SettingsIcon, Menu, X, LogOut, ExternalLink, ScrollText, Megaphone, Star, SlidersHorizontal, Unlock, Gift, Coins, History, Bell,
 } from 'lucide-react';
 import { LangSwitch, useI18n } from './i18n.jsx';
 import { btnGhost, useApi } from './ui.jsx';
@@ -15,6 +15,7 @@ import TopupsPage from './TopupsPage.jsx';
 import UnlockPage from './UnlockPage.jsx';
 import PresetsPage from './PresetsPage.jsx';
 import PostsPage from './PostsPage.jsx';
+import PushPage from './PushPage.jsx';
 import ReviewsPage from './ReviewsPage.jsx';
 import ReferralsPage from './ReferralsPage.jsx';
 import CreditPricesPage from './CreditPricesPage.jsx';
@@ -34,6 +35,7 @@ const NAV = [
   { id: 'referrals', label: 'Referrals', icon: Gift },
   { id: 'jobs', label: 'Jobs', icon: ListVideo },
   { id: 'posts', label: 'Posts', icon: Megaphone },
+  { id: 'push', label: 'Push notifications', icon: Bell },
   { id: 'presets', label: 'Presets', icon: SlidersHorizontal },
   { id: 'reviews', label: 'Reviews', icon: Star },
   { id: 'tts', label: 'Voice models', icon: Mic },
@@ -118,6 +120,7 @@ export default function Admin({ account, onLogout }) {
           {page === 'unlock' && <UnlockPage onChanged={reloadOv} />}
           {page === 'jobs' && <JobsPage userFilter={userFilter} clearUser={() => setUserFilter(null)} />}
           {page === 'posts' && <PostsPage />}
+          {page === 'push' && <PushPage />}
           {page === 'presets' && <PresetsPage />}
           {page === 'reviews' && <ReviewsPage />}
           {page === 'referrals' && <ReferralsPage />}
