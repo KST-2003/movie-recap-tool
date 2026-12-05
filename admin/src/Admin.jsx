@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  LayoutDashboard, Users, Wallet, ListVideo, Mic, Settings as SettingsIcon, Menu, X, LogOut, ExternalLink, ScrollText, Megaphone, Star, SlidersHorizontal, Unlock, Gift,
+  LayoutDashboard, Users, Wallet, ListVideo, Mic, Settings as SettingsIcon, Menu, X, LogOut, ExternalLink, ScrollText, Megaphone, Star, SlidersHorizontal, Unlock, Gift, Coins, History,
 } from 'lucide-react';
 import { LangSwitch, useI18n } from './i18n.jsx';
 import { btnGhost, useApi } from './ui.jsx';
@@ -16,6 +16,8 @@ import PresetsPage from './PresetsPage.jsx';
 import PostsPage from './PostsPage.jsx';
 import ReviewsPage from './ReviewsPage.jsx';
 import ReferralsPage from './ReferralsPage.jsx';
+import CreditPricesPage from './CreditPricesPage.jsx';
+import OriginalPricesPage from './OriginalPricesPage.jsx';
 
 // Admin dashboard shell: sidebar (desktop) / slide-in drawer (phone), header with language switch, and the page switch.
 // Pages are one file each in this folder, shared pieces are in ui.jsx, Burmese texts in strings.js (used by i18n.jsx).
@@ -35,6 +37,8 @@ const NAV = [
   { id: 'reviews', label: 'Reviews', icon: Star },
   { id: 'tts', label: 'Voice models', icon: Mic },
   { id: 'audit', label: 'Audit log', icon: ScrollText },
+  { id: 'credit-prices', label: 'Credit prices', icon: Coins, superOnly: true },
+  { id: 'original-prices', label: 'Original prices', icon: History, superOnly: true },
   { id: 'settings', label: 'Settings', icon: SettingsIcon, superOnly: true },
 ];
 
@@ -111,6 +115,8 @@ export default function Admin({ account, onLogout }) {
           {page === 'referrals' && <ReferralsPage />}
           {page === 'tts' && <TtsPage />}
           {page === 'audit' && <AuditPage />}
+          {page === 'credit-prices' && superadmin && <CreditPricesPage />}
+          {page === 'original-prices' && superadmin && <OriginalPricesPage />}
           {page === 'settings' && superadmin && <SettingsPage />}
         </main>
       </div>

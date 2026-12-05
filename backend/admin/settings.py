@@ -199,6 +199,12 @@ def prices() -> dict:
     return value if isinstance(value, dict) else {}
 
 
+def credit_prices() -> dict:
+    """Owner-edited credit prices {key: number} (admin -> Credit prices); keys and defaults in credits.DEFAULTS."""
+    value = _load().get("credit_prices")
+    return value if isinstance(value, dict) else {}
+
+
 def update(**changes) -> dict:
     """Persist the given settings (None removes an override so the environment default applies again)."""
     with _lock:

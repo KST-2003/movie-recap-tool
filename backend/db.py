@@ -423,6 +423,35 @@ def refund_credit(s, job: "Job") -> None:
         job.params = p
 
 
+def refund_part(job_id: str, amount: float, why: str) -> float:
+    """Give back PART of a video's charge (credit-seconds), once per `why` (e.g. "separation": the GPU speech removal it paid for fell back
+    to Spleeter, owner 2026-12-05). Bought credits come back first, the rest is taken off the allowance charge. -> what was given back."""
+    with Session() as s:
+        job = s.get(Job, job_id)
+        if job is None or amount <= 0:
+            return 0.0
+        p = dict(job.params or {})
+        done = dict(p.get("refunded_parts") or {})
+        if why in done:
+            return 0.0
+        left = float(amount)
+        bought = min(left, float(job.credit_seconds or 0.0))
+        if bought > 0:
+            user = s.get(User, job.user_id)
+            if user is not None:
+                user.credit_seconds = (user.credit_seconds or 0.0) + bought
+            job.credit_seconds = float(job.credit_seconds or 0.0) - bought
+            left -= bought
+        allowance = min(left, float(job.charged_seconds or 0.0))
+        job.charged_seconds = float(job.charged_seconds or 0.0) - allowance
+        given = bought + allowance
+        done[why] = round(given, 2)
+        p["refunded_parts"] = done
+        job.params = p
+        s.commit()
+        return given
+
+
 def add_usage(job_id: str, usage: dict) -> None:
     """Save a job's token totals (usage.py) in Job.data["usage"]. Works for cancelled jobs too (their tokens were still paid)."""
     with Session() as s:

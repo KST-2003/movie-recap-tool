@@ -914,8 +914,12 @@ def create_job(
                 # Features that cost us money (Moe Moe / Ko Ko, natural, High quality) are paid with credits (activation 10 + bought).
                 params = {**params, "user_key": True}
                 rate_now = credits.rate(params)
+                flat = credits.separation_units(params)   # Free: speech removal (Spleeter) is 0 unless the admin set a price
+                if flat > max(0.0, user.credit_seconds or 0.0) + 1e-6:
+                    raise HTTPException(status_code=402, detail=(
+                        "Your available credits are not enough for this video. Please top up credits to make it."))
                 if rate_now > 0:
-                    have = max(0.0, user.credit_seconds or 0.0)
+                    have = max(0.0, (user.credit_seconds or 0.0) - flat)
                     allowed = have / rate_now
                     if allowed < 1:
                         raise HTTPException(status_code=402, detail=plans.FREE_PAID_VOICE)
@@ -927,12 +931,12 @@ def create_job(
             month_used, used = used_seconds_month(s, user.id), used_seconds_today(s, user.id)
             daily_min, monthly_min = plans.allowance_minutes(user)   # credits a day / a month (credits.py)
             cost = credits.units(seconds, params)   # credit-seconds: length x the credits per minute of this voice
-            sep_cost = credits.separation_units(params)   # paid plans: speech removal on our GPU = a flat few credits
+            sep_cost = credits.separation_units(params)   # speech removal: a flat price per video (admin -> Credit prices)
+            if params.get("trimmed_reason") == "free_day":   # cut to the credits left: the cut ends on a packet, a hair longer
+                cost = min(cost, max(0.0, (user.credit_seconds or 0.0) - sep_cost))
             if sep_cost:
                 cost += sep_cost
-                params = {**params, "separation_credits": round(sep_cost / 60.0, 2)}
-            if params.get("trimmed_reason") == "free_day":   # cut to the credits left: the cut ends on a packet, a hair longer
-                cost = min(cost, max(0.0, user.credit_seconds or 0.0))
+                params = {**params, "separation_credits": round(sep_cost / 60.0, 2), "separation_kind": credits.separation_kind(params)}
             params = {**params, "video_seconds": round(seconds, 2), "credit_rate": credits.rate(params)}
             free = max(0.0, min(daily_min * 60 - used, monthly_min * 60 - month_used))   # allowance left right now
             credit_part = max(0.0, cost - free)   # what the allowance cannot cover is paid with bought credits
@@ -1332,12 +1336,14 @@ def rerender_quote(s, user_id: int, job: Job, project: dict, params: dict | None
     rows = s.execute(select(Job).where(Job.user_id == user_id, Job.input_key == job.input_key)).scalars().all()
     used = sum(1 for j in rows if (j.params or {}).get("edit") and not (j.params or {}).get("fallback")
                and (j.status in ("queued", "running", "done") or (j.data or {}).get("started_at")))
-    free_left = max(0, FREE_RERENDERS - used)
+    free_total = int(credits.price("free_rerenders"))   # admin -> Credit prices (defaults: 3 free, then 40 %)
+    percent = credits.price("rerender_percent")
+    free_left = max(0, free_total - used)
     minutes = float(project.get("source_duration") or 0) / 60.0
     rate = credits.rate(params if params is not None else job.params)   # params = the edit (it may switch the voice engine)
-    cost_cr = 0 if (free_left > 0 or rate <= 0) else max(1, math.ceil(RERENDER_PERCENT / 100.0 * minutes * rate - 1e-9))   # credits
-    return {"used": used, "free_total": FREE_RERENDERS, "free_left": free_left, "cost_seconds": cost_cr * 60, "cost_credits": cost_cr,
-            "cost_minutes": cost_cr, "percent": RERENDER_PERCENT}
+    cost_cr = 0 if (free_left > 0 or rate <= 0 or percent <= 0) else max(1, math.ceil(percent / 100.0 * minutes * rate - 1e-9))   # credits
+    return {"used": used, "free_total": free_total, "free_left": free_left, "cost_seconds": cost_cr * 60, "cost_credits": cost_cr,
+            "cost_minutes": cost_cr, "percent": percent}
 
 
 @app.get("/api/jobs/{job_id}/edit-price")

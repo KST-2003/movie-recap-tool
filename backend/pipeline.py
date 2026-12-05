@@ -33,6 +33,7 @@ from audio_tools import cleanup_separation, make_soft_tone, mix_music, separate_
 from config import LOGOS_DIR, OUTPUT_DIR, UPLOAD_DIR
 import joblog
 import usage
+import db
 from db import Job, Session, update_job
 import fit_text
 from fit_text import available as fit_available
@@ -900,8 +901,18 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
                     found_path = separate_background(video_path, OUTPUT_DIR, job_id, use_gpu=not free_plan)
                     shutil.copyfile(found_path, bg_cache)
                     bg_state["path"] = bg_cache
+                    if not found_path.endswith("_gpu.wav"):
+                        _refund_separation("the GPU was not available, Spleeter was used")
                 except Exception as exc:
                     bg_state["error"] = str(exc)
+                    _refund_separation("speech removal failed")
+
+            def _refund_separation(why):
+                # a paid video pays for Demucs on the GPU (credits.separation_units); a fallback gives those credits back (owner, 2026-12-05)
+                if p.get("separation_kind") == "gpu" and p.get("separation_credits"):
+                    given = db.refund_part(job_id, float(p["separation_credits"]) * 60.0, "separation")
+                    if given:
+                        print(f"  speech removal: {given / 60:g} credit(s) given back ({why})", flush=True)
             bg_thread = threading.Thread(target=_separate, daemon=True)
             bg_thread.start()
 

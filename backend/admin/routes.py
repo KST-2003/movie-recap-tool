@@ -1156,3 +1156,46 @@ def list_audit(action: str = "", admin_id: int | None = None, page: int = 1, per
             "items": [{"id": r.id, "created_at": _iso(r.created_at), "admin_id": r.admin_id, "admin_email": r.admin_email,
                        "action": r.action, "target_type": r.target_type, "target_id": r.target_id,
                        "target_label": r.target_label, "details": r.details or {}} for r in rows]}
+
+
+# ---------- credit prices per function (owner, 2026-12-05): admin -> Credit prices / Original prices ----------
+
+class CreditPrices(BaseModel):
+    values: dict[str, float | None]   # key (credits.DEFAULTS) -> new value; None = back to the default
+
+
+@router.get("/credit-prices", dependencies=SUPER)
+def credit_prices():
+    import credit_catalog
+    return credit_catalog.view()
+
+
+@router.put("/credit-prices", dependencies=SUPER)
+def set_credit_prices(body: CreditPrices, admin: User = Depends(require_admin)):
+    import credit_catalog
+    import credits
+    current = dict(runtime_settings.credit_prices())
+    changes = {}
+    for key, value in body.values.items():
+        if key not in credits.DEFAULTS:
+            raise HTTPException(status_code=400, detail=f"Unknown price: {key}")
+        before = credits.price(key)
+        if value is None:
+            current.pop(key, None)
+        else:
+            top = credits.LIMITS.get(key, 10_000.0)
+            if not (0 <= float(value) <= top):
+                raise HTTPException(status_code=400, detail=f"{key} must be between 0 and {top:g}.")
+            v = round(float(value), 2)
+            if key == "free_rerenders":
+                v = float(int(v))
+            current[key] = v
+        after = current.get(key, credits._default(key))
+        if after != before:
+            changes[key] = {"from": before, "to": after}
+    runtime_settings.update(credit_prices=current)
+    if changes:
+        with Session() as s:
+            _audit(s, admin, "settings.update", "settings", "credit_prices", None, {"credit_prices": changes})
+            s.commit()
+    return credit_catalog.view()

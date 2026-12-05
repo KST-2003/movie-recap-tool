@@ -44,7 +44,9 @@ def kind_of(params: dict | None) -> str:
 
 
 def rates_for(plan: str | None) -> dict:
-    return dict(FREE_RATES if plan == "free" else RATES)
+    """Credits per video minute by voice group. The admin's edits (admin -> Credit prices) win over the defaults above."""
+    free = plan == "free"
+    return {k: price(("free_" if free else "") + k) for k in RATES}
 
 
 def rate(params: dict | None) -> float:
@@ -60,24 +62,71 @@ def units(seconds: float, params: dict | None) -> float:
     return max(0.0, float(seconds)) * rate(params)
 
 
-SEPARATION_CREDITS = float(os.getenv("SEPARATION_CREDITS", "2"))   # flat, per new video: speech removal on our GPU (owner, 2026-12-05)
+def separation_kind(params: dict | None) -> str | None:
+    """How this NEW video removes the original speech: "gpu" (Demucs on our paid GPU: paid plans), "cpu" (Spleeter on our own server:
+    the Free plan, or any plan while the GPU is switched off) or None (no speech removal / an edit that reuses the cached result)."""
+    import voxcpm_tts
+    p = params or {}
+    if p.get("edit") or p.get("output") == "subtitles":
+        return None
+    bg = p.get("background") or ("separate" if p.get("keep_background") in (True, "true", "1", 1) else "")
+    if bg != "separate":
+        return None
+    return "gpu" if p.get("plan") != "free" and voxcpm_tts.separation_enabled() else "cpu"
 
 
 def gpu_separation(params: dict | None) -> bool:
-    """Will this NEW video remove the original speech on our paid GPU (Demucs)? Only paid plans get it; the Free plan
-    (and anything with params.plan == "free") uses Spleeter on our own CPU instead (owner, 2026-12-05). Editor re-renders
-    reuse the cached result, so they never pay for it."""
-    import voxcpm_tts
-    p = params or {}
-    if p.get("edit") or p.get("output") == "subtitles" or p.get("plan") == "free":
-        return False
-    bg = p.get("background") or ("separate" if p.get("keep_background") in (True, "true", "1", 1) else "")
-    return bg == "separate" and voxcpm_tts.separation_enabled()
+    return separation_kind(params) == "gpu"
 
 
 def separation_units(params: dict | None) -> float:
-    """The extra credit-seconds a new video pays for GPU speech removal (0 when it does not use the GPU)."""
-    return SEPARATION_CREDITS * 60.0 if gpu_separation(params) else 0.0
+    """Extra credit-seconds a new video pays for speech removal: paid plans pay `separation` for the GPU (owner, 2026-12-05: 2 credits),
+    the Free plan pays `free_separation` for Spleeter (default 0); a paid plan whose GPU is off pays nothing (it gets Spleeter).
+    A paid video whose GPU fails falls back to Spleeter and gets these credits back (pipeline -> db.refund_part)."""
+    kind = separation_kind(params)
+    if kind == "gpu":
+        return price("separation") * 60.0
+    if kind == "cpu" and (params or {}).get("plan") == "free":
+        return price("free_separation") * 60.0
+    return 0.0
+
+
+# ---------- editable prices (admin -> Credit prices; owner, 2026-12-05) ----------
+# Every value the admin can change, with its ORIGINAL value (= what these defaults were on 2026-12-05). A value the admin never
+# changed is read from here, so changing a default in code changes the price for everybody who did not override it.
+DEFAULTS = {
+    "nara": 2.0, "azure": 3.0, "gpu": 4.0, "high": 8.0, "subtitles": 1.0,                                  # credits per video minute, paid plans
+    "free_nara": 0.0, "free_azure": 3.0, "free_gpu": 4.0, "free_high": 8.0, "free_subtitles": 0.0,      # the same on the Free plan (own key)
+    "separation": float(os.getenv("SEPARATION_CREDITS", "2")), "free_separation": 0.0,                   # remove original speech, per video
+    "thumbnail": float(os.getenv("THUMBNAIL_CREDITS", "10")), "free_thumbnail": float(os.getenv("THUMBNAIL_CREDITS", "10")),   # per request
+    "rerender_percent": float(os.getenv("RERENDER_PERCENT", "40")),   # an editor re-render after the free ones: % of the video's credits
+    "free_rerenders": float(os.getenv("FREE_RERENDERS", "3")),        # free editor re-renders per video
+}
+LIMITS = {"rerender_percent": 500.0, "free_rerenders": 100.0}   # everything else: 0 .. 10,000 credits
+
+
+def _default(key: str) -> float:
+    base = key[5:] if key.startswith("free_") and key[5:] in RATES else key
+    if base in RATES:   # tests (and old code) may still change RATES / FREE_RATES directly
+        return float((FREE_RATES if key.startswith("free_") else RATES)[base])
+    if base in ("thumbnail", "free_thumbnail"):   # the older admin Settings field "Thumbnail Maker credits" still counts until this page is used
+        from admin import settings as S
+        return float(S.thumbnail_credits())
+    return float(DEFAULTS[key])
+
+
+def price(key: str) -> float:
+    """The current value of one price (admin override, else the default)."""
+    from admin import settings as S
+    v = (S.credit_prices() or {}).get(key)
+    try:
+        return float(v) if v is not None else _default(key)
+    except (TypeError, ValueError):
+        return _default(key)
+
+
+def all_prices() -> dict:
+    return {k: price(k) for k in DEFAULTS}
 
 
 def video_seconds(job) -> float:

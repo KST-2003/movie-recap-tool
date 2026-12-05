@@ -96,8 +96,10 @@ GEMINI_DRAW = os.getenv("THUMB_GEMINI_DRAW", "0") == "1"
 FAILED = "We couldn't make thumbnails from this video right now. Your credits were given back. Please try again later."
 
 
-def credits_per_request() -> float:
-    return S.thumbnail_credits()
+def credits_per_request(plan: str | None = None) -> float:
+    """Credits one request costs: admin -> Credit prices (`thumbnail`, `free_thumbnail` on the Free plan)."""
+    import credits
+    return credits.price("free_thumbnail" if plan == "free" else "thumbnail")
 
 
 # ---------- frames, audio ----------
@@ -741,7 +743,7 @@ def _view(t: Thumbnail) -> dict:
 def list_mine(user: User = Depends(auth.current_user)):
     with Session() as s:
         rows = s.execute(select(Thumbnail).where(Thumbnail.user_id == user.id).order_by(Thumbnail.created_at.desc()).limit(40)).scalars().all()
-        return {"credits": credits_per_request(), "max_minutes": MAX_SECONDS / 60, "items": [_view(t) for t in rows]}
+        return {"credits": credits_per_request(plans.plan_of(user)), "max_minutes": MAX_SECONDS / 60, "items": [_view(t) for t in rows]}
 
 
 @router.get("/api/thumbnails/{tid}")
@@ -781,9 +783,9 @@ def create(video: UploadFile = File(...), caption: str = Form(""), auto_caption:
             raise HTTPException(status_code=400, detail="This video file could not be read. Please try another file.")
         if seconds > MAX_SECONDS + 5:
             raise HTTPException(status_code=400, detail=TOO_LONG)
-        cost = credits_per_request() * 60.0   # credit-seconds
         with admission_session() as s:
             u = s.get(User, user.id)
+            cost = credits_per_request(plans.plan_of(u)) * 60.0   # credit-seconds
             daily, monthly = plans.allowance_minutes(u)
             free = max(0.0, min(daily * 60 - used_seconds_today(s, user.id), monthly * 60 - used_seconds_month(s, user.id)))
             credit_part = max(0.0, cost - free)
