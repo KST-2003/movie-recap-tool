@@ -835,7 +835,7 @@ Same day (owner's go): (5) Standard-voice full movies (Moe Moe / Ko Ko / Nara: v
 High quality keeps the roster; (6) server `.env` `NARA_MAX_PARALLEL` 4 -> 6 (backup `/opt/movie-recap/env.bak-2026-12-04-nara6`; 6 lines measured
 4.6x vs 3.1x real time; up to 6 of the 8 cores for all Nara videos together). Test: `test_nara_time.py`.
 
-### Voice clone: the user's own voice narrates a recap (2026-12-06, branch `feature/voice-clone`, NOT deployed)
+### Voice clone: the user's own voice narrates a recap (2026-12-06, DEPLOYED to the website + backend the same day; phone app needs the OTA bundle)
 Tools -> Voice Clone (`frontend/src/VoiceClonePanel.jsx`, replaces the coming-soon card): the user records in the app (MediaRecorder) or uploads
 6-15 s of their voice reading a shown Burmese sentence (`voice_clones.READ_TEXT`, AI-written), names it, picks female / male and MUST tick
 "this is my own voice, or I have the speaker's permission; I will not use it to pretend to be someone else" (`consent_at` + IP stored).
