@@ -78,7 +78,7 @@ export default function PresetsPage({ apiBase, onUse, active = true, onThumbs })
   const mine = data?.mine || [];
   const max = data?.max || 5;
   const jump = (id) => { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-  const SECTIONS = [['tools-presets', 'Presets'], ['tools-thumbnails', 'Thumbnails'], ['tools-voice', 'Voice Clone'], ['tools-sounds', 'Sound library']];
+  const SECTIONS = [['tools-presets', 'Presets'], ['tools-thumbnails', 'Thumbnails'], ['tools-voice', 'Voice Clone'], ['tools-sounds', 'Sound library'], ['tools-live', 'TikTok Live Studio']];
   return (
     <div className="max-w-3xl mx-auto stagger space-y-6">
       <div className="sticky top-[calc(max(0.625rem,var(--safe-top))_+_3.5rem)] z-20 -mx-4 bg-page/95 px-4 pb-2 pt-1 backdrop-blur sm:-mx-6 sm:px-6 lg:top-0 lg:-mt-6 lg:pt-6" data-testid="tools-header">
@@ -131,6 +131,16 @@ export default function PresetsPage({ apiBase, onUse, active = true, onThumbs })
       <section id="tools-sounds" className="scroll-mt-44 space-y-3">
         <h2 className="text-lg font-bold text-ink">{tr('Sound library')}</h2>
         <SoundLibrary apiBase={apiBase} />
+      </section>
+
+      <section id="tools-live" className="scroll-mt-44 space-y-3" data-testid="tiktok-live-soon">
+        <div className="flex items-center gap-2">
+          <h2 className="text-lg font-bold text-ink">{tr('TikTok Live Studio')}</h2>
+          <span className="rounded-full bg-popcorn px-2.5 py-0.5 text-xs font-bold text-ink">{tr('Coming soon')}</span>
+        </div>
+        <div className="rounded-2xl border border-dashed border-violet-200 bg-white/70 p-4 text-sm text-ink-soft">
+          {tr('Interactive gift games for your TikTok LIVE: viewers send gifts to power their team, and the game plays on your stream.')}
+        </div>
       </section>
     </div>
   );
