@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "236995759549",
+    "project_id": "recat-studio-2026",
+    "storage_bucket": "recat-studio-2026.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:236995759549:android:b5c55129d477252391d6d4",
+        "android_client_info": {
+          "package_name": "co.bronicon.recat"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBQ1YRSUWukQMXctquRAlz4Zc3YxaSq7h0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

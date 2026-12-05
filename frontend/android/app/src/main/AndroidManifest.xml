@@ -24,6 +24,15 @@
 
         </activity>
 
+        <!-- AdMob app ID (must be in the build: the app crashes at launch without it). Ad unit IDs come later from the server / OTA. -->
+        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-7340100606724702~3852212451" />
+
+        <!-- Push notifications (@capacitor-firebase/messaging): white status-bar icon, and no token / analytics until the app asks for them -->
+        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_recat" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/notification_color" />
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

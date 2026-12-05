@@ -835,6 +835,23 @@ Same day (owner's go): (5) Standard-voice full movies (Moe Moe / Ko Ko / Nara: v
 High quality keeps the roster; (6) server `.env` `NARA_MAX_PARALLEL` 4 -> 6 (backup `/opt/movie-recap/env.bak-2026-12-04-nara6`; 6 lines measured
 4.6x vs 3.1x real time; up to 6 of the 8 cores for all Nara videos together). Test: `test_nara_time.py`.
 
+### Push notifications + AdMob: native parts in the store build (2026-12-05, owner; JS + server NOT built yet)
+Owner: put everything native into the next store build (iOS build 2, Android versionCode 2) so push and ads can be switched on later by
+OTA + a server deploy. Installed: `@capacitor-firebase/messaging` 8.7.0 + `firebase` 12 (push on BOTH phones through FCM = one sender on our
+server later) and `@capacitor-community/admob` 8.5.1 (banner / interstitial / rewarded / app-open). Firebase project `recat-studio-2026` (made with
+ANOTHER Google account than Recaptool; Android app registered WITHOUT a SHA-1 so it cannot clash with the Google sign-in clients):
+`android/app/google-services.json`, `ios/App/App/GoogleService-Info.plist` (in the Xcode target; committed: Firebase config is not secret).
+AdMob App IDs (in the build; the app crashes at launch without them): Android `ca-app-pub-7340100606724702~3852212451` (AndroidManifest
+`com.google.android.gms.ads.APPLICATION_ID`), iOS `ca-app-pub-7340100606724702~8035000042` (Info.plist `GADApplicationIdentifier`). Apps not in the
+stores yet, so AdMob serves limited ads until "Link to app store" + its review after the store release. iOS: `App.entitlements` (aps-environment),
+`UIBackgroundModes remote-notification`, AppDelegate forwards APNs registration / background pushes, `FirebaseMessagingAutoInitEnabled` NO,
+`NSUserTrackingUsageDescription` (ATT text), Google's 50 `SKAdNetworkItems` (list of 2026-01-30). Android: white clapperboard notification icon
+`drawable/ic_stat_recat` + colour #8B5CF6, FCM auto-init and Firebase analytics OFF. Plugin starts Firebase itself (the early "not configured" log is
+harmless). Launched in the iPhone 17 simulator: opens, login page + native Google button shown (~15 s first start). NOT done: asking for push
+permission / sending the token to our server / an admin sender (needs a Firebase service-account key of `recat-studio-2026`), the APNs .p8 key upload in
+Firebase (iOS push will not arrive until then; no rebuild needed), ad units + the JS that shows ads + UMP consent / ATT prompt, App Store privacy label,
+Play data-safety "contains ads", `app-ads.txt` on the website. Old app builds lack these plugins: any later JS must check `Capacitor.isPluginAvailable`.
+
 ### Background music library (2026-12-05, owner)
 Upload form (step 3, under the voice options) has **Background music**: 12 CC0 tracks from OpenGameArt grouped by mood (calm, sad, mystery,
 dark, action, light & playful), a ▶ preview per track, "No music", and a volume slider (shown when a track is chosen). `backend/bg_music.py`
