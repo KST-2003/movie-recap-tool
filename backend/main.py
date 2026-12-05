@@ -38,6 +38,7 @@ import ranged
 import reviews
 import unlock
 import thumbnails
+import bg_music as bg_music_mod  # noqa: E402  (background music library, CC0)
 import user_keys
 import credits
 from common import media_duration, real_media_duration, tts_provider
@@ -85,6 +86,7 @@ app.include_router(presets.router)
 app.include_router(reviews.router)
 app.include_router(unlock.router)
 app.include_router(thumbnails.router)
+app.include_router(bg_music_mod.router)
 app.include_router(reviews.admin_router)
 import referrals  # noqa: E402  (admins' referral codes: which admin brought which user)
 app.include_router(referrals.router)
@@ -761,6 +763,8 @@ def create_job(
     voice_quality: str = Form("premium"), # premium: Gemini voices (30, emotion) | standard: Azure Neural (2 Burmese voices, cheaper, more usage)
     background: str = Form(""),           # "", original (lowered under the voice), separate (Demucs), off
     soft_music: bool = Form(False),       # optional quiet generated pad under everything
+    bg_music: str = Form(""),             # background music from the CC0 library (bg_music.py), "" = none
+    bg_music_volume: float = Form(-1.0),  # its gain 0..1 (-1 = the default)
     emotion: bool = Form(True),           # full mode: voice lines with a delivery direction (angry, sad, ...)
     # effects
     blur_subtitles: bool = Form(True),
@@ -839,7 +843,8 @@ def create_job(
               "allow_voice_speedup": allow_voice_speedup, "max_voice_speedup": max_voice_speedup,
               "min_video_speed": min_video_speed, "fit_translation": fit_translation,
               "keep_background": keep_background, "mode": mode, "output": output, "voice_quality": voice_quality, "background": background,
-              "soft_music": soft_music, "emotion": emotion and not use_gpu_voice, "blur_subtitles": blur_subtitles,
+              "soft_music": soft_music, "bg_music": bg_music_mod.clean(bg_music),
+              "bg_music_volume": bg_music_mod.clean_volume(bg_music_volume) if bg_music_volume >= 0 else bg_music_mod.DEFAULT_VOLUME, "emotion": emotion and not use_gpu_voice, "blur_subtitles": blur_subtitles,
               "enable_subtitles": enable_subtitles, "remove_watermark": remove_watermark,
               "enable_flip": enable_flip, "flip_vertical": flip_vertical, "video_speed": video_speed,
               "brightness": brightness, "contrast": contrast, "saturation": saturation,

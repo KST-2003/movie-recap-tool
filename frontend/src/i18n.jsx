@@ -4,6 +4,19 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from '
 // {name} placeholders are filled by tr(text, { name: value }).
 // NOTE: written by an AI assistant: have a native Burmese speaker review the wording before launch.
 const MY = {
+  'Background music': 'နောက်ခံ ဂီတ',
+  'No music': 'ဂီတ မထည့်ပါ',
+  'Calm': 'အေးဆေး',
+  'Sad': 'ဝမ်းနည်း',
+  'Mystery': 'လျှို့ဝှက်',
+  'Dark': 'မှောင်မိုက်',
+  'Action': 'အက်ရှင်',
+  'Light & playful': 'ပေါ့ပါး ပျော်ရွှင်',
+  'Music volume': 'ဂီတ အသံ',
+  'Play': 'ဖွင့်ရန်',
+  'Stop': 'ရပ်ရန်',
+  'The music plays quietly under the voice, from start to end of the video.': 'ဂီတကို ဗီဒီယို အစမှ အဆုံးထိ အသံသွင်းအောက်တွင် တိုးတိုး ဖွင့်ပေးပါသည်။',
+  'The background music could not be added to this video.': 'ဤဗီဒီယိုတွင် နောက်ခံဂီတ ထည့်၍ မရပါ။',
   "Delete my account": "ကျွန်ုပ်၏အကောင့်ကို ဖျက်ရန်",
   "This permanently deletes your account and everything in it: your videos, presets and settings. Minutes you have left are lost and cannot be refunded. This cannot be undone.": "သင့်အကောင့်နှင့် အထဲက အရာအားလုံး (ဗီဒီယိုများ၊ ပရီဆက်များ၊ ဆက်တင်များ) ကို အပြီးဖျက်မည်။ ကျန်သောမိနစ်များ ဆုံးရှုံးမည်ဖြစ်ပြီး ပြန်အမ်းမည်မဟုတ်ပါ။ ပြန်လည်ပြင်၍ မရပါ။",
   "Enter your password to confirm": "အတည်ပြုရန် စကားဝှက်ထည့်ပါ",

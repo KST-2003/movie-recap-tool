@@ -28,6 +28,7 @@ import PostBanner from './PostBanner.jsx';
 import { LangSwitch, useI18n } from './i18n.jsx';
 import { loadVideo, markUploaded, saveVideo } from './deviceStore.js';
 import ReviewBox, { reviewSkipped } from './ReviewBox.jsx';
+import BgMusicPicker from './BgMusicPicker.jsx';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8000';
 const loadDeviceRender = () => import('./deviceRenderPlan.js');
@@ -507,6 +508,8 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   const [bgMode, setBgMode] = useState('separate'); // full mode: the film's own sounds ('separate' = effects kept, speech removed | 'original' = all lowered | 'off')
   const [emotionOn, setEmotionOn] = useState(true);
   const [softMusic, setSoftMusic] = useState(false);
+  const [bgMusic, setBgMusic] = useState('');           // background music track id ('' = none), bg_music.py
+  const [bgMusicVolume, setBgMusicVolume] = useState(null);   // 0..1, null = the server's default
   const [progress, setProgress] = useState({ pct: 0, stage: '' });   // device: true while THIS device draws the picture (second part of a device render)
   const [deviceJob, setDeviceJob] = useState(false);                // the video being made ends with a step on this device
   const [notes, setNotes] = useState('');
@@ -730,6 +733,8 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     if (st.bgMode) setBgMode(st.bgMode === 'separate' && !separationOk ? 'original' : st.bgMode);
     if (st.emotionOn != null) setEmotionOn(st.emotionOn);
     if (st.softMusic != null) setSoftMusic(st.softMusic);
+    setBgMusic(st.bgMusic || '');
+    setBgMusicVolume(st.bgMusicVolume ?? null);
     setCaptionStyle({ ...DEFAULT_CAPTION_STYLE, ...(st.captionStyle || {}) });
     setActivePreset(`${p.id}${(presets?.shared || []).some((x) => x.id === p.id) ? 's' : 'm'}`);
   };
@@ -844,7 +849,11 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     formData.append('output', outputKind === 'subtitles' ? 'subtitles' : 'dub');
     if (filmMode === 'full') formData.append('background', bgMode);
     formData.append('emotion', emotionOn && !gpuVoice);
-    formData.append('soft_music', softMusic);
+    formData.append('soft_music', softMusic && !bgMusic);
+    if (bgMusic) {
+      formData.append('bg_music', bgMusic);
+      if (bgMusicVolume != null) formData.append('bg_music_volume', bgMusicVolume);
+    }
 
     try {
       setUpload(0);
@@ -1626,10 +1635,11 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
                 )}
               </div>
             )}
-            <label className="flex items-center gap-2 cursor-pointer text-sm text-ink-soft">
+            <BgMusicPicker apiBase={API_BASE} value={bgMusic} onChange={setBgMusic} volume={bgMusicVolume} onVolume={setBgMusicVolume} />
+            {!bgMusic && (<label className="flex items-center gap-2 cursor-pointer text-sm text-ink-soft">
               <input type="checkbox" checked={softMusic} onChange={(e) => setSoftMusic(e.target.checked)} className="w-4 h-4 accent-violet-500" />
               {tr('Add a soft background tone (optional)')}
-            </label>
+            </label>)}
           </div>
           </div>
 

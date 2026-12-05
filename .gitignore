@@ -31,3 +31,6 @@ frontend/dist-app/
 admin/src/preset/
 admin/public/fonts/
 admin/public/preset-sample.mp4
+
+# background music files (CC0, see docs/bg-music-licenses.md): copied to the server with the backend
+backend/bg_music/*.mp3

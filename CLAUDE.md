@@ -806,6 +806,19 @@ Same day (owner's go): (5) Standard-voice full movies (Moe Moe / Ko Ko / Nara: v
 High quality keeps the roster; (6) server `.env` `NARA_MAX_PARALLEL` 4 -> 6 (backup `/opt/movie-recap/env.bak-2026-12-04-nara6`; 6 lines measured
 4.6x vs 3.1x real time; up to 6 of the 8 cores for all Nara videos together). Test: `test_nara_time.py`.
 
+### Background music library (2026-12-05, owner)
+Upload form (step 3, under the voice options) has **Background music**: 12 CC0 tracks from OpenGameArt grouped by mood (calm, sad, mystery,
+dark, action, light & playful), a ▶ preview per track, "No music", and a volume slider (shown when a track is chosen). `backend/bg_music.py`
+(catalogue `TRACKS`, `GET /api/bg-music`, `GET /api/bg-music/<id>.mp3` with ranges, open without login like voice samples); files
+`backend/bg_music/<id>.mp3` (128 kbit/s, loudness-normalised to -20 LUFS, 29 MB, **NOT in git**: they go to the server with the backend; the
+originals' sources + sha256 are in `docs/bg-music-licenses.md`, the licence record: CC0, no credit shown, owner's choice). Form fields
+`bg_music` (track id, unknown = none) + `bg_music_volume` (0..1, default `BG_MUSIC_VOLUME` 0.35) -> params; `pipeline` mixes the track looped,
+faded in 2 s / out 3 s, under the FINISHED sound with `audio_tools.mix_music(loop=True, duration=)`: the mp4 for a server render, the
+`_voice.m4a` for an on-device render (stored only after the mix), so both get it. A chosen track replaces the old soft tone. Never fails a
+video (warning instead). Presets / "previous settings" keep `bgMusic` / `bgMusicVolume`; editor re-renders keep the params. Tests:
+`test_bg_music.py`, `src/bgMusic.test.jsx`. NOT verified: by ear (the level under real voices), the picker on a phone, Burmese texts.
+Not built: music in the preset builder / editor, ducking under the voice, more tracks.
+
 ## 7. Conventions
 - Work on feature branches; commit messages end with the Co-Authored-By line.
 - Backend changes need a uvicorn restart (we do not run `--reload`).
@@ -1207,6 +1220,7 @@ render time of a 10-min auto-zoom video.
 
 ## 8. Changelog
 
+- 2026-12-05: background music library (12 CC0 tracks by mood, preview, volume) mixed under server and device renders; licence record docs/bg-music-licenses.md.
 - 2026-12-05: plan credits left at a Plus / Pro plan's end are frozen (kept, shown to admin and user) and unfrozen by the 500 THB Free activation or a renewal; bought credits stay separate and always usable; plan-end notice 5 days before; key box hidden until activation.
 - 2026-12-05: admin (superadmin) pages **Credit prices** (edit the credits of every function, paid plans and Free plan separately: voices per minute, speech removal per video, thumbnails per request, re-render % and free count; shows our cost = measured last 30 days when >= 3, else our written estimate, and the margin at the worst THB per credit; `GET/PUT /api/admin/credit-prices`, stored in `admin_settings.json` `credit_prices`, read by `credits.price`) and **Original prices** (read-only record `credit_catalog.ORIGINAL` of the 2026-12-05 prices next to today's; never edit it). Speech-removal credits are given back once when the GPU falls back to Spleeter or removal fails (`db.refund_part`). Test: `test_credit_prices.py`.
 - 2026-12-05: removing the original speech: Free plan (params.plan free) always uses Spleeter on our CPU (no GPU cost); paid plans use Demucs on our GPU and pay a flat `SEPARATION_CREDITS` (2) per NEW video (`credits.separation_units`, `params.separation_credits`; edits reuse the cache; nothing extra when the GPU is switched off). A paid video whose GPU fails falls back to Spleeter and still pays the 2.

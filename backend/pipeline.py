@@ -29,6 +29,7 @@ import storage
 from common import audio_ext, dub_provider, media_duration, tts_provider
 ALWAYS_SUBTITLE_SHARE = float(os.getenv("ALWAYS_SUBTITLE_SHARE", "0.9"))   # subtitle in >= this share of sampled frames = blur the band all the time (no window scan)
 FULL_MODE_BACKGROUND = os.getenv("FULL_MODE_BACKGROUND", "separate")   # full-movie original sound: separate (Demucs, slow, CPU heavy) | original (whole track lowered, fast) | off
+import bg_music
 from audio_tools import cleanup_separation, make_soft_tone, mix_music, separate_background
 from config import LOGOS_DIR, OUTPUT_DIR, UPLOAD_DIR
 import joblog
@@ -1232,10 +1233,17 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
                 audio_path = os.path.join(OUTPUT_DIR, f"{job_id}_voice.m4a")
                 result = render_audio(video_path, segments, scenes, effects, audio_path, OUTPUT_DIR, job_id, on_progress=render_progress)
                 device_plan_data = device_plan(info, scenes, effects, result["cues"], result["duration"])
-                audio_key = storage.put_output(audio_path)
             else:
                 result = render(video_path, segments, scenes, effects, output_path, OUTPUT_DIR, job_id, on_progress=render_progress)
-            if p.get("soft_music") and not device:   # optional quiet pad under everything
+            music_file = bg_music.path_of(p.get("bg_music"))
+            if music_file:   # the user's background music (CC0 library), under the finished sound: server and device renders alike
+                try:
+                    mix_music(audio_path if device else output_path, music_file, volume=bg_music.clean_volume(p.get("bg_music_volume", bg_music.DEFAULT_VOLUME)),
+                              loop=True, duration=result["duration"])
+                except Exception as exc:   # noqa: BLE001 never fail a video for its music
+                    print(f"  background music failed ({exc}); continuing without", flush=True)
+                    warn.append("The background music could not be added to this video.")
+            elif p.get("soft_music") and not device:   # optional quiet pad under everything
                 try:
                     tone = os.path.join(OUTPUT_DIR, f"{job_id}_tone.wav")
                     temp_paths.append(tone)
@@ -1243,6 +1251,8 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
                     mix_music(output_path, tone)
                 except Exception as exc:
                     print(f"  soft music failed ({exc}); continuing without", flush=True)
+        if device:   # stored only now: the background music above is mixed into this file first (s3 removes the local copy)
+            audio_key = storage.put_output(audio_path)
         srt_path = os.path.join(OUTPUT_DIR, srt_filename)
         write_srt(result["cues"], srt_path)
         video_key = None if device else storage.put_output(output_path)  # s3: uploads and removes the local copy

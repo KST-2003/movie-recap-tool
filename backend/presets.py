@@ -33,6 +33,7 @@ RULES = {
     "blurSubtitles": _bool, "watermark": _bool, "flip": _bool,
     "voiceQuality": _in("standard", "premium"), "filmMode": _in("recap", "full"), "outputKind": _in("dub", "voice", "subtitles"),
     "bgMode": _in("separate", "original", "off"), "emotionOn": _bool, "softMusic": _bool,
+    "bgMusic": lambda v: isinstance(v, str) and len(v) <= 40 and all(c.isalnum() or c == "-" for c in v), "bgMusicVolume": _num(0, 1),
     "zoom": _num(1, 2), "autoZoom": _bool, "border": _num(0, 0.08), "borderColor": lambda v: isinstance(v, str) and bool(_HEX(v)),
 }
 
@@ -112,7 +113,8 @@ def settings_from_params(params: dict) -> dict:
            "logoSize": p.get("logo_size"), "logoOnTop": p.get("logo_above_subtitle"), "blurSubtitles": p.get("blur_subtitles"), "watermark": p.get("remove_watermark"),
            "flip": p.get("enable_flip"), "voiceQuality": p.get("voice_quality"), "voiceType": p.get("voice_type"), "filmMode": p.get("mode"),
            "outputKind": "subtitles" if p.get("output") == "subtitles" else ("dub" if p.get("enable_subtitles", True) else "voice"),
-           "bgMode": p.get("background") or None, "emotionOn": p.get("emotion"), "softMusic": p.get("soft_music"), "captionStyle": p.get("caption_style"),
+           "bgMode": p.get("background") or None, "emotionOn": p.get("emotion"), "softMusic": p.get("soft_music"), "bgMusic": p.get("bg_music"),
+           "bgMusicVolume": p.get("bg_music_volume") if p.get("bg_music") else None, "captionStyle": p.get("caption_style"),
            "zoom": p.get("zoom"), "autoZoom": p.get("auto_zoom"), "border": p.get("border"), "borderColor": p.get("border_color")}
     out = {}
     for k, v in raw.items():

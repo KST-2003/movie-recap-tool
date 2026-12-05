@@ -217,13 +217,24 @@ def make_soft_tone(path: str, seconds: float):
     subprocess.run(cmd + ["-filter_complex", fc, "-map", "[o]", path], check=True, timeout=120)
 
 
-def mix_music(video_path: str, music_path: str, volume: float = 0.07, timeout: int = 600):
-    """Add a quiet music track under the finished video's audio. Video stream is copied (seconds, not minutes)."""
-    tmp = video_path + ".music.mp4"
-    fc = (f"[1:a]volume={volume:.3f}[m];[0:a]aformat=channel_layouts=stereo:sample_rates=44100[a0];"
+def mix_music(video_path: str, music_path: str, volume: float = 0.07, timeout: int = 600, loop: bool = False,
+              duration: float | None = None):
+    """Add a quiet music track under a finished file's audio (a video: the picture is copied; or a sound-only .m4a for an on-device
+    render). loop = repeat the music to the file's length; with a duration the music fades in (2 s) and out (last 3 s)."""
+    ext = os.path.splitext(video_path)[1] or ".mp4"
+    tmp = video_path + ".music" + ext
+    has_video = bool(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=index", "-of", "csv=p=0",
+                                     video_path], capture_output=True, text=True, timeout=60).stdout.strip())
+    fades = ""
+    if duration and duration > 6:
+        fades = f",afade=t=in:d=2,afade=t=out:st={duration - 3:.2f}:d=3"
+    fc = (f"[1:a]aformat=channel_layouts=stereo:sample_rates=44100,volume={volume:.3f}{fades}[m];"
+          "[0:a]aformat=channel_layouts=stereo:sample_rates=44100[a0];"
           "[a0][m]amix=inputs=2:normalize=0:duration=first[a]")
-    res = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", video_path, "-i", music_path, "-filter_complex", fc,
-                          "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-movflags", "+faststart", tmp],
+    music_in = (["-stream_loop", "-1"] if loop else []) + ["-i", music_path]
+    maps = (["-map", "0:v", "-c:v", "copy"] if has_video else ["-vn"]) + ["-map", "[a]"]
+    res = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", video_path, *music_in, "-filter_complex", fc,
+                          *maps, "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", tmp],
                          capture_output=True, timeout=timeout)
     if res.returncode != 0:
         if os.path.exists(tmp):
