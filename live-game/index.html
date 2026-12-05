@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="my">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <link rel="icon" href="data:," />
+  <title>Kick or Fall · Recat Live</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="layout">
+    <main id="stage"><div id="game"></div></main>
+    <aside id="panel" aria-label="Test panel">
+      <button id="panel-toggle" type="button">Test panel ▾</button>
+      <div id="panel-body">
+        <label class="row">Viewer <input id="viewer" value="Aye" maxlength="30" /></label>
+        <div class="grid">
+          <button data-act="join-red" class="red">Join red</button>
+          <button data-act="join-blue" class="blue">Join blue</button>
+        </div>
+        <div class="grid three">
+          <button data-act="rose-1">Rose ×1</button>
+          <button data-act="rose-10">Rose ×10</button>
+          <button data-act="rose-50">Rose ×50</button>
+        </div>
+        <div class="grid three">
+          <button data-act="doughnut">Doughnut</button>
+          <button data-act="lion">Lion</button>
+          <button data-act="heart_me">Heart Me</button>
+        </div>
+        <div class="grid">
+          <button data-act="like-100">Like ×100</button>
+          <button data-act="follow">Follow</button>
+        </div>
+        <hr />
+        <div class="grid">
+          <button data-act="gift-noteam">Gift with no team</button>
+          <button data-act="duplicate">Duplicate last event</button>
+          <button data-act="auto" id="auto-btn">Auto demo: off</button>
+          <button data-act="stress">Stress: 200 in 5 s</button>
+        </div>
+        <div class="grid">
+          <button data-act="reset" class="warn">Reset</button>
+          <button data-act="lang" id="lang-btn">English</button>
+          <button data-act="mute" id="mute-btn">Mute</button>
+        </div>
+        <pre id="log" aria-live="polite"></pre>
+        <p class="hint">H hides this panel · ?clean=1 starts without it</p>
+      </div>
+    </aside>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

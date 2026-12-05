@@ -835,6 +835,14 @@ Same day (owner's go): (5) Standard-voice full movies (Moe Moe / Ko Ko / Nara: v
 High quality keeps the roster; (6) server `.env` `NARA_MAX_PARALLEL` 4 -> 6 (backup `/opt/movie-recap/env.bak-2026-12-04-nara6`; 6 lines measured
 4.6x vs 3.1x real time; up to 6 of the 8 cores for all Nara videos together). Test: `test_nara_time.py`.
 
+### Recat Live: "Kick or Fall" TikTok LIVE gift game prototype (2026-12-06, branch `feature/live-game`, NOT deployed)
+Separate folder `live-game/` (Vite + plain JS + Phaser 4.2.1 pinned + Vitest; nothing in backend / frontend / admin / website). Driven only by an
+HTML test panel; no TikTok connection, accounts or payments yet. Rules are pure JS in `live-game/src/logic/game.js` (to move to a Node server
+later), Phaser only renders. Run: `cd live-game && npm install && npm run dev -- --host` (port 5180). Details: `live-game/README.md`; the original
+brief: `live-game/PROMPT.md`; art from `live-game/art/make_art.py` (effect art added: shield, sparkle, heart, impact, rose / doughnut / crown icons).
+Checked: 15 rule tests, a full round in headless Chrome (idle, charge, shield break, kick, fall, winner, get ready, round 2), stress 200 events
+in 5 s (energy books balance, no errors), phone-width layout. NOT checked: a real phone on Wi-Fi, sound by ear, Burmese wording by a native reader.
+
 ### Push + AdMob: status and what is still open (2026-12-05, read this first)
 **Done (Apple / Firebase / server):** App ID `co.bronicon.recat` (team TRUSTED BROTHERS, Team ID `3TULJRMNLT`) has Push Notifications ticked (no SSL
 certificates: the APNs key is used); APNs key `AuthKey_G9N3B7VML2.p8` (Key ID `G9N3B7VML2`, the SAME team key Moi Order uses: do not revoke it without
@@ -1318,6 +1326,7 @@ render time of a 10-min auto-zoom video.
 
 ## 8. Changelog
 
+- 2026-12-06: Recat Live "Kick or Fall" gift game prototype in live-game/ (test panel only, branch feature/live-game).
 - 2026-12-05: sign up / log in with Google on the website (off until GOOGLE_CLIENT_ID is set; phone app needs a native plugin); Profile connect / disconnect; step 3 shows Recap / Full movie before Voice quality.
 - 2026-12-05: Tools header pinned while scrolling (overflow-x clip, phone top bar sticky again); poster description box removed; Gemini key card shortened.
 - 2026-12-05: user app "Presets" becomes "Tools" (presets, thumbnails, voice clone, sound library); admin sidebar scrolls without a scroll bar, red Jobs (in progress) and Users (new since last view) badges.
