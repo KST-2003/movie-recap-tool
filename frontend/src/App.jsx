@@ -31,6 +31,7 @@ import { LangSwitch, useI18n } from './i18n.jsx';
 import { loadVideo, markUploaded, saveVideo } from './deviceStore.js';
 import ReviewBox, { reviewSkipped } from './ReviewBox.jsx';
 import BgMusicPicker from './BgMusicPicker.jsx';
+import { usePlayClone, useVoiceClones } from './VoiceClonePanel.jsx';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8000';
 const loadDeviceRender = () => import('./deviceRenderPlan.js');
@@ -522,11 +523,16 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   const [voiceSet, setVoiceSet] = useState('a');   // A is the recommended set; B (GPU voices) is beta
   // High quality + recap (or full movie with set B) = the GPU narrators. The chosen voice always matches the picker shown.
   const gpuVoice = !standard && narrators.length > 0 && (filmMode === 'recap' || voiceSet === 'b');
+  // The user's own voices (Tools -> Voice Clone): narrate a High-quality RECAP only (backend voice_clones.py).
+  const [cloneData] = useVoiceClones(API_BASE, !!account && view === 'create');
+  const [clonePlaying, playClone] = usePlayClone(API_BASE);
+  const myVoices = (cloneData?.items || []).filter((v) => v.status === 'ready');
   useEffect(() => {
-    const isNarrator = narrators.some((n) => n.id === voiceType);
+    const isClone = String(voiceType).startsWith('clone:');
+    const isNarrator = narrators.some((n) => n.id === voiceType) || (isClone && filmMode === 'recap' && (!cloneData || myVoices.some((v) => v.id === voiceType)));
     if (gpuVoice && !isNarrator) setVoiceType((narrators.find((n) => n.gender === voiceGender) || narrators[0]).id);
-    else if (!gpuVoice && isNarrator) setVoiceType(voiceGender === 'male' ? 'Charon' : 'Kore');
-  }, [gpuVoice, voiceType, voiceGender, narrators]);
+    else if (!gpuVoice && (isNarrator || isClone)) setVoiceType(voiceGender === 'male' ? 'Charon' : 'Kore');
+  }, [gpuVoice, voiceType, voiceGender, narrators, filmMode, cloneData]); // eslint-disable-line react-hooks/exhaustive-deps
   const setOutputKind = (kind) => { setOutputKindRaw(kind); setFinish((f) => ({ ...f, enable_subtitles: kind !== 'voice' })); };
   const [outputKind, setOutputKindRaw] = useState('dub'); // 'voice' = Burmese voice-over WITHOUT our subtitles (sent as output=dub + enable_subtitles=false) | 'dub' = Burmese voice-over | 'subtitles' = keep original sound, subtitles only
   const [bgMode, setBgMode] = useState('separate'); // full mode: the film's own sounds ('separate' = effects kept, speech removed | 'original' = all lowered | 'off')
@@ -1592,6 +1598,29 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
                   </div>
                 ))}
               </div>
+              {filmMode === 'recap' && (
+                <div className="mt-3" data-testid="my-voices">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-violet-600 mb-1">{tr('My voices')}</p>
+                  {myVoices.length ? (
+                    <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
+                      {myVoices.map((v) => (
+                        <div key={v.id} className={`min-w-0 p-1.5 sm:p-2 rounded-xl sm:rounded-2xl border transition-all ${voiceType === v.id
+                          ? 'border-violet-500 bg-violet-100 ring-2 ring-violet-400 shadow-pop' : 'border-violet-100 bg-white hover:bg-violet-50'}`}>
+                          <button type="button" onClick={() => { setVoiceType(v.id); setVoiceGender(v.gender); }} className="w-full text-left">
+                            <span className="font-semibold text-xs sm:text-sm block truncate">{v.name}</span>
+                            <span className="text-[10px] sm:text-xs text-violet-600">{tr('My voice')}</span>
+                          </button>
+                          <button type="button" onClick={() => { stopAudio(); setPlaying(null); playClone(v.id); }} className="mt-1 sm:mt-2 text-[11px] sm:text-xs text-violet-600 hover:text-ink">
+                            {clonePlaying === `${v.id}:sample` ? tr('■ Stop') : tr('▶ Play')}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <button type="button" onClick={() => setView('presets')} className="text-xs text-violet-600 underline">{tr('Narrate in your own voice: add it in Tools → Voice Clone')}</button>
+                  )}
+                </div>
+              )}
               {filmMode === 'full' && gpuLooks.length > 0 && (
                 <details className="mt-3 rounded-2xl border border-violet-100 bg-white/70 p-3">
                   <summary className="cursor-pointer text-sm font-semibold">{tr('Character voices ({n})', { n: gpuLooks.length })}</summary>

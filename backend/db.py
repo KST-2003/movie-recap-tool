@@ -214,6 +214,26 @@ class Post(Base):
     updated_at = Column(DateTime(timezone=True), default=utcnow)
 
 
+class VoiceClone(Base):
+    """A user's own voice for the GPU narrator (voice_clones.py): a short reference clip of the user speaking, recorded or uploaded with a
+    consent tick. Voice string in jobs = `clone:<uid>` (random, never reused, so clip-cache keys of a deleted voice never match a new one)."""
+    __tablename__ = "voice_clones"
+    id = Column(Integer, primary_key=True)
+    uid = Column(String(16), unique=True, nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    name = Column(String(60), nullable=False)
+    gender = Column(String(8), nullable=False)          # female | male (fit model, standby rules)
+    ref_file = Column(String(80), nullable=False)       # DATA_DIR/voice_clones/<file>.wav, 24 kHz mono, <= 15 s
+    ref_text = Column(String(400), nullable=False)      # what the user was asked to read
+    ref_seconds = Column(Float)
+    sample_file = Column(String(80))                    # DATA_DIR/voice_clones/<uid>_sample.m4a, made on the GPU once
+    status = Column(String(12), nullable=False, default="pending")   # pending (sample being made) | ready | failed
+    error = Column(String(300))
+    consent_at = Column(DateTime(timezone=True))
+    consent_ip = Column(String(64))
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+
+
 class PushToken(Base):
     """A phone that can get push notifications (push.py): the Firebase (FCM) token of one installed app, for the user logged in on it.
     The token is unique: when another user logs in on the same phone, the row moves to that user."""

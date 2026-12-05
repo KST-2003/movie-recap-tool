@@ -54,12 +54,24 @@ def is_gpu_look(voice: str | None) -> bool:
     return isinstance(voice, str) and voice.startswith("look:") and voice[5:] in GPU_LOOKS
 
 
+def is_clone(voice: str | None) -> bool:
+    """A user's own voice (voice_clones.py, `clone:<uid>`): its reference clip is sent with every job."""
+    import voice_clones
+    return voice_clones.is_clone(voice)
+
+
 def is_gpu_voice(voice: str | None) -> bool:
-    """A voice the GPU endpoint can speak: a narrator or an accepted character look."""
-    return is_narrator(voice) or is_gpu_look(voice)
+    """A voice the GPU endpoint can speak: a narrator, an accepted character look or a user's own voice."""
+    return is_narrator(voice) or is_gpu_look(voice) or is_clone(voice)
 
 
-def endpoint_voice(voice: str) -> str:
+def endpoint_voice(voice: str):
+    if is_clone(voice):
+        import voice_clones
+        try:
+            return voice_clones.endpoint_ref(voice)
+        except (LookupError, OSError) as e:
+            raise Unavailable(f"the user's voice cannot be read ({e})")
     return f"LK-{voice[5:]}" if is_gpu_look(voice) else voice
 
 
@@ -107,11 +119,16 @@ def gender_of(voice: str | None) -> str | None:
     if is_gpu_look(voice):
         import looks
         return looks.gender_of(voice)
+    if is_clone(voice):
+        import voice_clones
+        return voice_clones.gender_of(voice)
     return NARRATORS[voice][0] if voice in NARRATORS else None
 
 
 def fallback_voice(voice: str | None) -> str | None:
     """Narrator -> Gemini voice of the same gender (Azure maps that again by gender). Any other voice is returned unchanged."""
+    if is_clone(voice):   # only for display / old paths: a clone video never falls back (pipeline fails it instead)
+        return "Charon" if gender_of(voice) == "male" else "Kore"
     return NARRATORS[voice][1] if voice in NARRATORS else voice
 
 
@@ -122,6 +139,8 @@ def narrators() -> list[dict]:
 def usable_for(mode: str | None, output: str | None, quality: str | None, voice: str | None) -> bool:
     """High quality with a narrator voice picked: recap (one narrator) or full movie with Voice set B (characters cast from the
     narrators, no emotion: casting.assign_voices). Picking a Gemini voice in a full movie = Voice set A."""
+    if is_clone(voice):
+        return enabled() and output != "subtitles" and quality != "standard" and mode == "recap"
     return enabled() and output != "subtitles" and quality != "standard" and is_narrator(voice)
 
 
@@ -279,8 +298,10 @@ def voice_all(texts: list[str], voices, paths: list[str], check=None, progress=N
     started = time.time()
     jobs: dict[str, list[int]] = {}
     for g in groups:
+        # a line names its own voice only when it differs from the job's (a user's voice is a whole clip: sent once per job, not per line)
         body = {"input": {"task": "voice", "voice": endpoint_voice(voices[g[0]]), "mode": "A", "format": "ogg",
-                          "lines": [{"id": str(i), "text": texts[i], "seed": _seed(texts[i]), "voice": endpoint_voice(voices[i])}
+                          "lines": [{"id": str(i), "text": texts[i], "seed": _seed(texts[i]),
+                                     **({"voice": endpoint_voice(voices[i])} if voices[i] != voices[g[0]] or not is_clone(voices[i]) else {})}
                                     for i in g]}}
         r = _call("run", body, timeout=30)
         if not r.get("id"):

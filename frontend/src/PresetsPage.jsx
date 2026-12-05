@@ -5,6 +5,7 @@ import ThumbnailSamples from './ThumbnailSamples.jsx';
 import ThumbnailMaker from './ThumbnailMaker.jsx';
 import { SoundLibrary } from './BgMusicPicker.jsx';
 import PresetEditor from './PresetEditor.jsx';
+import VoiceClonePanel from './VoiceClonePanel.jsx';
 
 // "Presets": settings saved for new videos. The user keeps up to 5 of their own; presets made by the Recat team are listed too.
 // "Use" opens the Create page with the preset applied (App.applyPreset).
@@ -122,18 +123,9 @@ export default function PresetsPage({ apiBase, onUse, active = true, onThumbs })
         </div>
       </section>
 
-      <section id="tools-voice" className="scroll-mt-44 space-y-3" data-testid="voice-clone-soon">
+      <section id="tools-voice" className="scroll-mt-44 space-y-3">
         <h2 className="text-lg font-bold text-ink">{tr('Voice Clone')}</h2>
-        <div aria-disabled="true" className="flex items-center gap-4 rounded-2xl border border-dashed border-violet-200 bg-white/60 p-4">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-violet-50 text-violet-300">
-            <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7" /></svg>
-          </span>
-          <div className="min-w-0">
-            <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink-soft">{tr('Your own voice')}
-              <span className="rounded-full bg-popcorn/40 px-2 py-0.5 text-[10px] font-semibold text-amber-800">{tr('Coming soon')}</span></p>
-            <p className="mt-0.5 text-xs text-ink-faint">{tr('Record a short sample of your voice, and your recaps will be narrated in your own voice.')}</p>
-          </div>
-        </div>
+        <VoiceClonePanel apiBase={apiBase} active={active} />
       </section>
 
       <section id="tools-sounds" className="scroll-mt-44 space-y-3">

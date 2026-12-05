@@ -541,9 +541,15 @@ def purge_user_data(s, user: User, busy_message: str):
         s.delete(u)
     for pr in s.execute(select(Preset).where(Preset.user_id == user.id)).scalars().all():
         s.delete(pr)
-    from db import PushToken
+    from db import PushToken, VoiceClone
     for pt in s.execute(select(PushToken).where(PushToken.user_id == user.id)).scalars().all():
         s.delete(pt)
+    clones = s.execute(select(VoiceClone).where(VoiceClone.user_id == user.id)).scalars().all()
+    for vc in clones:
+        s.delete(vc)
+    if clones:   # the user's voice recordings go at once (personal data; nothing else needs them)
+        import voice_clones
+        voice_clones.remove_files(clones)
     return jobs, topups, files, slips
 
 

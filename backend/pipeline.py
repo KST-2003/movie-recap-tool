@@ -508,6 +508,9 @@ class PlanVoiceFailed(RuntimeError):
 
 def _plan_gemini_fallback_or_fail(p: dict, why: str):
     import plans
+    if voxcpm_tts.is_clone(p.get("voice_type")):   # the user's own voice: another voice would break the promise
+        print(f"  GPU voice failed ({why}); a video in the user's own voice has no fallback voice, so it stops here", flush=True)
+        raise PlanVoiceFailed(f"GPU voice failed for a video in the user's own voice ({why[:120]}); no fallback voice")
     if not plans.gemini_fallback_allowed(p.get("plan")):
         print(f"  GPU voice failed ({why}); the {p.get('plan')} plan has no fallback voice, so the video stops here", flush=True)
         raise PlanVoiceFailed(f"GPU voice failed for a {p.get('plan')} plan video ({why[:120]}); no fallback voice on this plan")

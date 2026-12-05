@@ -835,6 +835,24 @@ Same day (owner's go): (5) Standard-voice full movies (Moe Moe / Ko Ko / Nara: v
 High quality keeps the roster; (6) server `.env` `NARA_MAX_PARALLEL` 4 -> 6 (backup `/opt/movie-recap/env.bak-2026-12-04-nara6`; 6 lines measured
 4.6x vs 3.1x real time; up to 6 of the 8 cores for all Nara videos together). Test: `test_nara_time.py`.
 
+### Voice clone: the user's own voice narrates a recap (2026-12-06, branch `feature/voice-clone`, NOT deployed)
+Tools -> Voice Clone (`frontend/src/VoiceClonePanel.jsx`, replaces the coming-soon card): the user records in the app (MediaRecorder) or uploads
+6-15 s of their voice reading a shown Burmese sentence (`voice_clones.READ_TEXT`, AI-written), names it, picks female / male and MUST tick
+"this is my own voice, or I have the speaker's permission; I will not use it to pretend to be someone else" (`consent_at` + IP stored).
+Backend `backend/voice_clones.py`, table `voice_clones` (`db.VoiceClone`, made by `create_all`): clip kept as 24 kHz mono WAV in
+`DATA_DIR/voice_clones/` (private, in the nightly backup), max 3 per user (`VOICE_CLONE_MAX`), voice string `clone:<random uid>`. After saving,
+one sample line is voiced on the GPU in a thread (status pending -> ready | failed; only ready voices can be used). **No new endpoint image:** the
+VoxCPM2 worker already takes `{"wav_b64", "text"}` as a voice and caches its encoding; `voxcpm_tts.endpoint_voice` sends the clip once per job
+(lines without their own voice id). Use: Create page -> High quality -> Recap -> "My voices" (`App.jsx`); recap mode only (400 otherwise),
+charged at the GPU (Natural) rate, plan rules of the GPU voices (trial logins refused). **Never another voice:** GPU off at upload = 503, GPU
+failing during the video or an edit = the video fails (`pipeline._plan_gemini_fallback_or_fail`), whatever the plan. Edits / line previews keep the
+own voice. Delete refused while a queued / running video uses it; account delete removes the recordings. Phone app: microphone permission added
+(`NSMicrophoneUsageDescription`, Android `RECORD_AUDIO` / `MODIFY_AUDIO_SETTINGS`): **recording in the app needs a new native build**; on older
+builds the user can upload a recording. Tests: `test_voice_clone.py` (36 checks, fake RunPod), `src/voiceClone.test.jsx`.
+NOT verified: a real VoxCPM2 clone of a real voice by ear (the research clone tests used 4 s Gemini clips, mode A), the right clip length
+(6-15 s guessed), recording in Safari / the iOS and Android web views, Burmese texts (AI-written). Open: Google / store policy on voice cloning
+(consent tick only, no voice verification), whether the reference text must match the speech (mode A ignores it), admin view of clones.
+
 ### Push + AdMob: status and what is still open (2026-12-05, read this first)
 **Done (Apple / Firebase / server):** App ID `co.bronicon.recat` (team TRUSTED BROTHERS, Team ID `3TULJRMNLT`) has Push Notifications ticked (no SSL
 certificates: the APNs key is used); APNs key `AuthKey_G9N3B7VML2.p8` (Key ID `G9N3B7VML2`, the SAME team key Moi Order uses: do not revoke it without
@@ -1318,6 +1336,7 @@ render time of a 10-min auto-zoom video.
 
 ## 8. Changelog
 
+- 2026-12-06: voice clone: users record their own voice in Tools and narrate High-quality recaps with it on the GPU (no fallback voice); branch feature/voice-clone.
 - 2026-12-05: sign up / log in with Google on the website (off until GOOGLE_CLIENT_ID is set; phone app needs a native plugin); Profile connect / disconnect; step 3 shows Recap / Full movie before Voice quality.
 - 2026-12-05: Tools header pinned while scrolling (overflow-x clip, phone top bar sticky again); poster description box removed; Gemini key card shortened.
 - 2026-12-05: user app "Presets" becomes "Tools" (presets, thumbnails, voice clone, sound library); admin sidebar scrolls without a scroll bar, red Jobs (in progress) and Users (new since last view) badges.

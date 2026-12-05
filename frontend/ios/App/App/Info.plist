@@ -46,6 +46,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Recat records your voice only when you add your own voice in Tools, so your recaps can be narrated in it.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Recat saves the videos you make to your Photos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

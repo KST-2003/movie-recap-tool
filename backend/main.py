@@ -39,6 +39,7 @@ import ranged
 import reviews
 import unlock
 import thumbnails
+import voice_clones
 import bg_music as bg_music_mod  # noqa: E402  (background music library, CC0)
 import user_keys
 import credits
@@ -90,6 +91,7 @@ app.include_router(presets.router)
 app.include_router(reviews.router)
 app.include_router(unlock.router)
 app.include_router(thumbnails.router)
+app.include_router(voice_clones.router)
 app.include_router(bg_music_mod.router)
 app.include_router(reviews.admin_router)
 import referrals  # noqa: E402  (admins' referral codes: which admin brought which user)
@@ -621,7 +623,8 @@ def voice_quality_options():
     return {"premium": True, "standard": standard_voices.available(), "standard_voices": standard_voices.voices(),
             "standard_full_nara": standard_voices.full_movie_nara(), "separation": audio_tools.separation_available(),
             "narrators": voxcpm_tts.narrators() if voxcpm_tts.enabled() else [],
-            "gpu_looks": voxcpm_tts.gpu_looks() if voxcpm_tts.enabled() else []}   # extra set-B character voices   # High-quality recap voices on the GPU (empty = old 30-voice picker)
+            "gpu_looks": voxcpm_tts.gpu_looks() if voxcpm_tts.enabled() else [],
+            "voice_clone": voxcpm_tts.enabled()}   # the user's own voice can narrate a recap   # extra set-B character voices   # High-quality recap voices on the GPU (empty = old 30-voice picker)
 
 
 @app.get("/api/narrator-samples/{voice}.m4a")
@@ -920,6 +923,8 @@ def create_job(
         raise HTTPException(status_code=400, detail="Unknown voice quality.")
     import nara_tts
     import standard_voices
+    if voxcpm_tts.is_clone(voice_type) and output == "dub" and (voice_quality == "standard" or mode != "recap"):
+        raise HTTPException(status_code=400, detail=voice_clones.RECAP_ONLY)   # the user's own voice narrates High-quality recaps only
     if voice_quality == "standard":
         if nara_tts.is_nara_voice(voice_type) and mode == "full" and not standard_voices.full_movie_nara() and plans.plan_of(user) != "free":
             # full movie on Standard = Moe Moe / Ko Ko by character gender (Nara for full movies is a later option, NARA_FULL_MOVIE)
@@ -937,6 +942,12 @@ def create_job(
         _refuse_if_voice_limit()
     if mode == "full":   # dialogue must sound natural: longer lines are rewritten shorter instead of read very fast
         max_voice_speedup = min(max_voice_speedup, FULL_MODE_MAX_SPEEDUP)
+    if voxcpm_tts.is_clone(voice_type) and output == "dub":   # the user's own voice (voice_clones.py)
+        voice_clones.usable(user, voice_type)
+        if not voxcpm_tts.enabled():
+            raise HTTPException(status_code=503, detail=voice_clones.GPU_OFF)   # never voiced with another voice instead
+    elif voxcpm_tts.is_clone(voice_type):
+        voice_type = "Kore"   # subtitles only: no voice is used
     use_gpu_voice = voxcpm_tts.usable_for(mode, output, voice_quality, voice_type)
     plan = plans.plan_of(user)
     if plan == "plus" and output == "dub" and voice_quality != "standard" and voxcpm_tts.is_narrator(voice_type) and not use_gpu_voice:
@@ -967,7 +978,8 @@ def create_job(
               "zoom": round(min(max(zoom, 1.0), 2.0), 3), "auto_zoom": bool(auto_zoom), "border": round(min(max(border, 0.0), 0.08), 4),
               "border_color": border_color if re.fullmatch(r"#[0-9a-fA-F]{6}", border_color or "") else "#ffffff",
               "filename": (os.path.basename(video_file.filename or "") if video_file else (link_title.strip() or "Video from a link"))[:120],
-              "from_link": bool(linked and not video_file), "plan": plan, "gpu_voice": bool(use_gpu_voice)}   # shown in "My videos"
+              "from_link": bool(linked and not video_file), "plan": plan, "gpu_voice": bool(use_gpu_voice),
+              "voice_clone": voxcpm_tts.is_clone(voice_type)}   # shown in "My videos"
     check = _clean_device_check(device_check)
     if check:
         params["device_check"] = check
@@ -1495,12 +1507,16 @@ def rerender(job_id: str, body: RerenderBody, user: User = Depends(auth.current_
     gpu_project = voxcpm_tts.is_vox(project.get("tts_model"))   # a GPU-voiced video keeps narrator voices (Voice set B / recap narrator)
     if voxcpm_tts.is_narrator(voice) and not gpu_project:
         voice = voxcpm_tts.fallback_voice(voice)
+    if voxcpm_tts.is_clone(voice):   # the user's own voice: only on a GPU recap video, only a voice of this user that is ready
+        if not gpu_project or (job.params or {}).get("mode") == "full":
+            raise HTTPException(status_code=400, detail="This voice is not available for this video.")
+        voice_clones.usable(user, voice)
     import nara_tts
     import standard_voices
     if nara_tts.is_nara_voice(voice) and ((job.params or {}).get("voice_quality") != "standard" or not nara_tts.enabled()):
         raise HTTPException(status_code=400, detail="This voice is not available for this video.")
     if tts_provider() == "gemini" and voice != "su" and voice not in VOICE_NAMES and not voxcpm_tts.is_narrator(voice) \
-            and not nara_tts.is_nara_voice(voice):
+            and not nara_tts.is_nara_voice(voice) and not voxcpm_tts.is_clone(voice):
         raise HTTPException(status_code=400, detail=f"Unknown voice: {voice}")
     limit = float(project["source_duration"])
     lines = sorted((l for l in body.segments if l.text.strip()), key=lambda l: l.start)
@@ -1639,8 +1655,11 @@ def preview_line(job_id: str, body: PreviewBody, user: User = Depends(auth.curre
     """Hear ONE line in a chosen voice before pressing Apply: one TTS request, cached for the render. The per-minute limit is kept in the
     database (PreviewRequest), so it is shared by all API processes."""
     import nara_tts
-    if not looks.valid(body.voice) and not (nara_tts.is_nara_voice(body.voice) and nara_tts.enabled()):
+    if not looks.valid(body.voice) and not (nara_tts.is_nara_voice(body.voice) and nara_tts.enabled()) \
+            and not voxcpm_tts.is_clone(body.voice):
         raise HTTPException(status_code=400, detail=f"Unknown voice: {body.voice}")
+    if voxcpm_tts.is_clone(body.voice):
+        voice_clones.usable(user, body.voice)
     if not body.text.strip():
         raise HTTPException(status_code=400, detail="This line has no text.")
     with admission_session() as s:
