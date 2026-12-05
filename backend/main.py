@@ -22,6 +22,7 @@ from sqlalchemy import case, delete, func, select, update
 import alerts
 import auth
 import plans
+import plan_credits
 import ratelimit
 from admin import router as admin_router, settings as runtime_settings
 import capacity
@@ -175,6 +176,7 @@ def _quota(user: User) -> dict:
             "referral_code": None if user.is_admin else referrals.code_of(user),
             "my_invite": referrals.my_invite(user),
             "unlock_request": unlock_state,
+            **plan_credits.view(user),   # bought / activation / plan credits and the frozen plan credits (plan_credits.py)
             "expires_at": None if (user.is_admin or user.expires_at is None) else (user.expires_at if user.expires_at.tzinfo else user.expires_at.replace(tzinfo=timezone.utc)).isoformat()}
 
 
@@ -297,11 +299,6 @@ def owns(job: Job | None, user: User) -> bool:
     if not plans.is_shared(user):
         return True
     return (job.params or {}).get("trial_device") == getattr(user, "request_device", None)
-
-
-def _activation_after(spent: float):
-    """SQL value of users.activation_credit_seconds after spending `spent` credit-seconds: activation credits are used first."""
-    return case((User.activation_credit_seconds > spent, User.activation_credit_seconds - spent), else_=0.0)
 
 
 def _plan_view(user: User, device_id: str | None, ip: str) -> dict:
@@ -959,8 +956,7 @@ def create_job(
             logo_key = storage.put(logo_path, "logos") if logo_path else None
             if credit_part > 0:   # take the bought minutes in the same step (a second upload at the same moment cannot spend them twice)
                 taken = s.execute(update(User).where(User.id == user.id, User.credit_seconds >= credit_part - 1e-6)
-                                  .values(credit_seconds=User.credit_seconds - credit_part,
-                                          activation_credit_seconds=_activation_after(credit_part))).rowcount
+                                  .values(**plan_credits.take_values(credit_part))).rowcount
                 if not taken:
                     raise HTTPException(status_code=402, detail="Your available credits are not enough for this video. Please top up credits to make it.")
             s.add(Job(id=job_id, user_id=user.id, status="queued", params=params, data={},
@@ -1491,8 +1487,7 @@ def rerender(job_id: str, body: RerenderBody, user: User = Depends(auth.current_
             charged = cost - credit_part
             if credit_part > 0:
                 taken = s.execute(update(User).where(User.id == user.id, User.credit_seconds >= credit_part - 1e-6)
-                                  .values(credit_seconds=User.credit_seconds - credit_part,
-                                          activation_credit_seconds=_activation_after(credit_part))).rowcount
+                                  .values(**plan_credits.take_values(credit_part))).rowcount
                 if not taken:
                     raise HTTPException(status_code=402, detail="Your available credits are not enough for this edit. Please top up credits to make it.")
         params["video_seconds"] = round(float(project.get("source_duration") or 0), 2)   # the real length (the charge is in credits)

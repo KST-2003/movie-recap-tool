@@ -39,8 +39,8 @@ const POLICY = [
     'Free: လှလှ၊ နွယ်နွယ်၊ ဇေယျာ၊ ကောင်း နှင့် စာတန်းထိုးသီးသန့်ကို (ကိုယ်ပိုင် key ဖြင့်) နေ့စဉ် ကန့်သတ်ချက်မရှိ သုံးနိုင်ပါသည်။ အခြားအသံများနှင့် Thumbnail များ ခရက်ဒစ် သုံးပါသည်။'],
   ['Plan credits are used first, then bought credits (they never expire). A video that has started keeps its credits.',
     'Plan ခရက်ဒစ်ကို အရင်သုံးပြီး ဝယ်ထားသော ခရက်ဒစ်ကို နောက်မှ သုံးပါသည် (သက်တမ်း မကုန်ပါ)။ စတင်ပြီးသော ဗီဒီယို၏ ခရက်ဒစ် ပြန်မရပါ။'],
-  ['When Plus or Pro ends you become Free (not activated). Nothing is deleted; bought credits still work.',
-    'Plus / Pro ကုန်လျှင် Free (အသက်မသွင်းရသေး) ဖြစ်ပါမည်။ ဘာမှ မဖျက်ပါ၊ ဝယ်ထားသော ခရက်ဒစ် ဆက်သုံးနိုင်ပါသည်။'],
+  ['When Plus or Pro ends you become Free. Plan credits left are kept on hold until you activate Free (500 THB) or renew; bought credits always work.',
+    'Plus / Pro ကုန်လျှင် Free ဖြစ်ပါမည်။ ကျန်သော plan ခရက်ဒစ်ကို Free (၅၀၀ ဘတ်) အသက်သွင်းသည်အထိ သို့မဟုတ် သက်တမ်းတိုးသည်အထိ ခေတ္တ ရပ်ထားပါမည်။ ဝယ်ထားသော ခရက်ဒစ် အမြဲ သုံးနိုင်ပါသည်။'],
   ['Only upload videos you may use. Nothing illegal, sexual or hateful.',
     'သုံးခွင့်ရှိသော ဗီဒီယိုသာ တင်ပါ။ ဥပဒေနှင့်မညီ၊ လိင်ပိုင်းဆိုင်ရာ၊ အမုန်းစကား မတင်ပါနှင့်။'],
   ['Videos and thumbnails are kept for 14 days. Download what you want to keep.',
@@ -141,7 +141,7 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
             <p className="truncate text-lg font-semibold">{account?.email}</p>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-white/90">
               {trial ? <span className="rounded-full bg-amber-100 px-2.5 py-0.5 font-semibold text-amber-700">{tr('Trial User')}</span> : <PlanBadge plan={plan} className="!bg-white/95 !text-violet-700" />}
-              {expires && <span>{freeUntil ? L('Free plan active until', 'Free plan အသက်ဝင်သည့် နောက်ဆုံးရက်') : L('Valid until', 'သက်တမ်းကုန်ရက်')} {expires.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })} · <b className={daysLeft <= 7 ? 'text-rose-600' : 'text-violet-700'} data-testid="days-left">{daysLeft > 0 ? tr('{n} days left', { n: daysLeft }) : tr('Ended')}</b></span>}
+              {expires && <span>{freeUntil ? L('Free plan active until', 'Free plan အသက်ဝင်သည့် နောက်ဆုံးရက်') : L('Valid until', 'သက်တမ်းကုန်ရက်')} {expires.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })} · <b className={daysLeft <= 5 ? 'text-rose-600' : 'text-violet-700'} data-testid="days-left">{daysLeft > 0 ? tr('{n} days left', { n: daysLeft }) : tr('Ended')}</b></span>}
             </div>
           </div>
         </div>
@@ -187,7 +187,9 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
             {account.usage_by_key
               ? <p className="text-xs text-ink-soft">{L('No daily limit: Hla Hla, Nwe Nwe, Zayar, Kaung and subtitles only are free with your key. Other voices and thumbnails use credits.', 'နေ့စဉ် ကန့်သတ်ချက် မရှိပါ။ သင့် key ဖြင့် လှလှ၊ နွယ်နွယ်၊ ဇေယျာ၊ ကောင်း အသံများနှင့် စာတန်းထိုးသီးသန့် အခမဲ့ဖြစ်ပါသည်။ အခြားအသံများနှင့် Thumbnail များ ခရက်ဒစ် သုံးပါသည်။')}</p>
               : <Bar label={tr('This month')} used={minutes(account.month_used_seconds)} limit={account.monthly_minutes} unit={tr('credits')} />}
-            {!isNative && <div className="flex justify-between text-xs text-ink-soft"><span>{tr('Bought credits')}</span><span className="font-medium text-ink">{Math.floor(minutes(account.credit_seconds))} {tr('credits')}</span></div>}
+            {!isNative && <div className="flex justify-between text-xs text-ink-soft"><span>{tr('Bought credits')}</span><span className="font-medium text-ink">{Math.floor(account.bought_credits ?? minutes(account.credit_seconds))} {tr('credits')}</span></div>}
+            {(account.plan_credits > 0 || account.activation_credits > 0) && <div className="flex justify-between text-xs text-ink-soft" data-testid="plan-credits"><span>{L('Plan credits', 'Plan ခရက်ဒစ်')}</span><span className="font-medium text-ink">{Math.floor((account.plan_credits || 0) + (account.activation_credits || 0))} {tr('credits')}</span></div>}
+            {account.held_credits > 0 && <div className="rounded-2xl bg-amber-50 px-3 py-2 text-xs text-amber-800" data-testid="held-credits">❄ {L(`${Math.floor(account.held_credits).toLocaleString('en-US')} plan credits on hold. They can be used again after the admin activates your Free plan (500 THB) or renews your plan.`, `Plan ခရက်ဒစ် ${Math.floor(account.held_credits).toLocaleString('en-US')} ကို ခေတ္တ ရပ်ထားပါသည်။ Admin က Free plan (၅၀၀ ဘတ်) အသက်သွင်းပေးပြီး သို့မဟုတ် သက်တမ်းတိုးပေးပြီးမှ ပြန်သုံးနိုင်ပါမည်။`)}</div>}
             <p className="text-[11px] text-ink-faint">{L('3 free re-renders per video.', 'ဗီဒီယိုတစ်ခုလျှင် ပြန်လုပ်ခြင်း ၃ ကြိမ် အခမဲ့။')}</p>
           </div>
         </Card>

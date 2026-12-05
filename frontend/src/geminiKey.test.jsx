@@ -47,9 +47,9 @@ describe('Gemini key card (Free plan)', () => {
     await waitFor(() => expect(screen.getByText(/used today's free requests/)).toBeTruthy());
   });
 
-  it('before the admin activates the account: no key box, a "contact the admin" notice', () => {
+  it('before the admin activates the account: nothing at all (owner, 2026-12-05)', () => {
     render(<GeminiKeyCard apiBase="" info={{ ...NONE, activated: false }} />);
-    expect(screen.getByTestId('not-activated')).toBeTruthy();
+    expect(screen.queryByTestId('gemini-key-card')).toBeNull();
     expect(screen.queryByPlaceholderText(/Paste your API key/)).toBeNull();
   });
 

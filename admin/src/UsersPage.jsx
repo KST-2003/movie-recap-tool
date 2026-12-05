@@ -239,21 +239,22 @@ function EditSheet({ user, me, superadmin, onClose, onSaved, onCredentials, defa
   const [role, setRole] = useState(user.is_admin ? 'admin' : 'user');
   const locked = !superadmin && user.is_superadmin && !self;   // only the owner can change the owner account
   const [list, setList] = useState(null);
-  const [credit, setCredit] = useState(user.credit_minutes || 0);
+  const pick = (d) => ({ bought: d.bought_credits ?? d.credit_minutes ?? 0, plan: d.plan_credits || 0, held: d.held_credits || 0, act: d.activation_credits || 0 });
+  const [bal, setBal] = useState(pick(user));   // bought / plan / frozen plan / activation credits (plan_credits.py)
   const [expires, setExpires] = useState(user.expires_at || null);
   const [addMonths, setAddMonths] = useState(1);
   const [refCode, setRefCode] = useState('');
   const [referral, setReferral] = useState(user.referral || null);
   const otherCode = !referral && user.has_referral;   // set with another admin's code: this admin may not see whose
-  const extend = (body, ask) => { if (ask && !window.confirm(ask)) return; run(async () => { const { data } = await axios.patch(`/api/admin/users/${user.id}`, body); setExpires(data.expires_at || null); }); };
+  const extend = (body, ask) => { if (ask && !window.confirm(ask)) return; run(async () => { const { data } = await axios.patch(`/api/admin/users/${user.id}`, body); setExpires(data.expires_at || null); setBal(pick(data)); }); };
   const [activated, setActivated] = useState(!!user.free_activated);
   const [activeUntil, setActiveUntil] = useState(user.free_active_until || null);
   const [keyChange, setKeyChange] = useState(!!user.key_change);
-  const freeKey = !user.is_admin && !user.is_trial && (user.plan || 'pro') === 'free';
+  const freeKey = !user.is_admin && !user.is_trial && ((user.plan || 'pro') === 'free' || user.plan_ended);   // a paid plan that ended is a Free account too
   const activate = (on) => {
     if (on && !window.confirm(tr('Activate this Free account for one month? Do this after the 500 THB monthly payment. The activation credits from Settings are added and expire with the month.'))) return;
     if (!on && !window.confirm(tr('End the activation now? The key is removed and unused activation credits expire (bought credits stay).'))) return;
-    run(async () => { const { data } = await axios.patch(`/api/admin/users/${user.id}`, { free_activate: on }); setActivated(!!data.free_activated); setActiveUntil(data.free_active_until || null); setKeyChange(!!data.key_change); setCredit(data.credit_minutes || 0); });
+    run(async () => { const { data } = await axios.patch(`/api/admin/users/${user.id}`, { free_activate: on }); setActivated(!!data.free_activated); setActiveUntil(data.free_active_until || null); setKeyChange(!!data.key_change); setBal(pick(data)); });
   };
   const allowKeyChange = (on) => run(async () => { const { data } = await axios.patch(`/api/admin/users/${user.id}`, { key_change: on }); setKeyChange(!!data.key_change); });
   const [addMin, setAddMin] = useState('');
@@ -378,10 +379,12 @@ function EditSheet({ user, me, superadmin, onClose, onSaved, onCredentials, defa
         )}
 
         <div className="rounded-2xl border border-violet-100 p-3">
-          <p className="text-sm font-medium">{tr('Bought credits')}: <span className="text-violet-600">{credit} {tr('credits')}</span></p>
+          <p className="text-sm font-medium">{tr('Bought credits')}: <span className="text-violet-600">{bal.bought} {tr('credits')}</span> <span className="text-[11px] font-normal text-ink-faint">{tr('(never expire)')}</span></p>
+          {(bal.plan > 0 || bal.act > 0) && <p className="mt-1 text-xs text-ink-soft" data-testid="plan-credits">{tr('Plan credits usable now')}: <b className="text-ink">{Math.round((bal.plan + bal.act) * 100) / 100}</b>{bal.act > 0 ? ` (${tr('{n} from the Free activation', { n: bal.act })})` : ''}</p>}
+          {bal.held > 0 && <p className="mt-1 text-xs text-amber-700" data-testid="held-credits">❄ {tr('Plan credits on hold')}: <b>{bal.held}</b> · {tr('kept from the ended plan; usable again after the Free activation or a renewal')}</p>}
           <div className="mt-2 flex gap-2">
             <input className={field} type="number" step="1" placeholder={tr('Credits to add (negative takes back)')} value={addMin} onChange={(e) => setAddMin(e.target.value)} />
-            <button type="button" className={btnGhost} disabled={busy || !Number(addMin)} onClick={() => run(async () => { const { data } = await axios.post(`/api/admin/users/${user.id}/credit`, { minutes: Number(addMin) }); setCredit(data.credit_minutes); setAddMin(''); })}>{tr('Add')}</button>
+            <button type="button" className={btnGhost} disabled={busy || !Number(addMin)} onClick={() => run(async () => { const { data } = await axios.post(`/api/admin/users/${user.id}/credit`, { minutes: Number(addMin) }); setBal(pick(data)); setAddMin(''); })}>{tr('Add')}</button>
           </div>
         </div>
         <button type="button" className={`${btnGhost} w-full`} onClick={regenerate} disabled={busy}><KeyRound size={14} />{tr('Make a new password')}</button>

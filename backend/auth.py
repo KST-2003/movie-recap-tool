@@ -155,6 +155,10 @@ def current_user(request: Request, creds: HTTPAuthorizationCredentials | None = 
             import plans
             if plans.lapse_free(user.id):
                 s.refresh(user)
+        if user.plan in ("plus", "pro") and user.expires_at is not None and _passed(user.expires_at):   # plan ended: freeze its leftover credits
+            import plan_credits
+            if plan_credits.needs_settle(user) and plan_credits.settle_if_due(user.id):
+                s.refresh(user)
         if claims.get("pw") and claims["pw"] != _pw_mark(user):
             raise HTTPException(status_code=401, detail="Your password was changed. Please log in again.")
         did = claims.get("did")

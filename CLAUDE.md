@@ -768,6 +768,22 @@ Only on the owner's explicit go-ahead: it changes what EVERY installed app (iOS 
 - **Plan end**: `db.GRACE_DAYS`, `grace_until`, `in_grace` removed; `db.expired` = trial only (`EXPIRED_MESSAGE` "This trial account has ended."). Users list chip "plan ended <d> · now Free"; Manage shows "Activated · Active until <d>". `/api/gemini-key` + `me.gemini_key` carry `active_until`, `activation_credits`. Yellow box (`PlanEndNotice`) 7 days before a paid plan ends AND before the Free month ends.
 - Texts updated: FAQ, Profile policy, Create notice, key card, admin, website Pricing (Free 500 THB / month) + Terms, Burmese policy markdown + PDF (`docs/Recat_Studio_User_Policy_Guidelines_MM.pdf`, Markdown -> HTML with Noto Sans Myanmar -> Chrome `--print-to-pdf`). Tests: `test_user_keys.py` (section 7 = monthly rule), `test_expiry.py`, `test_credits.py`, `test_signup.py`, `planEndNotice.test.jsx`. NOT verified in a browser.
 
+### Plan credits frozen at the plan's end, bought credits separate (owner, 2026-12-05, BUILT)
+`backend/plan_credits.py`. Three kinds of credits: **bought** (top-ups: never expire, never frozen, usable any time, also on a Free account
+that is not activated, on our key), **activation** (the Free month's 10, spent first, removed at the month end), **plan** (what a Plus / Pro
+plan had left when it ended). At the plan's end (lazily: `auth.current_user`, the admin Users list, any admin PATCH; once per end date,
+`users.plan_settled_end`) the plan's monthly credits minus what was used in that calendar month before the end are FROZEN in
+`users.held_credit_seconds` (kept, never deleted, audit `plan.end`, shown to the admin as "Plan credits on hold" and to the user on Profile).
+The admin activating the Free plan (500 THB) or renewing a plan (extend months / no end date / plan set back to Plus or Pro while in date)
+**unfreezes** them (audit `credits_unfrozen`): they move into `credit_seconds`, tracked by `users.plan_credit_seconds`; spending order =
+activation, then plan, then bought (`plan_credits.take_values`, used by videos, edits and thumbnails). When that Free month ends (or the
+admin ends it) the plan part freezes again. An admin moving a Plus / Pro account to Free before its end date = the plan ends now. An ended
+Plus / Pro account counts as Free for the key (`user_keys.needed` uses `plans.plan_of`), so it can be activated like any Free account.
+The admin's "Bought credits" box adds / takes back bought credits only. User app: the yellow notice shows **5 days** before a plan or Free
+month ends, text "Contact the admin to renew your plan" (`PlanEndNotice.NOTICE_DAYS`); after a paid plan ended it says the leftover plan
+credits are on hold; the Gemini key card is not shown at all until the account is activated. FAQ + Profile policy updated.
+Known leak (unchanged): a refunded video's credits come back as bought credits. Test: `test_plan_credits.py`.
+
 ### Free plan: no daily cap, money features need credits (owner, 2026-12-04, BUILT)
 An ACTIVE Free account (own key) has **no daily video-minute cap** any more (`plans.free_video_left`, `FREE_DAY_USED`, `/me free_video` removed;
 admin Settings no longer shows "Video minutes a day", the stored `free_daily_minutes` is ignored). Free on the own key (`credits.FREE_RATES`):
@@ -1191,6 +1207,7 @@ render time of a 10-min auto-zoom video.
 
 ## 8. Changelog
 
+- 2026-12-05: plan credits left at a Plus / Pro plan's end are frozen (kept, shown to admin and user) and unfrozen by the 500 THB Free activation or a renewal; bought credits stay separate and always usable; plan-end notice 5 days before; key box hidden until activation.
 - 2026-12-05: admin (superadmin) pages **Credit prices** (edit the credits of every function, paid plans and Free plan separately: voices per minute, speech removal per video, thumbnails per request, re-render % and free count; shows our cost = measured last 30 days when >= 3, else our written estimate, and the margin at the worst THB per credit; `GET/PUT /api/admin/credit-prices`, stored in `admin_settings.json` `credit_prices`, read by `credits.price`) and **Original prices** (read-only record `credit_catalog.ORIGINAL` of the 2026-12-05 prices next to today's; never edit it). Speech-removal credits are given back once when the GPU falls back to Spleeter or removal fails (`db.refund_part`). Test: `test_credit_prices.py`.
 - 2026-12-05: removing the original speech: Free plan (params.plan free) always uses Spleeter on our CPU (no GPU cost); paid plans use Demucs on our GPU and pay a flat `SEPARATION_CREDITS` (2) per NEW video (`credits.separation_units`, `params.separation_credits`; edits reuse the cache; nothing extra when the GPU is switched off). A paid video whose GPU fails falls back to Spleeter and still pays the 2.
 - 2026-12-05: device render was off for EVERY device since 2026-12-04 (all 13 uploads: "Cannot set properties of null (setting 'onclick')"): Rollup had put `deviceRender.js` inside the /device-test.html page's chunk, so the app's capability test ran that page's code. `vite.config.js` now gives `deviceRender.js` its own chunk (`manualChunks`). Videos meanwhile rendered on the server (~7 min for 10 min).

@@ -30,6 +30,7 @@ from sqlalchemy import select, update
 
 import auth
 import plans
+import plan_credits
 import storage
 import usage
 from admin import settings as S
@@ -791,7 +792,7 @@ def create(video: UploadFile = File(...), caption: str = Form(""), auto_caption:
             credit_part = max(0.0, cost - free)
             if credit_part > 0:
                 taken = s.execute(update(User).where(User.id == user.id, User.credit_seconds >= credit_part - 1e-6)
-                                  .values(credit_seconds=User.credit_seconds - credit_part)).rowcount
+                                  .values(**plan_credits.take_values(credit_part))).rowcount
                 if not taken:
                     raise HTTPException(status_code=402, detail=NOT_ENOUGH)
             s.add(Thumbnail(id=tid, user_id=user.id, status="queued", stage="Queued", caption=caption.strip()[:200],

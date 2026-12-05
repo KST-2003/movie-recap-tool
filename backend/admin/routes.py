@@ -15,6 +15,8 @@ from config import (ALLOW_SIGNUP, DEFAULT_DAILY_MINUTES, DEFAULT_MONTHLY_MINUTES
                     QUEUE_MODE)
 import alerts
 import plans
+import plan_credits
+import user_keys as user_keys_mod
 import referrals
 import capacity
 import usage as usage_log
@@ -70,6 +72,7 @@ def _end_free_month(user) -> float:
     user.credit_seconds = max(0.0, (user.credit_seconds or 0.0) - gone)
     user.free_activated_at = user.free_active_until = None
     user.activation_credit_seconds = 0.0
+    plan_credits.freeze(user)   # leftover plan credits are kept, frozen, until the next activation / renewal (owner, 2026-12-05)
     user.gemini_key_enc = user.gemini_key_last4 = user.gemini_key_status = user.gemini_key_error = user.gemini_key_checked_at = None
     user.gemini_key_day, user.gemini_key_used, user.gemini_key_blocked_day, user.gemini_key_limit = None, 0, None, None
     user.gemini_key_editable = False
@@ -213,7 +216,7 @@ def _user_row(u: User, used_seconds: float, month_seconds: float = 0.0, devices:
             "free_activated": _free_active(u), "free_activated_at": _iso(u.free_activated_at), "free_active_until": _iso(u.free_active_until), "key_change": bool(u.gemini_key_editable),
             "gemini_key": ({"set": True, "last4": u.gemini_key_last4, "status": u.gemini_key_status} if u.gemini_key_enc else None), "plan": "pro" if u.is_admin else (u.plan if u.plan in plans.PLANS else "pro"), "is_active": u.is_active, "status": u.status, "status_reason": u.status_reason,
             "expires_at": _iso(u.expires_at), "expired": expired(u), "plan_ended": bool(ended(u) and not u.is_trial),
-            "device_limit": u.device_limit, "device_count": len(devices), "credit_minutes": round(max(0.0, u.credit_seconds or 0.0) / 60, 1),
+            "device_limit": u.device_limit, "device_count": len(devices), "credit_minutes": round(max(0.0, u.credit_seconds or 0.0) / 60, 1), **plan_credits.view(u),
             "last_seen": _iso(last.last_seen) if last else None, "last_ip": last.ip if last else None,
             "last_device": last.name if last else None, "last_browser": last.browser if last else None, "last_os": last.os if last else None,
             "created_at": _iso(u.created_at), "used_minutes_today": round(used_seconds / 60, 1),
@@ -252,6 +255,11 @@ def list_users(q: str = "", page: int = 1, per_page: int = 25, status: str = "",
             query, count = query.where(User.referral_code_id.in_(codes)), count.where(User.referral_code_id.in_(codes))
         total = s.execute(count).scalar_one()
         users = s.execute(query.order_by(User.id.desc()).offset((page - 1) * per_page).limit(per_page)).scalars().all()
+        due = [u for u in users if plan_credits.needs_settle(u)]   # a plan that ended while its user was away: freeze its leftover now
+        for u in due:
+            plan_credits.settle_paid_end(s, u, actor=viewer)
+        if due:
+            s.commit()
         ids = [u.id for u in users]
         used = dict(s.execute(select(Job.user_id, func.coalesce(func.sum(Job.charged_seconds), 0.0))
                               .where(Job.created_at >= today, Job.user_id.in_(ids))
@@ -378,6 +386,8 @@ def patch_user(user_id: int, body: UserPatch, admin: User = Depends(require_admi
         if new_admin is False and user.is_superadmin:
             raise HTTPException(status_code=400, detail="The superadmin role cannot be removed here.")
         changes = {}
+        if plan_credits.needs_settle(user):   # its plan ended earlier: freeze that plan's leftover before anything changes
+            plan_credits.settle_paid_end(s, user, actor=admin)
         body.is_admin = new_admin
         if body.is_trial is not None:
             if body.is_trial and (user.is_admin or new_admin):
@@ -403,6 +413,8 @@ def patch_user(user_id: int, body: UserPatch, admin: User = Depends(require_admi
             if user.is_admin or new_admin:
                 raise HTTPException(status_code=400, detail="Admin accounts have no plan.")
             changes["plan"] = {"from": user.plan or "pro", "to": body.plan}
+            if body.plan == "free" and (user.plan or "pro") in ("plus", "pro") and not user.is_trial and not ended(user):
+                plan_credits.settle_paid_end(s, user, end=utcnow(), actor=admin)   # moved to Free before its end: same as the plan ending now
             daily, monthly, devices = plans.limits_for(body.plan)
             if not user.is_trial:   # the new plan's default limits unless the admin typed others (a trial keeps its shared limits)
                 body.daily_minutes = body.daily_minutes if body.daily_minutes is not None else daily
@@ -469,6 +481,9 @@ def patch_user(user_id: int, body: UserPatch, admin: User = Depends(require_admi
         if body.password is not None:
             user.password_hash = auth.hash_password(body.password)
             changes["password_reset"] = True   # the password itself is never stored in the log
+        if (user.held_credit_seconds or 0) > 0 and not user.is_admin and not user.is_trial and (
+                user_keys_mod.activated(user) or ((user.plan or "pro") in ("plus", "pro") and not ended(user))):
+            changes["credits_unfrozen"] = round(plan_credits.unfreeze(user) / 60, 2)   # Free plan activated or plan renewed: usable again
         if changes:
             _audit(s, admin, "user.update", "user", user.id, user.email, changes)
         s.commit()
@@ -1128,12 +1143,13 @@ def adjust_credit(user_id: int, body: CreditAdjust, admin: User = Depends(requir
         user = s.get(User, user_id)
         if user is None:
             raise HTTPException(status_code=404, detail="Unknown user")
-        before = max(0.0, user.credit_seconds or 0.0)
-        user.credit_seconds = max(0.0, before + body.minutes * 60)
+        before = plan_credits.bought_seconds(user)   # this box changes BOUGHT credits only (plan / activation credits are kept apart)
+        delta = max(body.minutes * 60, -before)
+        user.credit_seconds = max(0.0, (user.credit_seconds or 0.0) + delta)
         _audit(s, admin, "credit.adjust", "user", user.id, user.email, {"minutes": body.minutes, "note": body.note.strip()[:300],
-                                                                          "balance": {"from": round(before / 60, 1), "to": round(user.credit_seconds / 60, 1)}})
+                                                                          "balance": {"from": round(before / 60, 1), "to": round((before + delta) / 60, 1)}})
         s.commit()
-        return {"credit_minutes": round(user.credit_seconds / 60, 1)}
+        return {"credit_minutes": round(user.credit_seconds / 60, 1), **plan_credits.view(user)}
 
 
 # ---------- audit log ----------

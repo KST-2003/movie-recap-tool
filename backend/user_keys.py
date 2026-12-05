@@ -110,11 +110,12 @@ def locked(user: User) -> bool:
 
 
 def needed(user: User | None) -> bool:
-    """A Free-plan account (the stored plan): Profile shows its key card (the box opens only while activated). A paid plan past its end
-    date is shown as Free too, but it has no key: it uses bought credits on our key."""
+    """A Free account now: the stored plan is Free, or a Plus / Pro plan whose end date passed (owner, 2026-12-05: it too can be activated
+    for 500 THB and then uses its own key and its unfrozen plan credits). The key box opens only while activated."""
     if user is None or user.is_admin or user.is_trial:
         return False
-    return getattr(user, "plan", None) == "free"
+    import plans
+    return plans.plan_of(user) == "free"
 
 
 # ---------- storing the key ----------

@@ -28,6 +28,7 @@ import db  # noqa: E402
 import gemini_tts  # noqa: E402
 import jobs_queue  # noqa: E402
 import main  # noqa: E402
+import plan_credits  # noqa: E402
 import nara_tts  # noqa: E402
 import pipeline  # noqa: E402
 import text_models  # noqa: E402
@@ -89,7 +90,7 @@ def user(name):
 check(user_keys.needed(U["free"]), "a Free account needs its own key")
 check(not user_keys.needed(U["trial"]), "a trial (shared) login does not (it uses ours)")
 check(not user_keys.needed(U["plus"]), "a paid plan does not")
-check(not user_keys.needed(U["grace"]), "a paid plan in its grace days (shown as Free) does not")
+check(user_keys.needed(U["grace"]) and not user_keys.in_use(U["grace"]), "a paid plan past its end date is a Free account: key box only after activation (owner, 2026-12-05)")
 check(not user_keys.needed(U["boss"]), "an admin does not")
 me = c.get("/api/auth/me", headers=H["free"]).json()
 check(me.get("gemini_key", {}).get("needed") is True and me["gemini_key"]["set"] is False, "/me tells a Free user that a key is needed and none is set")
@@ -323,7 +324,7 @@ user_keys.test = lambda k: (True, None)
 check(c.put("/api/gemini-key", json={"key": KEY}, headers=H["monthly"]).status_code == 200, "the user adds a key during the month")
 check(c.get("/api/auth/me", headers=H["monthly"]).json()["usage_by_key"] is True, "...and its videos run on the own key")
 with Session() as s:   # spend 4 credits: activation credits go first
-    s.execute(update(User).where(User.id == mid).values(credit_seconds=User.credit_seconds - 240, activation_credit_seconds=main._activation_after(240)))
+    s.execute(update(User).where(User.id == mid).values(**plan_credits.take_values(240)))
     s.commit()
 check(abs(user("monthly").activation_credit_seconds - 6 * 60) < 1e-6, "spending uses the activation credits first")
 with Session() as s:   # the month ends

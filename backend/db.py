@@ -78,6 +78,13 @@ class User(Base):
     # next payment. activation_credit_seconds = the part of credit_seconds that came from the activation (spent first, expires with it).
     free_active_until = Column(DateTime(timezone=True))
     activation_credit_seconds = Column(Float, default=0.0, nullable=False)
+    # Owner, 2026-12-05: plan credits are kept apart from bought credits (plan_credits.py). When a Plus / Pro plan ends, the credits
+    # it had left that month are FROZEN in held_credit_seconds (kept, never deleted, shown to the admin, not usable). Activating the Free
+    # plan (500 THB) or renewing a plan unfreezes them: they move into credit_seconds, tracked by plan_credit_seconds (spent after the
+    # activation credits, before bought credits), and freeze again when that month / plan ends. Bought credits never freeze or expire.
+    held_credit_seconds = Column(Float, default=0.0, nullable=False)
+    plan_credit_seconds = Column(Float, default=0.0, nullable=False)
+    plan_settled_end = Column(DateTime(timezone=True))   # the end date whose leftover plan credits were already frozen (done once)
     gemini_key_editable = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime(timezone=True), default=utcnow)
 
@@ -308,7 +315,9 @@ for _col, _ddl in (("is_superadmin", "is_superadmin BOOLEAN NOT NULL DEFAULT 0" 
                    ("gemini_key_checked_at", "gemini_key_checked_at TIMESTAMP"), ("gemini_key_day", "gemini_key_day VARCHAR(10)"),
                    ("gemini_key_used", "gemini_key_used INTEGER NOT NULL DEFAULT 0"), ("gemini_key_blocked_day", "gemini_key_blocked_day VARCHAR(10)"), ("gemini_key_limit", "gemini_key_limit INTEGER"),
                    ("free_activated_at", "free_activated_at TIMESTAMP"), ("gemini_key_editable", "gemini_key_editable BOOLEAN NOT NULL DEFAULT FALSE"),
-                   ("free_active_until", "free_active_until TIMESTAMP"), ("activation_credit_seconds", "activation_credit_seconds FLOAT NOT NULL DEFAULT 0")):
+                   ("free_active_until", "free_active_until TIMESTAMP"), ("activation_credit_seconds", "activation_credit_seconds FLOAT NOT NULL DEFAULT 0"),
+                   ("held_credit_seconds", "held_credit_seconds FLOAT NOT NULL DEFAULT 0"), ("plan_credit_seconds", "plan_credit_seconds FLOAT NOT NULL DEFAULT 0"),
+                   ("plan_settled_end", "plan_settled_end TIMESTAMP")):
     if _col not in _user_cols:
         with engine.begin() as _conn:
             _conn.execute(text(f"ALTER TABLE users ADD COLUMN {_ddl}"))

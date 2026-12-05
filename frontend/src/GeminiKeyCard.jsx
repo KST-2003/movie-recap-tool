@@ -15,17 +15,7 @@ export default function GeminiKeyCard({ apiBase, info, onChanged }) {
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState(null);   // {ok, text}
   if (!info?.needed) return null;
-  if (info.activated === false) {   // the key box opens while the admin has activated the account for this month (500 THB a month)
-    return (
-      <section className="rounded-3xl border border-amber-200 bg-amber-50 p-4 sm:p-5 shadow-card" data-testid="gemini-key-card">
-        <h3 className="text-sm font-semibold text-amber-900">{L('Activate your Free plan', 'Free plan ကို အသက်သွင်းရန်')}</h3>
-        <p className="mt-1 text-xs leading-relaxed text-amber-900" data-testid="not-activated">
-          {L('Your Free plan is not active. Pay 500 THB and ask the admin to activate it for one month: you can then add your own Gemini API key here and get 10 credits for that month. You can also make videos with bought credits at the normal rates.',
-            'သင်၏ Free plan ကို အသက်သွင်းမထားပါ။ ၅၀၀ ဘတ် ပေးချေပြီး တစ်လ အသက်သွင်းပေးရန် admin ကို ဆက်သွယ်ပါ။ ထို့နောက် ဤနေရာတွင် ကိုယ်ပိုင် Gemini API key ထည့်နိုင်ပြီး ထိုလအတွက် ခရက်ဒစ် ၁၀ ရပါမည်။ ဝယ်ထားသော ခရက်ဒစ်ဖြင့်လည်း ပုံမှန်နှုန်းဖြင့် ဗီဒီယို ပြုလုပ်နိုင်ပါသည်။')}
-        </p>
-      </section>
-    );
-  }
+  if (info.activated === false) return null;   // owner, 2026-12-05: no key box at all until the admin activates the Free plan (500 THB)
   const locked = !!info.locked;
 
   const run = async (kind, fn) => {

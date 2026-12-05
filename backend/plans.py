@@ -81,12 +81,15 @@ def lapse_free(user_id: int) -> bool:
         gone = min(max(0.0, u.activation_credit_seconds or 0.0), max(0.0, u.credit_seconds or 0.0))
         u.credit_seconds = max(0.0, (u.credit_seconds or 0.0) - gone)
         u.activation_credit_seconds = 0.0
+        import plan_credits
+        frozen = plan_credits.freeze(u)   # unfrozen plan credits freeze again until the next activation / renewal (owner, 2026-12-05)
         u.free_activated_at = u.free_active_until = None
         u.gemini_key_enc = u.gemini_key_last4 = u.gemini_key_status = u.gemini_key_error = u.gemini_key_checked_at = None
         u.gemini_key_day, u.gemini_key_used, u.gemini_key_blocked_day, u.gemini_key_limit = None, 0, None, None
         u.gemini_key_editable = False
         s.add(db.AuditLog(admin_id=u.id, admin_email=u.email, action="free.lapse", target_type="user", target_id=str(u.id),
-                          target_label=u.email, details={"until": until.isoformat(), "credits_expired": round(gone / 60, 2)}))
+                          target_label=u.email, details={"until": until.isoformat(), "credits_expired": round(gone / 60, 2),
+                                                                     "plan_credits_frozen": round(frozen / 60, 2)}))
         s.commit()
         print(f"[free] user {u.id}: the Free month ended, key removed, {gone / 60:.2f} activation credits expired", flush=True)
         return True
