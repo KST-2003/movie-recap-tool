@@ -5,7 +5,7 @@ import tempfile
 
 tmp = tempfile.mkdtemp()
 os.environ.update(DATA_DIR=tmp, UPLOAD_DIR=tmp, OUTPUT_DIR=tmp, DATABASE_URL=f"sqlite:///{tmp}/t.db", GLOBAL_DAILY_MINUTES="0", GCP_PROJECT_ID="",
-                  GOOGLE_CLIENT_ID="web-123.apps.googleusercontent.com", GOOGLE_EXTRA_CLIENT_IDS="ios-456.apps.googleusercontent.com",
+                  GOOGLE_CLIENT_ID="web-123.apps.googleusercontent.com", GOOGLE_IOS_CLIENT_ID="ios-456.apps.googleusercontent.com",
                   FREE_SIGNUP="true")
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -44,6 +44,7 @@ with Session() as s:
 G = lambda tok, **kw: c.post("/api/auth/google", json={"id_token": tok, "device_id": "dev-google-test-1", **kw})  # noqa: E731
 
 ok(c.get("/api/auth/options").json()["google_client_id"] == "web-123.apps.googleusercontent.com", "the login page gets the Web client ID")
+ok(c.get("/api/auth/options").json()["google_ios_client_id"] == "ios-456.apps.googleusercontent.com", "...and the iPhone app the iOS client ID")
 
 # new user
 r = G("tok:111:aye@gmail.com")

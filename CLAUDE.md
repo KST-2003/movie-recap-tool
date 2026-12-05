@@ -782,9 +782,15 @@ only way in; an admin password reset sets `password_login` True). A Google-only 
 (`DELETE /api/account {confirm: true}`, store rule). Audit `user.google`; admin user rows carry `google_email`. `/api/auth/options` gives
 `google_client_id` (none = no button); `/me` + login carry `google {connected, email, has_password}`.
 Website: Google Identity Services button (`frontend/src/GoogleButton.jsx`, script `accounts.google.com/gsi/client?hl=en|my`, popup mode),
-checked in headless Chrome with a placeholder client ID (button drawn, English). **Phone app: NOT built** (Google blocks its sign-in page in
-an app's web view): needs a native plugin (e.g. `@capgo/capacitor-social-login`), iOS + Android OAuth clients (one Android client per SHA-1:
-debug, upload key, Play app signing), the iOS URL scheme, and a new store build; until then the button is hidden in the app (`isNative`).
+checked in headless Chrome with a placeholder client ID (button drawn, English). **Phone app (code BUILT 2026-12-05, needs the owner's client IDs + a new native build):** plugin `@capgo/capacitor-social-login` 8.7.13
+(Capacitor 8; only the Google provider bundled: `capacitor.config.json plugins.SocialLogin.providers`). `GoogleButton.jsx` draws our own
+"Continue with Google" button in the app and calls `SocialLogin.login`; Android = Credential Manager with the WEB client ID (NO scopes passed:
+rejected on a stock BridgeActivity), iPhone = Google Sign-In with the iOS client ID (`/api/auth/options google_ios_client_id`, env
+`GOOGLE_IOS_CLIENT_ID`, also an accepted token audience). App builds without the plugin hide the button (`Capacitor.isPluginAvailable`), so an
+OTA bundle is safe. iOS simulator build with the plugin: BUILD SUCCEEDED (Xcode 26.4). STILL TO DO once the IDs exist: iOS Info.plist URL scheme =
+the REVERSED iOS client ID (`com.googleusercontent.apps.<number-part>`), set `GOOGLE_IOS_CLIENT_ID` + `GOOGLE_CLIENT_ID` in the server `.env`,
+Android OAuth clients (package `co.bronicon.recat`) for each SHA-1 (debug keystore, upload keystore on the Windows PC, Play App Signing key from
+Play Console -> App integrity), new native builds (Android must be built on the Windows PC: this Mac has no JDK / Android SDK), store uploads.
 **Owner's steps to switch it on (website):** Google Cloud console (project `recaptool-514214` or a new one) -> OAuth consent screen (External,
 scopes openid / email / profile, app name, support email, privacy policy URL) -> Credentials -> OAuth client ID, type Web application,
 Authorised JavaScript origins `https://movie-recap.bronicon.co` (+ `http://localhost:3000` for testing; no redirect URI needed for the popup)

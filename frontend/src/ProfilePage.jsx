@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import PlanEndNotice from './PlanEndNotice.jsx';
 import GeminiKeyCard from './GeminiKeyCard.jsx';
-import GoogleButton from './GoogleButton.jsx';
+import GoogleButton, { googleAvailable } from './GoogleButton.jsx';
 import axios from 'axios';
 import { LangSwitch, useI18n } from './i18n.jsx';
 import { isNative, nativeVersionLabel } from './native.js';
@@ -108,14 +108,15 @@ function Bar({ label, used, limit, unit }) {
   );
 }
 
-// Connect / disconnect Google sign-in (backend/google_login.py). Website only for now (the phone app needs a native plugin).
+// Connect / disconnect Google sign-in (backend/google_login.py). Website: Google's button; phone app: the native plugin (GoogleButton.jsx).
 function GoogleCard({ apiBase, info, onChanged, L }) {
   const { trs } = useI18n();
   const [clientId, setClientId] = useState(null);
+  const [iosId, setIosId] = useState(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
-  useEffect(() => { axios.get(`${apiBase}/api/auth/options`).then((r) => setClientId(r.data.google_client_id || null)).catch(() => {}); }, [apiBase]);
-  if (!info || isNative || (!clientId && !info.connected)) return null;
+  useEffect(() => { axios.get(`${apiBase}/api/auth/options`).then((r) => { setClientId(r.data.google_client_id || null); setIosId(r.data.google_ios_client_id || null); }).catch(() => {}); }, [apiBase]);
+  if (!info || (!googleAvailable(clientId, iosId) && !info.connected)) return null;
   const run = async (fn) => {
     setBusy(true); setMsg('');
     try { await fn(); onChanged?.(); } catch (err) { setMsg(trs(err.response?.data?.detail) || L('Could not reach the server.', 'ဆာဗာသို့ မရောက်ပါ။')); } finally { setBusy(false); }
@@ -132,7 +133,7 @@ function GoogleCard({ apiBase, info, onChanged, L }) {
       ) : (
         <div className={`space-y-2 ${busy ? 'pointer-events-none opacity-50' : ''}`}>
           <p className="text-xs text-ink-soft">{L('Connect your Google account to log in with it next time.', 'နောက်တစ်ကြိမ် Google ဖြင့် ဝင်နိုင်ရန် သင့် Google အကောင့်ကို ချိတ်ဆက်ပါ။')}</p>
-          <GoogleButton clientId={clientId} text="continue_with" onToken={(tok) => run(() => axios.post(`${apiBase}/api/auth/google/link`, { id_token: tok }))} />
+          <GoogleButton clientId={clientId} iosClientId={iosId} onError={setMsg} text="continue_with" onToken={(tok) => run(() => axios.post(`${apiBase}/api/auth/google/link`, { id_token: tok }))} />
         </div>
       )}
       {msg && <p className="mt-2 rounded-2xl bg-rose-50 px-3 py-2 text-xs text-rose-600">{msg}</p>}

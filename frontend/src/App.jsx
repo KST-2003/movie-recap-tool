@@ -23,7 +23,7 @@ import TopUpPage from './TopUpPage.jsx';
 import PresetsPage from './PresetsPage.jsx';
 import FaqPage from './FaqPage.jsx';
 import DeleteAccountDialog from './DeleteAccountDialog.jsx';
-import GoogleButton from './GoogleButton.jsx';
+import GoogleButton, { googleAvailable } from './GoogleButton.jsx';
 import PresetPicker from './PresetPicker.jsx';
 import PostBanner from './PostBanner.jsx';
 import { LangSwitch, useI18n } from './i18n.jsx';
@@ -132,8 +132,9 @@ function AuthScreen({ onAuth, notice }) {
   const [signup, setSignup] = useState(false);   // "Create account": a Free-plan account on the user's own Gemini key
   const [canSignup, setCanSignup] = useState(false);
   const [password2, setPassword2] = useState('');
-  const [googleId, setGoogleId] = useState(null);   // the Web client ID: no ID = no Google button (backend/google_login.py)
-  useEffect(() => { axios.get(`${API_BASE}/api/auth/options`).then((r) => { setCanSignup(!!r.data.free_signup); setGoogleId(r.data.google_client_id || null); }).catch(() => {}); }, []);
+  const [googleId, setGoogleId] = useState(null);
+  const [googleIos, setGoogleIos] = useState(null);   // the iOS client ID (the iPhone app signs in with it)   // the Web client ID: no ID = no Google button (backend/google_login.py)
+  useEffect(() => { axios.get(`${API_BASE}/api/auth/options`).then((r) => { setCanSignup(!!r.data.free_signup); setGoogleId(r.data.google_client_id || null); setGoogleIos(r.data.google_ios_client_id || null); }).catch(() => {}); }, []);
   const google = async (idToken) => {
     setBusy(true); setError('');
     try {
@@ -186,9 +187,9 @@ function AuthScreen({ onAuth, notice }) {
         <input className={`${input} font-mono uppercase placeholder:font-sans placeholder:normal-case`} type="text" autoCapitalize="characters" spellCheck={false} maxLength={40}
           placeholder={tr('Referral code (optional)')} value={referral} onChange={(e) => setReferral(e.target.value)} />
         {error && <p className="rounded-2xl bg-rose-50 px-3 py-2 text-sm text-rose-600 animate-pop">{error}</p>}
-        {googleId && (canSignup || !signup) && (
+        {googleAvailable(googleId, googleIos) && (canSignup || !signup) && (
           <div className={busy ? 'pointer-events-none opacity-50' : ''}>
-            <GoogleButton clientId={googleId} onToken={google} text={signup ? 'signup_with' : 'continue_with'} />
+            <GoogleButton clientId={googleId} iosClientId={googleIos} onToken={google} onError={setError} text={signup ? 'signup_with' : 'continue_with'} />
             <div className="mt-4 flex items-center gap-3 text-[11px] text-ink-faint" aria-hidden="true"><span className="h-px flex-1 bg-violet-100" />{tr('or')}<span className="h-px flex-1 bg-violet-100" /></div>
           </div>
         )}

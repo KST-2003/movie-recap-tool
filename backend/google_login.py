@@ -21,6 +21,7 @@ from fastapi import HTTPException
 
 WEB_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
 EXTRA_CLIENT_IDS = [c.strip() for c in os.getenv("GOOGLE_EXTRA_CLIENT_IDS", "").split(",") if c.strip()]
+IOS_CLIENT_ID = os.getenv("GOOGLE_IOS_CLIENT_ID", "").strip()   # the phone app on iPhone signs in with the iOS client (its tokens carry it)
 ISSUERS = ("accounts.google.com", "https://accounts.google.com")
 PER_IP = (int(os.getenv("GOOGLE_LOGIN_PER_IP", "20")), 900)   # Google logins per address per 15 minutes
 
@@ -40,7 +41,7 @@ def enabled() -> bool:
 
 
 def audiences() -> list[str]:
-    return [c for c in [WEB_CLIENT_ID, *EXTRA_CLIENT_IDS] if c]
+    return [c for c in [WEB_CLIENT_ID, IOS_CLIENT_ID, *EXTRA_CLIENT_IDS] if c]
 
 
 def _request():

@@ -220,7 +220,8 @@ USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._@+-]{2,63}$")   # same rule as admi
 @app.get("/api/auth/options")
 def auth_options():
     """What the login page offers (no login needed)."""
-    return {"free_signup": FREE_SIGNUP, "google_client_id": google_login.WEB_CLIENT_ID or None}   # no ID = no Google button
+    return {"free_signup": FREE_SIGNUP, "google_client_id": google_login.WEB_CLIENT_ID or None,   # no ID = no Google button
+            "google_ios_client_id": (google_login.IOS_CLIENT_ID or None) if google_login.WEB_CLIENT_ID else None}
 
 
 @app.post("/api/auth/signup")
