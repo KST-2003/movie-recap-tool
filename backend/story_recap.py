@@ -65,6 +65,9 @@ DEFAULT_STYLE = """\
 - End with the outcome and one reflective or cliffhanger line, only if the clip supports it.
 - Keep every name exactly the same each time. A character with no known name is described (ကောင်လေး, အမျိုးသမီးကြီး, ရဲအရာရှိ,
   အစ်မဖြစ်သူ, သူဌေးသား). NEVER write the notes' internal ids (C1, C2 ...) in the narration.
+- Introduce people BEFORE using pronouns: the first time someone appears (also in the hook), say who they are with their label or a
+  group word (e.g. ညီအစ်မနှစ်ယောက်, အစ်မဖြစ်သူနဲ့ ညီမလေး). Only after that use pronouns (သူတို့, သူမ, သူ), and mix them with the
+  labels like a storyteller: never start several lines in a row with the same word, never the same pronoun every line.
 - Burmese words only: no English words in the lines (say "etiquette class" as အပြုအမူ သင်တန်း); numbers in Burmese words or digits.
 - Write original lines. Never copy another creator's script or the film's own subtitles word for word."""
 STYLE_NOTE = os.getenv("STORY_STYLE_NOTE", DEFAULT_STYLE)
@@ -258,6 +261,36 @@ ID_RE = re.compile(r"(?<![A-Za-z])C\d+(?!\d)")
 
 
 LATIN_RE = re.compile(r"[A-Za-z]{2,}")
+PRONOUN_RE = re.compile(r"သူတို့|သူမ(?![\u102b-\u103e])")
+# What the voice must SAY differently from how it is written (story mode, captions keep the spelling). Nara reads အစ်မ letter by
+# letter; spoken Burmese says "ama" (owner, 2026-12-06).
+SPOKEN = [("အစ်မ", "အမ")]
+
+
+def spoken(text: str) -> str:
+    for written, said in SPOKEN:
+        text = text.replace(written, said)
+    return text
+
+
+def intro_issues(lines: list[dict], labels: dict) -> list[dict]:
+    """The first line must say who the people are before calling them သူတို့ / သူမ; a run of 3+ lines starting with the same
+    word sounds flat. Both found without a request; fixed in the check's rewrite round."""
+    out = []
+    if lines:
+        t = lines[0]["text"]
+        m = PRONOUN_RE.search(t)
+        first_label = min((t.find(v) for v in labels.values() if v and v in t), default=-1)
+        if m and (first_label < 0 or m.start() < first_label):
+            out.append({"beat": lines[0]["beat"], "claim": m.group(),
+                        "problem": "a pronoun before the people were introduced; first say who they are (e.g. ညီအစ်မနှစ်ယောက်)"})
+    run = 1
+    for a, b in zip(lines, lines[1:]):
+        wa, wb = (a["text"].split() or [""])[0], (b["text"].split() or [""])[0]
+        run = run + 1 if wa and wa == wb else 1
+        if run >= 3:
+            out.append({"beat": b["beat"], "claim": wb, "problem": "the third line in a row starting with the same word; vary it"})
+    return out
 
 
 def cast_labels(analysis: dict, cast: list | None, names: dict) -> dict:
@@ -496,7 +529,7 @@ class FakeLLM:
         if lines:
             lines[-1]["text"] += " C2 ကတော့"      # a spoken id, replaced by the cast label without a request
         return {"cast": [{"id": "C1", "label": "အစ်မဖြစ်သူ"}, {"id": "C2", "label": "သူဌေးသား"}], "lines": lines,
-                "hook": "ဒီညက သူတို့ဘဝကို ပြောင်းလဲသွားစေမယ်။"}
+                "hook": "ဒီညက အစ်မဖြစ်သူရဲ့ ဘဝကို ပြောင်းလဲသွားစေမယ်။"}
 
     def check(self, lines, beats, analysis):
         self.requests += 1
@@ -667,7 +700,8 @@ class StoryRun:
         rounds, issues = [], []
         for r in range(CHECK_ROUNDS + 1):
             issues = [i for i in self.llm.check(lines, [beats[k] for k in sorted(beats)], analysis)
-                      if int(i.get("beat", -1)) in beats] + id_leaks(lines) + latin_words(lines)
+                      if int(i.get("beat", -1)) in beats] + id_leaks(lines) + latin_words(lines) + \
+                     intro_issues(lines, script.get("cast") or {})
             for i in issues:
                 i["beat"] = int(i["beat"])
             rounds.append({"round": r, "issues": issues})
@@ -688,6 +722,7 @@ class StoryRun:
         clips = os.path.join(self.work, "clips")
         os.makedirs(clips, exist_ok=True)
         chooser = None     # Nara (or the fake voice in a dry run): no voice-service model to choose
+        texts = [spoken(t) for t in texts]      # captions keep the written text; the voice says it the spoken way
         names = [pipeline.clip_name(t, pipeline.clip_voice(self.voice)) for t in texts]
         paths = [os.path.join(clips, n) for n in names]
         todo = [i for i, p in enumerate(paths) if not (os.path.exists(p) or storage.fetch_clip(names[i], p))]

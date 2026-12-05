@@ -911,7 +911,11 @@ detected text watermarks are blurred (`watermark_rects` from the same detection,
 **Fourth real run (from the plan step, scene notes kept):** 94 s, 5 Flash-Lite requests, **0.40 THB** (run 3: 0.63), 94.6 s video, 30 lines,
 no fit request, all captions one line. Hook: "is their arrival at this mansion fate, or a trick?". The fact check caught two invented lines
 (the son falling in love, winning his heart) and they were rewritten. Still weak: the last 4 lines all say the son watches her (the clip's
-ending is thin for 30 beats), the source's logo / "SAIMYANMAR" tag were not detected as watermarks (0 blurred: an image logo and a tiny tag). Text model = `gemini_dub.MODEL`
+ending is thin for 30 beats), the source's logo / "SAIMYANMAR" tag were not detected as watermarks (0 blurred: an image logo and a tiny tag).
+**Introductions + spoken အစ်မ (owner, 2026-12-06, 96 offline checks):** style rule: introduce people by label / group word (ညီအစ်မနှစ်ယောက်)
+before any pronoun, then mix pronouns and labels; `intro_issues` (no request) flags a first line that says သူတို့ / သူမ before any label and
+the 3rd line in a row starting with the same word (fixed in the check's rewrite round). The VOICE says အစ်မ as အမ (`SPOKEN`, story mode only,
+captions keep the spelling; Nara read it letter by letter). Same fix would help recap / full Nara videos: not applied there (phase rule). Text model = `gemini_dub.MODEL`
 (Flash-Lite first) or `STORY_MODEL`; the planning / script quality of Flash-Lite on video is UNKNOWN.
 **recap_engine changes (default off / no effect on other modes):** `EffectOptions.caption_phrases` + `split_phrases` = short captions,
 one phrase (~1-2.5 s) at a time, broken at ။ ၊, spaces, else only where a Burmese syllable starts (story mode only); the background track

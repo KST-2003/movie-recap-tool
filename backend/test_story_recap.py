@@ -93,6 +93,15 @@ ok(s.replace_ids(ln, lab) == 2 and ln[0]["text"].startswith("ကျော်က�
 lw = s.latin_words([{"beat": 0, "text": "etiquette သင်တန်း 6 လ"}, {"beat": 1, "text": "၆ လ သင်တန်း"}])
 ok(len(lw) == 1 and lw[0]["claim"] == "etiquette", "English words in a Burmese line are flagged (digits are fine)")
 
+ok(s.spoken("ညီအစ်မနှစ်ယောက် အစ်မဖြစ်သူ") == "ညီအမနှစ်ယောက် အမဖြစ်သူ", "the voice says အစ်မ as အမ")
+labs = {"C1": "ညီမလေး", "C2": "အစ်မဖြစ်သူ"}
+ii = s.intro_issues([{"beat": 0, "text": "သူတို့နှစ်ယောက် ရောက်လာတယ်။ ညီမလေးက"}], labs)
+ok(len(ii) == 1 and ii[0]["beat"] == 0, "a pronoun before anyone is introduced is flagged")
+ok(not s.intro_issues([{"beat": 0, "text": "ညီအစ်မနှစ်ယောက်ထဲက ညီမလေးက ရောက်လာတယ်။ သူတို့"}], labs), "introduced first, then a pronoun: fine")
+ok(not s.intro_issues([{"beat": 0, "text": "သူမှ မသိဘူး။"}], labs), "သူမှ is not the pronoun သူမ")
+runs = s.intro_issues([{"beat": k, "text": t} for k, t in enumerate(["ညီမလေး a", "သူတို့ b", "သူတို့ c", "သူတို့ d", "ညီမလေး e"])], labs)
+ok([r["beat"] for r in runs] == [3], "a third line in a row starting with the same word is flagged")
+
 # ---------- fit: only lines the edit cannot hold are shortened ----------
 fb = [{"start": 0.0, "end": 3.0}, {"start": 5.0, "end": 8.0}, {"start": 8.0, "end": 10.0}]
 ok(abs(s.fit_room(fb, 0, 20) - (5.0 / 0.85 + 1)) < 0.01, "room of a line = free footage up to its neighbours / slowest speed + 1 s freeze")
