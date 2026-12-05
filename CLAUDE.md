@@ -835,6 +835,27 @@ Same day (owner's go): (5) Standard-voice full movies (Moe Moe / Ko Ko / Nara: v
 High quality keeps the roster; (6) server `.env` `NARA_MAX_PARALLEL` 4 -> 6 (backup `/opt/movie-recap/env.bak-2026-12-04-nara6`; 6 lines measured
 4.6x vs 3.1x real time; up to 6 of the 8 cores for all Nara videos together). Test: `test_nara_time.py`.
 
+### Push + AdMob: status and what is still open (2026-12-05, read this first)
+**Done (Apple / Firebase / server):** App ID `co.bronicon.recat` (team TRUSTED BROTHERS, Team ID `3TULJRMNLT`) has Push Notifications ticked (no SSL
+certificates: the APNs key is used); APNs key `AuthKey_G9N3B7VML2.p8` (Key ID `G9N3B7VML2`, the SAME team key Moi Order uses: do not revoke it without
+remembering both apps) uploaded to Firebase project `recat-studio-2026` -> Cloud Messaging; FCM key live on the server (below). The owner generated TWO
+service-account keys: the one ending `48190f6b6d` is unused and should be deleted in Firebase / Google Cloud; both key files must leave `docs/` (git
+ignores `*adminsdk*.json`).
+**Push works once:** (1) the OTA bundle with `push.js` is published (NOT yet: waiting for the owner's "publish OTA"; the bundle on the server,
+`ota-202612051523`, has the Google button but no push code, and new builds take the server's bundle); (2) the new store builds (iOS build 2, Android
+versionCode 2) are installed; (3) the user taps Allow. Then admin -> Push notifications -> Single user -> yourself = the first real test. NOT yet seen on
+a real phone.
+**AdMob: in the build, NOT showing ads.** SDK + App IDs + ATT text + SKAdNetwork list are native (no new store build needed to start ads), but before any
+ad shows: (1) write the ad code (load / show, Apple ATT prompt, Google UMP consent where required) and publish it by OTA + server: needs the owner's
+choice of placements and who sees ads (e.g. Free users only, banner, rewarded for credits); (2) owner creates ad units (banner / interstitial /
+rewarded) and adds AdMob payment + tax info; (3) after the apps are public, "Link to app store" in AdMob and wait for Google's review (ads limited
+until approved); (4) App Store privacy label (ads, device ID / tracking), Play "contains ads" + data safety, `app-ads.txt` on recat-web.bronicon.co
+(needs the AdMob publisher ID, `pub-7340100606724702`). Google raises the minimum ad SDK version about yearly: that needs a normal store update, not OTA.
+**Build steps:** iOS on this Mac: `cd frontend && npm run cap:sync`, Xcode -> target App -> Signing & Capabilities (team Trusted Brothers, Push
+Notifications listed) -> Any iOS Device -> Product -> Archive -> Distribute -> App Store Connect, then TestFlight. Android on the Windows PC:
+`git pull`, `cd frontend && npm ci && npm run cap:sync`, `cd android && gradlew.bat :app:bundleRelease`, upload
+`app/build/outputs/bundle/release/app-release.aab` to the Play testing track. After installing: open, wait ~1 min, reopen (OTA), log in, Allow.
+
 ### Push notifications: admin page + phone side (2026-12-05, owner; needs the Firebase key on the server)
 Admin menu **Push notifications** (`admin/src/PushPage.jsx`, any admin): compose (title <= 100, message <= 500), send to **all active users** /
 **one user** / **several users** (username search), preview with the app icon, send history (paged 10, delivered / phones, detail with failed and
