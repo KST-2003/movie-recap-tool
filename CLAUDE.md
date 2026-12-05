@@ -853,6 +853,41 @@ NOT verified: a real VoxCPM2 clone of a real voice by ear (the research clone te
 (6-15 s guessed), recording in Safari / the iOS and Android web views, Burmese texts (AI-written). Open: Google / store policy on voice cloning
 (consent tick only, no voice verification), whether the reference text must match the speech (mode A ignores it), admin view of clones.
 
+### Story Recap mode, phase 1: command-line prototype (2026-12-06, branch `feature/story-recap`, NOT merged / deployed)
+A raw drama / film clip (characters talking, no narrator) -> an edited Burmese NARRATED recap. Recap / Full modes, `main.py`, the apps
+are unchanged. `cd backend && python story_cli.py clip.mp4 --minutes 3 --voice-quality standard --voice su --out ../story_out/`
+(`--dry-run` = fake Gemini + fake voice, no network; `--redo <step>` redoes that step and every later one; `--names names.json` maps
+character ids from analysis.json to names; `--soft-tone`; `--resolution 720|1080`). Everything a run writes (clips, a throw-away database
+for the voice-model counters) stays in `<out>/_work` (the CLI points DATA_DIR / OUTPUT_DIR / UPLOAD_DIR there before importing the app).
+`backend/story_recap.py`, one JSON per step in the output folder, finished steps are kept on a re-run:
+prepare (probe, `MAX_VIDEO_MINUTES`, scene cuts, 480p / 12 fps proxy with mono audio) -> watch (`analysis.json`: the proxy uploaded with the
+Files API and sent as VIDEO, 1 fps, `MEDIA_RESOLUTION_LOW`, JSON schema, `gemini_dub._safety_settings`, times asked as MM:SS, clamped +
+snapped to cuts; clips over ~5 min (`STORY_PART_SECONDS`) are cut into parts that share one character list) -> plan (`plan.json`: beats
+hook / setup / escalation / twist / ending, one 2-8 s source range each, `normalize_beats` forces time order, no overlap, inside the clip)
+-> script (`script.json` + `script.md`: Burmese line + English gloss per beat; style note `DEFAULT_STYLE`, override `STORY_STYLE_NOTE`)
+-> check (`check.json`: a second request lists unsupported claims, those lines are rewritten, max 2 rounds, what is still doubtful is kept)
+-> voice (`pipeline.voice_many` + `tts_pool.Chooser`, clip cache) -> fit (voice / tempo vs the beat's range, > 20 % off = `fit_text.rewrite_many`
+with the evidence as `source`, only those re-voiced) -> edit (`plan_story_timeline`: the voice sets the length; trim / extend the range
+into unused footage (never into a neighbour), then picture speed 0.85-1.20, then freeze <= 1 s, then a faster voice for that line (up to
+`MAX_SPEEDUP_CAP`); the narration is NEVER cut: if nothing else fits the frame is held longer with a warning) -> render
+(`recap_engine.render`, server path, source subtitles detected + blurred, original sound off, `--soft-tone` optional, `recap.mp4`, `recap.srt`,
+`summary.json` with run time, step times, requests, token usage, cost from `usage.py`, characters per second vs the ~22 of the reference recap).
+Voice tempo `STORY_VOICE_TEMPO` 1.5 (capped by `MAX_SPEEDUP_CAP`), gap after each line `STORY_LINE_GAP` 0.25 s. Text model = `gemini_dub.MODEL`
+(Flash-Lite first) or `STORY_MODEL`; the planning / script quality of Flash-Lite on video is UNKNOWN.
+**recap_engine changes (default off / no effect on other modes):** `EffectOptions.caption_phrases` + `split_phrases` = short captions,
+one phrase (~1-2.5 s) at a time, broken at ။ ၊, spaces, else only where a Burmese syllable starts (story mode only); the background track
+now follows a picture played FASTER than 1x too (`atempo` for any speed != 1; before only < 1, and other modes never go above 1).
+`backend/voice_bakeoff.py`: one original ~20 s Burmese paragraph in Azure Nilar / Thiha, 4 Gemini narrator voices (plain + a lively
+director's-notes direction), free Nara voices, each at tempo 1.0 / 1.4 / 1.7 (ffmpeg), `bakeoff.md` table of characters per second, read-aloud
+check by length (+ `--listen`: Gemini writes down what it hears); `--list-voices` = Google's extended library (`client.voices.list`, v1beta).
+Docs (2026-12, aistudio.google.com/docs): Burmese is supported by `gemini-3.8-flash-tts` only (not the lite TTS); style directions belong in
+`speech_metadata.style` of the newer Interactions API (we keep the director's-notes text layout, measured not to be read aloud).
+Tests: `test_story_recap.py` (offline, 79 checks: time parsing / clamping / snapping, beats ordered + non-overlapping + 2-8 s, timeline lengths,
+speed / freeze limits, whole voice always played, dead air < 0.4 s, phrase captions at syllable boundaries, a real render with a 1.2x scene
+(picture + background sound in sync, dropped footage not shown), dry run + resume + redo). Existing editor / modes / fit / retime / caption /
+many-scenes / layer / blur tests pass. NOT done: any real Gemini run (needs the owner's OK), listening, phase 2 (API mode, review screen,
+editor, billing, > 10 min, several clips, device render, teaser, keeping original dialogue).
+
 ### Recat Live: "Kick or Fall" TikTok LIVE gift game prototype (2026-12-06, merged into main; a local prototype, nothing to deploy)
 Separate folder `live-game/` (Vite + plain JS + Phaser 4.2.1 pinned + Vitest; nothing in backend / frontend / admin / website). Driven only by an
 HTML test panel; no TikTok connection, accounts or payments yet. A viewer may switch team at any time (owner; energy already given stays). Rules are pure JS in `live-game/src/logic/game.js` (to move to a Node server
@@ -1354,6 +1389,7 @@ render time of a 10-min auto-zoom video.
 
 ## 8. Changelog
 
+- 2026-12-06: Story Recap phase 1 (raw clip -> Burmese narrated recap) as a command-line prototype + voice bake-off, branch feature/story-recap; offline only so far.
 - 2026-12-06: Nara voices for Standard full movies (NARA_FULL_MOVIE=1 on the server), real voice engine in the stage label, "(est. N credits)" on the Generate button.
 - 2026-12-06: voice clone: users record their own voice in Tools and narrate High-quality recaps with it on the GPU (no fallback voice); branch feature/voice-clone.
 - 2026-12-06: Recat Live "Kick or Fall" gift game prototype in live-game/ (test panel only, branch feature/live-game).
