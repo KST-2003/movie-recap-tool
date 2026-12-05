@@ -846,7 +846,7 @@ and `push_messages`; `POST/DELETE /api/push/token` (app), `/api/admin/push` (lis
 Phone (`frontend/src/push.js`): after login the app asks ONCE for notification permission (system dialog), makes the Android channel, saves the
 token; log out removes it. Only where the plugin exists (new store builds); older builds and the website skip it. Notification look: iPhone = app
 icon; Android = white clapperboard in the status bar, purple circle in the notification (no cat picture unless an image is attached later).
-Tests: `test_push.py` (22 checks, FCM faked); page checked in headless Chrome (desktop + phone, batch send). NOT verified: a real push on a phone
+LIVE 2026-12-05: key on the server at `/opt/movie-recap/fcm-sa.json` (recap, 600; `.env` backup `/opt/movie-recap/env.bak-2026-12-05-push`), checked with Google (token OK, a made-up phone answered "invalid token" = sending service on). Tests: `test_push.py` (22 checks, FCM faked); page checked in headless Chrome (desktop + phone, batch send). NOT verified: a real push on a phone
 (needs the key + APNs .p8 for iPhone), Burmese texts (AI-written), tapping a notification (opens the app; no deep link).
 
 ### Push notifications + AdMob: native parts in the store build (2026-12-05, owner; JS + server NOT built yet)
