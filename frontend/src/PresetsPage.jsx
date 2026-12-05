@@ -3,6 +3,7 @@ import axios from 'axios';
 import { useI18n } from './i18n.jsx';
 import ThumbnailSamples from './ThumbnailSamples.jsx';
 import ThumbnailMaker from './ThumbnailMaker.jsx';
+import { SoundLibrary } from './BgMusicPicker.jsx';
 import PresetEditor from './PresetEditor.jsx';
 
 // "Presets": settings saved for new videos. The user keeps up to 5 of their own; presets made by the Recat team are listed too.
@@ -75,28 +76,54 @@ export default function PresetsPage({ apiBase, onUse, active = true, onThumbs })
   }
   const mine = data?.mine || [];
   const max = data?.max || 5;
+  const jump = (id) => { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  const SECTIONS = [['tools-presets', 'Presets'], ['tools-thumbnails', 'Thumbnails'], ['tools-voice', 'Voice Clone'], ['tools-sounds', 'Sound library']];
   return (
     <div className="max-w-3xl mx-auto stagger space-y-6">
-      <div className="flex items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-ink">{tr('Presets')}</h1>
-          <p className="text-sm text-ink-soft">{tr('Save your favourite settings once, then pick them with one tap when you make a new video.')}</p>
+      <div>
+        <h1 className="text-2xl font-bold text-ink">{tr('Tools')}</h1>
+        <div className="mt-3 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-testid="tools-nav">
+          {SECTIONS.map(([id, label]) => (
+            <button key={id} type="button" onClick={() => jump(id)}
+              className="shrink-0 rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-violet-600 ring-1 ring-violet-200 hover:bg-violet-50">{tr(label)}</button>
+          ))}
         </div>
-        <button type="button" disabled={mine.length >= max} onClick={() => { setError(''); setEditing('new'); }}
-          className="shrink-0 rounded-2xl bg-violet-500 px-4 py-2.5 text-sm font-semibold text-white shadow-pop disabled:opacity-40">+ {tr('New preset')}</button>
       </div>
 
-      <section className="space-y-3" data-testid="thumbnails-soon">
-        <h2 className="text-sm font-semibold text-ink">{tr('Thumbnails')}</h2>
+      <section id="tools-presets" className="scroll-mt-24 space-y-3" data-testid="tools-presets">
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-ink">{tr('Presets')}</h2>
+            <p className="text-sm text-ink-soft">{tr('Save your favourite settings once, then pick them with one tap when you make a new video.')}</p>
+          </div>
+          <button type="button" disabled={mine.length >= max} onClick={() => { setError(''); setEditing('new'); }}
+            className="shrink-0 rounded-2xl bg-violet-500 px-4 py-2.5 text-sm font-semibold text-white shadow-pop disabled:opacity-40">+ {tr('New preset')}</button>
+        </div>
+        <h3 className="text-sm font-semibold text-ink">{tr('My presets')} <span className="font-normal text-ink-faint">{mine.length} / {max}</span></h3>
+        {data && mine.length === 0 && <p className="rounded-2xl border border-dashed border-violet-200 bg-page p-6 text-center text-sm text-ink-soft">{tr('You have no presets yet. Press "New preset" to make one.')}</p>}
+        {mine.length >= max && <p className="text-xs text-amber-700">{tr('You have 5 presets. Delete one to make a new one.')}</p>}
+        <div className="grid gap-3 sm:grid-cols-2">
+          {mine.map((p) => <PresetCard key={p.id} p={p} onUse={onUse} onEdit={(x) => { setError(''); setEditing(x); }} onDelete={remove} />)}
+        </div>
+        {(data?.shared || []).length > 0 && (<>
+          <h3 className="text-sm font-semibold text-ink">{tr('Recat presets')}</h3>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {data.shared.map((p) => <PresetCard key={p.id} p={p} onUse={onUse} badge="Recat" />)}
+          </div>
+        </>)}
+      </section>
+
+      <section id="tools-thumbnails" className="scroll-mt-24 space-y-3" data-testid="thumbnails-soon">
+        <h2 className="text-lg font-bold text-ink">{tr('Thumbnails')}</h2>
         <ThumbnailMaker apiBase={apiBase} onOpenAll={onThumbs} />
         <div className="space-y-2 rounded-2xl border border-violet-100 bg-white/60 p-4">
           <p className="text-xs text-ink-soft">{tr('The style we aim for:')}</p>
-        <ThumbnailSamples />
+          <ThumbnailSamples />
         </div>
       </section>
 
-      <section className="space-y-3" data-testid="voice-clone-soon">
-        <h2 className="text-sm font-semibold text-ink">{tr('Voice Clone')}</h2>
+      <section id="tools-voice" className="scroll-mt-24 space-y-3" data-testid="voice-clone-soon">
+        <h2 className="text-lg font-bold text-ink">{tr('Voice Clone')}</h2>
         <div aria-disabled="true" className="flex items-center gap-4 rounded-2xl border border-dashed border-violet-200 bg-white/60 p-4">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-violet-50 text-violet-300">
             <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7" /></svg>
@@ -109,23 +136,10 @@ export default function PresetsPage({ apiBase, onUse, active = true, onThumbs })
         </div>
       </section>
 
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-ink">{tr('My presets')} <span className="font-normal text-ink-faint">{mine.length} / {max}</span></h2>
-        {data && mine.length === 0 && <p className="rounded-2xl border border-dashed border-violet-200 bg-page p-6 text-center text-sm text-ink-soft">{tr('You have no presets yet. Press "New preset" to make one.')}</p>}
-        {mine.length >= max && <p className="text-xs text-amber-700">{tr('You have 5 presets. Delete one to make a new one.')}</p>}
-        <div className="grid gap-3 sm:grid-cols-2">
-          {mine.map((p) => <PresetCard key={p.id} p={p} onUse={onUse} onEdit={(x) => { setError(''); setEditing(x); }} onDelete={remove} />)}
-        </div>
+      <section id="tools-sounds" className="scroll-mt-24 space-y-3">
+        <h2 className="text-lg font-bold text-ink">{tr('Sound library')}</h2>
+        <SoundLibrary apiBase={apiBase} />
       </section>
-
-      {(data?.shared || []).length > 0 && (
-        <section className="space-y-3">
-          <h2 className="text-sm font-semibold text-ink">{tr('Recat presets')}</h2>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {data.shared.map((p) => <PresetCard key={p.id} p={p} onUse={onUse} badge="Recat" />)}
-          </div>
-        </section>
-      )}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import axios from 'axios';
 import React, { useEffect, useState } from 'react';
 import {
   LayoutDashboard, Users, Wallet, ListVideo, Mic, Settings as SettingsIcon, Menu, X, LogOut, ExternalLink, ScrollText, Megaphone, Star, SlidersHorizontal, Unlock, Gift, Coins, History,
@@ -53,26 +54,33 @@ export default function Admin({ account, onLogout }) {
   });
   const [drawer, setDrawer] = useState(false);
   const [userFilter, setUserFilter] = useState(null);
-  const { data: ov, reload: reloadOv } = useApi('/api/admin/overview', { every: 30000 });
+  const { data: ov, reload: reloadOv } = useApi('/api/admin/overview', { every: 15000 });
   const pending = ov?.topups_pending || 0;
   const unlockPending = ov?.unlock_pending || 0;
+  const jobsActive = (ov?.queue?.queued || 0) + (ov?.queue?.running || 0);   // gone only when the videos are done
+  const [newUsers, setNewUsers] = useState(0);
+  useEffect(() => { setNewUsers(page === 'users' ? 0 : (ov?.new_users || 0)); }, [ov, page]);
+  useEffect(() => {   // opening Users clears the new-user badge (stored per admin on the server)
+    if (page === 'users') axios.post('/api/admin/users/seen').catch(() => {});
+  }, [page, ov]);
+  const BADGES = { topups: pending, unlock: unlockPending, jobs: jobsActive, users: newUsers };
 
   useEffect(() => { location.hash = page; }, [page]);
   const go = (id) => { if (!pages.some((n) => n.id === id)) return; setPage(id); setDrawer(false); if (id !== 'jobs') setUserFilter(null); window.scrollTo(0, 0); };
   const title = tr(NAV.find((n) => n.id === page)?.label || 'Admin');
 
   const nav = (
-    <nav className="space-y-1.5">
+    <nav className="no-scrollbar -mx-1 min-h-0 flex-1 space-y-1.5 overflow-y-auto px-1 pb-3">
       {pages.map(({ id, label, icon: Icon }) => (
         <button key={id} onClick={() => go(id)}
           className={`group flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium ${page === id ? 'bg-gradient-to-r from-violet-500 to-violet-400 text-white shadow-pop' : 'text-ink-soft hover:bg-violet-50 hover:text-violet-600'}`}>
-          <span className={`flex h-8 w-8 items-center justify-center rounded-xl transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6 ${page === id ? 'bg-white/20' : 'bg-violet-50 text-violet-500'}`}><Icon size={16} /></span>{tr(label)}{id === 'topups' && pending > 0 && <span className="ml-auto rounded-full bg-amber-500 px-2 py-0.5 text-[11px] font-semibold text-ink">{pending}</span>}{id === 'unlock' && unlockPending > 0 && <span className="ml-auto rounded-full bg-amber-500 px-2 py-0.5 text-[11px] font-semibold text-ink">{unlockPending}</span>}
+          <span className={`flex h-8 w-8 items-center justify-center rounded-xl transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6 ${page === id ? 'bg-white/20' : 'bg-violet-50 text-violet-500'}`}><Icon size={16} /></span>{tr(label)}{BADGES[id] > 0 && <span data-testid={`badge-${id}`} className={`ml-auto min-w-[1.5rem] rounded-full px-2 py-0.5 text-center text-[11px] font-semibold ${id === 'jobs' || id === 'users' ? 'bg-rose-500 text-white' : 'bg-amber-500 text-ink'}`}>{BADGES[id]}</span>}
         </button>
       ))}
     </nav>
   );
   const footer = (
-    <div className="mt-auto space-y-2 text-xs text-ink-faint">
+    <div className="shrink-0 space-y-2 border-t border-violet-100 pt-3 text-xs text-ink-faint">
       <div className="truncate">{account?.email}</div>
       {APP_URL && <a href={APP_URL} className={`${btnGhost} w-full`}><ExternalLink size={15} />{tr('Open app')}</a>}
       <button onClick={onLogout} className={`${btnGhost} w-full`}><LogOut size={15} />{tr('Log out')}</button>
@@ -82,7 +90,7 @@ export default function Admin({ account, onLogout }) {
   return (
     <div className="min-h-screen font-sans text-ink md:flex md:h-screen md:overflow-hidden">
       <aside className="hidden h-full w-64 flex-shrink-0 flex-col border-r border-violet-100 bg-white/80 p-5 md:flex">
-        <div className="mb-6"><span className="inline-flex items-center gap-2"><img src="/recat.webp" alt="" className="h-10 w-10 animate-floaty" /><span className="leading-tight"><span className="block text-lg font-bold tracking-tight whitespace-nowrap"><span className="bg-gradient-to-r from-violet-600 to-pink-500 bg-clip-text text-transparent">Recat</span> <span className="text-amber-500">Studio</span></span><span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-ink-faint">{tr('Admin')}</span></span></span></div>
+        <div className="mb-6 shrink-0"><span className="inline-flex items-center gap-2"><img src="/recat.webp" alt="" className="h-10 w-10 animate-floaty" /><span className="leading-tight"><span className="block text-lg font-bold tracking-tight whitespace-nowrap"><span className="bg-gradient-to-r from-violet-600 to-pink-500 bg-clip-text text-transparent">Recat</span> <span className="text-amber-500">Studio</span></span><span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-ink-faint">{tr('Admin')}</span></span></span></div>
         {nav}{footer}
       </aside>
 
@@ -90,7 +98,7 @@ export default function Admin({ account, onLogout }) {
         <div className="fixed inset-0 z-40 md:hidden" onClick={() => setDrawer(false)}>
           <div className="absolute inset-0 bg-ink/40 backdrop-blur-sm" />
           <aside className="absolute left-0 top-0 flex h-full w-72 max-w-[85vw] flex-col rounded-r-[2rem] bg-white p-5 shadow-card" onClick={(e) => e.stopPropagation()}>
-            <div className="mb-6 flex items-center justify-between"><span className="inline-flex items-center gap-2"><img src="/recat.webp" alt="" className="h-10 w-10 animate-floaty" /><span className="leading-tight"><span className="block text-lg font-bold tracking-tight whitespace-nowrap"><span className="bg-gradient-to-r from-violet-600 to-pink-500 bg-clip-text text-transparent">Recat</span> <span className="text-amber-500">Studio</span></span><span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-ink-faint">{tr('Admin')}</span></span></span>
+            <div className="mb-6 flex shrink-0 items-center justify-between"><span className="inline-flex items-center gap-2"><img src="/recat.webp" alt="" className="h-10 w-10 animate-floaty" /><span className="leading-tight"><span className="block text-lg font-bold tracking-tight whitespace-nowrap"><span className="bg-gradient-to-r from-violet-600 to-pink-500 bg-clip-text text-transparent">Recat</span> <span className="text-amber-500">Studio</span></span><span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-ink-faint">{tr('Admin')}</span></span></span>
               <button onClick={() => setDrawer(false)} aria-label={tr('Close')} className="rounded-lg p-1 text-ink-soft"><X size={20} /></button></div>
             {nav}{footer}
           </aside>

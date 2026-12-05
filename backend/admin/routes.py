@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 import credits
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 import auth
 from config import (ALLOW_SIGNUP, DEFAULT_DAILY_MINUTES, DEFAULT_MONTHLY_MINUTES, MAX_ACTIVE_JOBS_PER_USER, MAX_UPLOAD_MB, MAX_VIDEO_MINUTES,
@@ -147,8 +147,18 @@ def gpu_stats(days: int = 14):
             "series": out, "total": {k: round(v, 2) if isinstance(v, float) else v for k, v in tot.items()}}
 
 
+@router.post("/users/seen")
+def users_seen(admin: User = Depends(require_admin)):
+    """The admin opened the Users page: the new-user badge starts counting from now (per admin account, so it works on every device)."""
+    with Session() as s:
+        u = s.get(User, admin.id)
+        u.users_seen_at = datetime.now(timezone.utc)
+        s.commit()
+    return {"ok": True}
+
+
 @router.get("/overview")
-def overview(days: int = 14):
+def overview(days: int = 14, viewer: User = Depends(require_admin)):
     days = min(max(days, 1), 90)
     today = _day_start()
     first = today - timedelta(days=days - 1)
@@ -156,6 +166,12 @@ def overview(days: int = 14):
         total_users = s.execute(select(func.count()).select_from(User)).scalar_one()
         topups_pending = s.execute(select(func.count()).select_from(TopupRequest).where(TopupRequest.status == "pending")).scalar_one()
         unlock_pending = s.execute(select(func.count()).select_from(UnlockRequest).where(UnlockRequest.status == "pending")).scalar_one()
+        seen = s.execute(select(User.users_seen_at).where(User.id == viewer.id)).scalar_one_or_none()
+        if seen is None:   # never opened Users since the badge exists: count from now on, not every old account
+            s.execute(update(User).where(User.id == viewer.id).values(users_seen_at=datetime.now(timezone.utc))); s.commit()
+            new_users = 0
+        else:
+            new_users = s.execute(select(func.count()).select_from(User).where(User.created_at > seen, User.is_admin.is_(False))).scalar_one()
         active_users = s.execute(select(func.count()).select_from(User).where(User.is_active.is_(True))).scalar_one()
         counts_today = dict(s.execute(select(Job.status, func.count()).where(Job.created_at >= today).group_by(Job.status)).all())
         queued = s.execute(select(func.count()).select_from(Job).where(Job.status == "queued")).scalar_one()
@@ -176,6 +192,7 @@ def overview(days: int = 14):
     return {
         "topups_pending": topups_pending,
         "unlock_pending": unlock_pending,
+        "new_users": new_users,
         "users": {"total": total_users, "active": active_users, "active_today": users_today},
         "jobs_today": {"total": sum(counts_today.values()), **{k: counts_today.get(k, 0) for k in STATUSES}},
         "queue": {"queued": queued, "running": running, "mode": QUEUE_MODE},

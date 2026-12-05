@@ -83,3 +83,49 @@ export default function BgMusicPicker({ apiBase, value, onChange, volume, onVolu
     </div>
   );
 }
+
+// Tools page: the whole library to listen to (no choosing here: a track is picked on the Create page, step 3).
+export function SoundLibrary({ apiBase }) {
+  const { tr } = useI18n();
+  const [tracks, setTracks] = useState(null);
+  const [playing, setPlaying] = useState('');
+  const audio = useRef(null);
+  useEffect(() => {
+    axios.get(`${apiBase}/api/bg-music`).then((r) => setTracks(Array.isArray(r?.data?.tracks) ? r.data.tracks : [])).catch(() => setTracks([]));
+    return () => { if (audio.current) { audio.current.pause(); audio.current = null; } };
+  }, [apiBase]);
+  const play = (t) => {
+    if (audio.current) audio.current.pause();
+    if (playing === t.id) { setPlaying(''); audio.current = null; return; }
+    const a = new Audio(`${apiBase}${t.url}`);
+    a.onended = () => setPlaying('');
+    a.play().catch(() => setPlaying(''));
+    audio.current = a;
+    setPlaying(t.id);
+  };
+  if (tracks === null) return null;
+  if (!tracks.length) return <p className="text-xs text-ink-faint">{tr('No music is available right now.')}</p>;
+  return (
+    <div className="space-y-3 rounded-2xl border border-violet-100 bg-white p-4 shadow-card" data-testid="sound-library">
+      <p className="text-xs text-ink-soft">{tr('Free background music for your videos. Pick one on the Create page (step 3, Background music).')}</p>
+      {MOODS.map(([mood, label]) => {
+        const list = tracks.filter((t) => t.mood === mood);
+        if (!list.length) return null;
+        return (
+          <div key={mood}>
+            <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">{tr(label)}</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {list.map((t) => (
+                <button key={t.id} type="button" onClick={() => play(t)}
+                  className={`flex items-center gap-3 rounded-xl px-3 py-2 text-left text-sm ring-1 ${playing === t.id ? 'bg-violet-500 text-white ring-violet-500' : 'bg-violet-50/50 text-ink ring-violet-100 hover:bg-violet-50'}`}>
+                  <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs ${playing === t.id ? 'bg-white/20' : 'bg-white text-violet-500 shadow-sm'}`}>{playing === t.id ? '⏸' : '▶'}</span>
+                  <span className="truncate font-medium">{t.title}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}

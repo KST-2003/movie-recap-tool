@@ -4,6 +4,10 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from '
 // {name} placeholders are filled by tr(text, { name: value }).
 // NOTE: written by an AI assistant: have a native Burmese speaker review the wording before launch.
 const MY = {
+  'Tools': 'ကိရိယာများ',
+  'Sound library': 'အသံ စာကြည့်တိုက်',
+  'No music is available right now.': 'ယခု ဂီတ မရနိုင်ပါ။',
+  'Free background music for your videos. Pick one on the Create page (step 3, Background music).': 'သင့်ဗီဒီယိုများအတွက် အခမဲ့ နောက်ခံဂီတ။ ဗီဒီယိုဖန်တီးရန် စာမျက်နှာ (အဆင့် ၃၊ နောက်ခံ ဂီတ) တွင် ရွေးပါ။',
   'Background music': 'နောက်ခံ ဂီတ',
   'No music': 'ဂီတ မထည့်ပါ',
   'Calm': 'အေးဆေး',

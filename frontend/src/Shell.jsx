@@ -12,11 +12,11 @@ const ICONS = {
   usage: <path d="M5 19V11M12 19V5M19 19v-6" />,
   profile: <><circle cx="12" cy="8.5" r="3.5" /><path d="M5 19.5c1.2-3.3 3.8-5 7-5s5.8 1.7 7 5" /></>,
   help: <><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.3 2.4c-.5.2-.8.6-.8 1.1v.5M12 16.5h.01" /></>,
-  presets: <><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></>,
+  presets: <><rect x="4" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" /><path d="M16.75 13.5v6.5M13.5 16.75H20" /></>,   // Tools (the page key stays "presets")
 };
 const NAV = [
   ['create', 'Create video', 'Create'],
-  ['presets', 'Presets', 'Presets'],
+  ['presets', 'Tools', 'Tools'],   // owner, 2026-12-05: "Tools" = presets, thumbnails, voice clone, sound library (page key kept)
   ['history', 'My videos', 'Videos'],
   ['topup', 'Top up', 'Top up'],
   ['profile', 'Profile', 'Profile'],   // owner, 2026-12-03: replaces "My usage" (the usage details open from the profile)

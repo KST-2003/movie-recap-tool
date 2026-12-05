@@ -50,3 +50,7 @@ input[type="range"], input[type="checkbox"], input[type="radio"] { accent-color:
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* scrolls, but draws no scroll bar (admin sidebar: many pages on a phone / small Mac window) */
+.no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; -webkit-overflow-scrolling: touch; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

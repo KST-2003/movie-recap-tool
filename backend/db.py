@@ -52,6 +52,7 @@ class User(Base):
     status_reason = Column(String(300))                              # shown to the owner only
     credit_seconds = Column(Float, default=0.0, nullable=False)     # BOUGHT video seconds (top-ups): used only after the daily / monthly allowance is used up
     device_limit = Column(Integer, default=0, nullable=False)       # how many different devices may use the login; 0 = any number
+    users_seen_at = Column(DateTime(timezone=True))                 # admins: when they last opened the admin Users page (new-user badge counts accounts made after it)
     fail_reset_at = Column(DateTime(timezone=True))                 # an admin approved an unlock request at this time: failed videos before it no longer count toward the pause
     is_trial = Column(Boolean, default=False, nullable=False)       # trial account = a login shared by many people: any number of devices, video seconds PER DEVICE (plans.py)
     trial_device_seconds = Column(Integer, default=120, nullable=False)   # trial: video seconds each device may use (lifetime); the admin sets it
@@ -317,7 +318,7 @@ for _col, _ddl in (("is_superadmin", "is_superadmin BOOLEAN NOT NULL DEFAULT 0" 
                    ("free_activated_at", "free_activated_at TIMESTAMP"), ("gemini_key_editable", "gemini_key_editable BOOLEAN NOT NULL DEFAULT FALSE"),
                    ("free_active_until", "free_active_until TIMESTAMP"), ("activation_credit_seconds", "activation_credit_seconds FLOAT NOT NULL DEFAULT 0"),
                    ("held_credit_seconds", "held_credit_seconds FLOAT NOT NULL DEFAULT 0"), ("plan_credit_seconds", "plan_credit_seconds FLOAT NOT NULL DEFAULT 0"),
-                   ("plan_settled_end", "plan_settled_end TIMESTAMP")):
+                   ("plan_settled_end", "plan_settled_end TIMESTAMP"), ("users_seen_at", "users_seen_at TIMESTAMP")):
     if _col not in _user_cols:
         with engine.begin() as _conn:
             _conn.execute(text(f"ALTER TABLE users ADD COLUMN {_ddl}"))

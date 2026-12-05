@@ -819,6 +819,19 @@ video (warning instead). Presets / "previous settings" keep `bgMusic` / `bgMusic
 `test_bg_music.py`, `src/bgMusic.test.jsx`. NOT verified: by ear (the level under real voices), the picker on a phone, Burmese texts.
 Not built: music in the preset builder / editor, ducking under the voice, more tracks.
 
+### "Tools" page; admin sidebar badges (2026-12-05, owner)
+- **User app "Presets" menu entry is now "Tools"** (`Shell.jsx` NAV; the page key stays `presets`, so links / hashes / tests are unchanged; new grid icon).
+  `PresetsPage.jsx` = Tools: title + jump chips, then sections **Presets** (my presets + Recat presets, "+ New preset"), **Thumbnails** (Thumbnail
+  Maker + samples), **Voice Clone** (coming soon card), **Sound library** (`SoundLibrary` in `BgMusicPicker.jsx`: the 12 background tracks by mood
+  to listen to; choosing one is done on the Create page, step 3).
+- **Admin sidebar** scrolls with the scroll bar hidden (`.no-scrollbar` in `admin/src/index.css`; logo and footer stay fixed, the page list scrolls),
+  desktop and phone drawer.
+- **Badges** (red): **Jobs** = videos queued + running right now (goes away only when they finish); **Users** = accounts (not admins) made after THIS
+  admin last opened the Users page: `users.users_seen_at` (new column, auto-migrated; first overview call sets it to now so old accounts are not
+  counted), `POST /api/admin/users/seen` (called when Users is opened and on every refresh while it is open), `overview.new_users`. Per admin, so it
+  clears on every device. Overview refresh 30 s -> 15 s. Top-ups / Unlock badges unchanged (amber). Test: `test_admin_badges.py`.
+  NOT verified in a browser / on a phone.
+
 ## 7. Conventions
 - Work on feature branches; commit messages end with the Co-Authored-By line.
 - Backend changes need a uvicorn restart (we do not run `--reload`).
@@ -1220,6 +1233,7 @@ render time of a 10-min auto-zoom video.
 
 ## 8. Changelog
 
+- 2026-12-05: user app "Presets" becomes "Tools" (presets, thumbnails, voice clone, sound library); admin sidebar scrolls without a scroll bar, red Jobs (in progress) and Users (new since last view) badges.
 - 2026-12-05: background music library (12 CC0 tracks by mood, preview, volume) mixed under server and device renders; licence record docs/bg-music-licenses.md.
 - 2026-12-05: plan credits left at a Plus / Pro plan's end are frozen (kept, shown to admin and user) and unfrozen by the 500 THB Free activation or a renewal; bought credits stay separate and always usable; plan-end notice 5 days before; key box hidden until activation.
 - 2026-12-05: admin (superadmin) pages **Credit prices** (edit the credits of every function, paid plans and Free plan separately: voices per minute, speech removal per video, thumbnails per request, re-render % and free count; shows our cost = measured last 30 days when >= 3, else our written estimate, and the margin at the worst THB per credit; `GET/PUT /api/admin/credit-prices`, stored in `admin_settings.json` `credit_prices`, read by `credits.price`) and **Original prices** (read-only record `credit_catalog.ORIGINAL` of the 2026-12-05 prices next to today's; never edit it). Speech-removal credits are given back once when the GPU falls back to Spleeter or removal fails (`db.refund_part`). Test: `test_credit_prices.py`.
