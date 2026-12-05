@@ -787,8 +787,8 @@ checked in headless Chrome with a placeholder client ID (button drawn, English).
 "Continue with Google" button in the app and calls `SocialLogin.login`; Android = Credential Manager with the WEB client ID (NO scopes passed:
 rejected on a stock BridgeActivity), iPhone = Google Sign-In with the iOS client ID (`/api/auth/options google_ios_client_id`, env
 `GOOGLE_IOS_CLIENT_ID`, also an accepted token audience). App builds without the plugin hide the button (`Capacitor.isPluginAvailable`), so an
-OTA bundle is safe. iOS simulator build with the plugin: BUILD SUCCEEDED (Xcode 26.4). STILL TO DO once the IDs exist: iOS Info.plist URL scheme =
-the REVERSED iOS client ID (`com.googleusercontent.apps.<number-part>`), set `GOOGLE_IOS_CLIENT_ID` + `GOOGLE_CLIENT_ID` in the server `.env`,
+OTA bundle is safe. iOS simulator build with the plugin: BUILD SUCCEEDED (Xcode 26.4). DONE 2026-12-05: Web + iOS clients made in project 904051520686 (consent screen in Testing: only listed test users), both IDs in the server `.env`
+(backup `/opt/movie-recap/env.bak-2026-12-05-google`), iOS Info.plist URL scheme = reversed iOS client ID, iOS build 2, Android versionCode 2. STILL TO DO:
 Android OAuth clients (package `co.bronicon.recat`) for each SHA-1 (debug keystore, upload keystore on the Windows PC, Play App Signing key from
 Play Console -> App integrity), new native builds (Android must be built on the Windows PC: this Mac has no JDK / Android SDK), store uploads.
 **Owner's steps to switch it on (website):** Google Cloud console (project `recaptool-514214` or a new one) -> OAuth consent screen (External,
