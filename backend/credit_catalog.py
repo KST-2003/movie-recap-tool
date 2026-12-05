@@ -139,12 +139,15 @@ def measured(days: int = 30) -> dict:
         minutes = float(p.get("video_seconds") or 0) / 60.0
         if minutes > 0:
             add(pre + credits.kind_of(p), _job_cost(u, table, rate, skip=("voxcpm/demucs",)), minutes)
-        # what really ran (older Free videos used the GPU too, before 2026-12-05): GPU usage recorded = its real cost, else Spleeter = 0
-        sep_key = ("free_" if p.get("plan") == "free" else "") + "separation"
-        if "voxcpm/demucs" in u:
-            add(sep_key, _job_cost(u, table, rate, only=("voxcpm/demucs",)), 1)
-        elif credits.separation_kind(p):
-            add(sep_key, 0.0, 1)
+        # each column measures the method its plan uses NOW: paid plans = Demucs on the GPU (videos with GPU usage recorded),
+        # Free plan = Spleeter on our CPU (videos without). Older videos that ran the other way (Free on the GPU before 2026-12-05,
+        # anything before the GPU existed) are left out so they do not distort the number.
+        if credits.separation_kind(p) or "voxcpm/demucs" in u:
+            on_gpu = "voxcpm/demucs" in u
+            if p.get("plan") == "free" and not on_gpu:
+                add("free_separation", 0.0, 1)
+            elif p.get("plan") != "free" and on_gpu:
+                add("separation", _job_cost(u, table, rate, only=("voxcpm/demucs",)), 1)
     for (data,) in thumbs:
         u = (data or {}).get("usage") or {}
         if u:
