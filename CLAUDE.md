@@ -882,7 +882,13 @@ Story understood correctly; spoken style good; 21.4 chars/s of speech (reference
 and the planner returned 5 beats instead of 15 (21.6 s video instead of ~90 s); the script SPOKE internal ids ("C5", "C1"), the fact check
 missed it. Fixed after it (not yet re-run): the watch prompt asks for 3-12 s moments (~1 per 6 s), the plan prompt for an exact beat
 count (asked again once when < 60 % come back), `id_leaks` turns a spoken C<n> into a fact-check issue, the style note forbids ids.
-Nara bake-off (free): Hla Hla 14.7, Nwe Nwe 14.3, Zayar 17.3, Kaung 14.6 chars/s at 1.0x (x1.5 = 21-26). Text model = `gemini_dub.MODEL`
+Nara bake-off (free): Hla Hla 14.7, Nwe Nwe 14.3, Zayar 17.3, Kaung 14.6 chars/s at 1.0x (x1.5 = 21-26).
+**Second real run (same clip, Zayar, from the watch step):** 135 s, 7 Flash-Lite requests (25k tokens in, 6.9k out), **0.58 THB**; 28 scenes,
+15 beats, 59 s video (target 90), 25.5 chars/s of speech, no slow-down / freeze needed, gaps 0.25 s. Script followed the story correctly;
+Gemini again wrote C1-C5 in 9 lines, all caught by `id_leaks` and fixed. Weak spots: the fixes replaced ids by vague words ("the woman",
+"another woman") in the second half (needs a Burmese label per character); one English word ("etiquette") in a line; lines are shorter
+than the target (more beats, or longer lines, needed for 90 s); captions are still 2 lines on a 720x1280 picture (phrases should fit ONE
+line); the source's own channel logo / watermark stays (watermark blur off); the LLM fact check itself flagged nothing. Text model = `gemini_dub.MODEL`
 (Flash-Lite first) or `STORY_MODEL`; the planning / script quality of Flash-Lite on video is UNKNOWN.
 **recap_engine changes (default off / no effect on other modes):** `EffectOptions.caption_phrases` + `split_phrases` = short captions,
 one phrase (~1-2.5 s) at a time, broken at ။ ၊, spaces, else only where a Burmese syllable starts (story mode only); the background track
