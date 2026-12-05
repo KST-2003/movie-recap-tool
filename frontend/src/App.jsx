@@ -28,6 +28,7 @@ import PostBanner from './PostBanner.jsx';
 import { LangSwitch, useI18n } from './i18n.jsx';
 import { loadVideo, markUploaded, saveVideo } from './deviceStore.js';
 import ReviewBox, { reviewSkipped } from './ReviewBox.jsx';
+import CopyrightCheck from './CopyrightCheck.jsx';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8000';
 const loadDeviceRender = () => import('./deviceRenderPlan.js');
@@ -1765,6 +1766,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
               </DownloadLink>}
               {notes && <p className="text-xs text-ink-soft">{notes}</p>}
               {copyNote && <p className="text-xs text-violet-600">{copyNote}</p>}
+              {jobId && resultVideoUrl && !loading && <CopyrightCheck key={`copyright-${jobId}`} apiBase={API_BASE} jobId={jobId} />}
               {reviewJob && reviewJob === jobId && !loading && <ReviewBox key={`review-${reviewJob}`} apiBase={API_BASE} jobId={reviewJob} onClose={() => setReviewJob('')} />}
               {project && (
                 <Editor key={jobId} project={project} videoRef={videoRef} busy={loading} voices={voices} looks={looks} narrators={narrators} gpuLooks={gpuLooks} standardVoices={standardVoices} playingVoice={playing} onPlaySample={playSample} onPreviewLine={previewLine} previewing={previewing} onApply={applyEdits} finish={finish} onFinish={(patch) => setFinish((f) => ({ ...f, ...patch }))} hasBackground={bgKept} editPrice={editPrice} />

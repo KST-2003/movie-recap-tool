@@ -99,6 +99,8 @@ DEFAULTS = {
     "free_nara": 0.0, "free_azure": 3.0, "free_gpu": 4.0, "free_high": 8.0, "free_subtitles": 0.0,      # the same on the Free plan (own key)
     "separation": float(os.getenv("SEPARATION_CREDITS", "2")), "free_separation": 0.0,                   # remove original speech, per video
     "thumbnail": float(os.getenv("THUMBNAIL_CREDITS", "10")), "free_thumbnail": float(os.getenv("THUMBNAIL_CREDITS", "10")),   # per request
+    "copyright_check": float(os.getenv("COPYRIGHT_CHECK_CREDITS", "2")),                                # per check of a finished video
+    "free_copyright_check": float(os.getenv("COPYRIGHT_CHECK_CREDITS", "2")),
     "rerender_percent": float(os.getenv("RERENDER_PERCENT", "40")),   # an editor re-render after the free ones: % of the video's credits
     "free_rerenders": float(os.getenv("FREE_RERENDERS", "3")),        # free editor re-renders per video
 }

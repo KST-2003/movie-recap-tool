@@ -40,6 +40,10 @@ ROWS = [
      "label": "Thumbnail Maker (3 posters)",
      "est": 2.0, "note": "GPU posters 0.6-0.74 THB with a warm GPU, ~2 THB with a cold start; plus a little Gemini text.",
      "free_est": 2.0, "free_note": "Same GPU cost on every plan."},
+    {"key": "copyright_check", "free_key": "free_copyright_check", "group": "extra", "unit": "request",
+     "label": "Copyright check of a finished video",
+     "est": 0.5, "note": "ACRCloud music recognition (up to 60 pieces of 10 s a check, price per request from our contract: CHECK) + 8 frames to Gemini Flash-Lite (~0.05 THB).",
+     "free_est": 0.5, "free_note": "Same cost on every plan (runs on our keys)."},
     {"key": "rerender_percent", "free_key": None, "group": "editor", "unit": "percent",
      "label": "Editor re-render after the free ones (% of the video's credits)",
      "est": None, "note": "Only changed lines are voiced again (cached clips are free) + the server render's CPU: usually well under the video's own cost.",
@@ -161,11 +165,11 @@ def view() -> dict:
     m = measured()
     out = []
     for r in ROWS:
-        row = {**r, "price": credits.price(r["key"]), "default": credits._default(r["key"]), "original": ORIGINAL["prices"][r["key"]],
+        row = {**r, "price": credits.price(r["key"]), "default": credits._default(r["key"]), "original": ORIGINAL["prices"].get(r["key"]),
                "measured": m.get(r["key"])}
         if r["free_key"]:
             row.update(free_price=credits.price(r["free_key"]), free_default=credits._default(r["free_key"]),
-                       free_original=ORIGINAL["prices"][r["free_key"]], free_measured=m.get(r["free_key"]))
+                       free_original=ORIGINAL["prices"].get(r["free_key"]), free_measured=m.get(r["free_key"]))
         if r["key"] == "rerender_percent":
             row["measured"] = m.get("rerender")   # THB per re-render (not per %)
         out.append(row)

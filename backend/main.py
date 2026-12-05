@@ -38,6 +38,7 @@ import ranged
 import reviews
 import unlock
 import thumbnails
+import copyright_check  # noqa: E402  (copyright risk check of a finished video)
 import user_keys
 import credits
 from common import media_duration, real_media_duration, tts_provider
@@ -85,6 +86,7 @@ app.include_router(presets.router)
 app.include_router(reviews.router)
 app.include_router(unlock.router)
 app.include_router(thumbnails.router)
+app.include_router(copyright_check.router)
 app.include_router(reviews.admin_router)
 import referrals  # noqa: E402  (admins' referral codes: which admin brought which user)
 app.include_router(referrals.router)
@@ -133,6 +135,10 @@ def _startup():
         thumbnails.cleanup_orphans()
     except Exception as exc:   # noqa: BLE001
         print(f"[startup] thumbnails cleanup: {exc}", flush=True)
+    try:
+        copyright_check.cleanup_orphans()
+    except Exception as exc:   # noqa: BLE001
+        print(f"[startup] copyright checks cleanup: {exc}", flush=True)
     if storage.BACKEND == "local":
         threading.Thread(target=_cleanup_loop, daemon=True).start()
 

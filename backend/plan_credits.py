@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 from sqlalchemy import case, func, select
 
 import db
-from db import AuditLog, Job, Thumbnail, User, utcnow
+from db import AuditLog, CopyrightCheck, Job, Thumbnail, User, utcnow
 
 
 def _aware(dt: datetime | None) -> datetime | None:
@@ -62,7 +62,9 @@ def _used_in_month_before(s, user_id: int, end: datetime) -> float:
     q = select(func.coalesce(func.sum(Job.charged_seconds), 0.0)).where(Job.user_id == user_id, Job.created_at >= start, Job.created_at < end)
     t = select(func.coalesce(func.sum(Thumbnail.charged_seconds), 0.0)).where(Thumbnail.user_id == user_id, Thumbnail.created_at >= start,
                                                                                Thumbnail.created_at < end)
-    return float(s.execute(q).scalar_one()) + float(s.execute(t).scalar_one())
+    c = select(func.coalesce(func.sum(CopyrightCheck.charged_seconds), 0.0)).where(CopyrightCheck.user_id == user_id, CopyrightCheck.created_at >= start,
+                                                                                     CopyrightCheck.created_at < end)
+    return float(s.execute(q).scalar_one()) + float(s.execute(t).scalar_one()) + float(s.execute(c).scalar_one())
 
 
 def needs_settle(u: User) -> bool:

@@ -806,6 +806,29 @@ Same day (owner's go): (5) Standard-voice full movies (Moe Moe / Ko Ko / Nara: v
 High quality keeps the roster; (6) server `.env` `NARA_MAX_PARALLEL` 4 -> 6 (backup `/opt/movie-recap/env.bak-2026-12-04-nara6`; 6 lines measured
 4.6x vs 3.1x real time; up to 6 of the 8 cores for all Nara videos together). Test: `test_nara_time.py`.
 
+### Copyright check of a finished video (2026-12-05, branch `feature/copyright-check`, NOT deployed)
+Owner: creators post our videos on YouTube / TikTok / Facebook to earn money and want a copyright check per video. Nobody outside can query the
+platforms' own systems (Content ID, Rights Manager, TikTok), so this is a RISK ESTIMATE; the card always tells the user to upload Private /
+Unlisted on YouTube and read "Checks", and that the film footage itself can still be claimed. `backend/copyright_check.py`:
+1. **Music**: the finished sound (`result.audio_file` for device renders, else `video_file`) is cut into 10 s pieces every 20 s (max 60, spread
+   over long videos; `ACRCLOUD_SEGMENT_SECONDS / _STEP_SECONDS / _MAX_SEGMENTS / _PARALLEL / _MIN_SCORE` 70), 8 kHz mono WAV, each sent to
+   **ACRCloud `/v1/identify`** (HMAC-SHA1 signature, keys `ACRCLOUD_HOST`, `ACRCLOUD_ACCESS_KEY`, `ACRCLOUD_ACCESS_SECRET`: a PAID ACRCloud
+   project the owner must create; not set anywhere yet). Hits merged per song with their time ranges. Without the keys the music part says
+   "not checked" and the rest still runs. Half or more pieces failing = the check fails (credits back). Usage logged as `acrcloud/identify`
+   (calls only; NOT priced: per-request price from the contract still to add to `usage.DEFAULT_PRICES` / the catalog note).
+2. **Picture**: 8 frames (640 px) of the finished video to Gemini (`text_models` chain, our key): TV / streaming logos, other apps' watermarks,
+   channel names, brand logos. Skipped for a device render whose picture was never uploaded.
+3. **Settings** from `job.params`: original sound kept (subtitles only = all; `background` original = under the voice; separate = music +
+   effects kept), original subtitles not blurred.
+Level: any song or TV logo / other app's watermark = high; brand logo / channel name / kept original music = medium; else low.
+Table `copyright_checks` (`db.CopyrightCheck`, made by `create_all`), counted in `used_seconds_today / _month` and `plan_credits` like thumbnails.
+Price: admin Credit prices `copyright_check` / `free_copyright_check` (default 2 credits, env `COPYRIGHT_CHECK_CREDITS`; not in the 2026-12-05
+ORIGINAL record, the pages show "–"). One running check per user (429); failed checks and restarts refund. API `GET/POST /api/jobs/{id}/copyright-check`.
+User app: `CopyrightCheck.jsx` card under a finished video (Check copyright · N credits, progress, Low / Medium / High, songs with times,
+picture findings, settings notes, disclaimer, Check again). Burmese AI-written. Test: `test_copyright_check.py` (fakes for ACRCloud + Gemini).
+NOT verified: real ACRCloud (recognition through our voice-over, cost per video), the card in a browser / on a phone, Gemini frame answers.
+Not built: admin view of checks, a check in My videos rows, ACRCloud price in the cost tables.
+
 ## 7. Conventions
 - Work on feature branches; commit messages end with the Co-Authored-By line.
 - Backend changes need a uvicorn restart (we do not run `--reload`).
@@ -1207,6 +1230,7 @@ render time of a 10-min auto-zoom video.
 
 ## 8. Changelog
 
+- 2026-12-05: copyright check per finished video (ACRCloud songs + Gemini logo/watermark frames + settings -> Low/Medium/High, 2 credits), branch feature/copyright-check, not deployed; needs a paid ACRCloud project.
 - 2026-12-05: plan credits left at a Plus / Pro plan's end are frozen (kept, shown to admin and user) and unfrozen by the 500 THB Free activation or a renewal; bought credits stay separate and always usable; plan-end notice 5 days before; key box hidden until activation.
 - 2026-12-05: admin (superadmin) pages **Credit prices** (edit the credits of every function, paid plans and Free plan separately: voices per minute, speech removal per video, thumbnails per request, re-render % and free count; shows our cost = measured last 30 days when >= 3, else our written estimate, and the margin at the worst THB per credit; `GET/PUT /api/admin/credit-prices`, stored in `admin_settings.json` `credit_prices`, read by `credits.price`) and **Original prices** (read-only record `credit_catalog.ORIGINAL` of the 2026-12-05 prices next to today's; never edit it). Speech-removal credits are given back once when the GPU falls back to Spleeter or removal fails (`db.refund_part`). Test: `test_credit_prices.py`.
 - 2026-12-05: removing the original speech: Free plan (params.plan free) always uses Spleeter on our CPU (no GPU cost); paid plans use Demucs on our GPU and pay a flat `SEPARATION_CREDITS` (2) per NEW video (`credits.separation_units`, `params.separation_credits`; edits reuse the cache; nothing extra when the GPU is switched off). A paid video whose GPU fails falls back to Spleeter and still pays the 2.
