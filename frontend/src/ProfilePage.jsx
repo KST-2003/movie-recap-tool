@@ -219,8 +219,7 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
                   <ul className="mt-2 space-y-1 text-xs text-ink-soft">
                     {p.usage === 'key' ? (<>
                       <li>• {L('Your own Gemini API key', 'ကိုယ်ပိုင် Gemini API key')}</li>
-                      <li>• {L('No daily limit (4 Standard voices, subtitles)', 'နေ့စဉ် ကန့်သတ်ချက် မရှိ (Standard အသံ ၄ မျိုး၊ စာတန်းထိုး)')}</li>
-                      <li>• {L('Other voices with credits', 'အခြားအသံများ ခရက်ဒစ်ဖြင့်')}{p.activation_credits > 0 ? L(` · ${p.activation_credits} credits to try them`, ` · စမ်းရန် ခရက်ဒစ် ${p.activation_credits}`) : ''}</li>
+                      <li>• {L(`Standard voices with ${p.activation_credits || 10} credits`, `Standard အသံများ နှင့် ခရက်ဒစ် ${p.activation_credits || 10}`)}</li>
                     </>) : (<>
                       <li>• {L(`${Number(p.credits_month || 0).toLocaleString('en-US')} credits / month`, `တစ်လ ခရက်ဒစ် ${Number(p.credits_month || 0).toLocaleString('en-US')}`)}</li>
                       {p.voices.map((v) => <li key={v}>• {VOICE_TEXT[v][my ? 1 : 0]}</li>)}
