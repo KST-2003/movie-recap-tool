@@ -28,7 +28,7 @@ Sound starts after the first tap (browser rule); the panel has Mute. The screen 
   `--fx` = only the effect art). Copies used by the game are in `public/art/`.
 
 ## Rules (short)
-Join: comment exactly `red` / `1` / `အနီ` or `blue` / `2` / `အပြာ`; changing team waits for the next round. Rose +1, Doughnut +30,
+Join: comment exactly `red` / `1` / `အနီ` or `blue` / `2` / `အပြာ`; a viewer can switch team at any time (energy already given stays with the old team). Rose +1, Doughnut +30,
 Lion fills the bar, Heart Me = one shield for the sender's team (a second one counts as energy), other gifts = their coins.
 Streaks count only the increase of `repeatCount`; duplicate event ids are ignored (last 5000). A gift from a viewer without a team puts
 them on the weaker team. Every 100 likes for a team = +1 (likes without a team help the weaker team). At 100: if the other team has a

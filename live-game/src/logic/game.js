@@ -31,7 +31,7 @@ export function createGame(config = DEFAULT_CONFIG) {
     state = {
       phase: 'play', phaseLeft: 0, round: 1, winner: null, lastKick: null,
       teams: { red: freshTeam(), blue: freshTeam() },
-      viewers: {},                // userId -> { name, team, nextTeam }
+      viewers: {},                // userId -> { name, team }
       support: { red: {}, blue: {} },       // this round: userId -> energy given
       nextSupport: { red: {}, blue: {} },   // given between rounds (counts for the next round)
       // bookkeeping: energyIn = spent (used up by a kick / shield / round end) + energy + queue, always
@@ -60,7 +60,7 @@ export function createGame(config = DEFAULT_CONFIG) {
 
   function viewer(ev) {
     let v = state.viewers[ev.userId];
-    if (!v) { v = { name: ev.name || 'Viewer', team: null, nextTeam: null }; state.viewers[ev.userId] = v; }
+    if (!v) { v = { name: ev.name || 'Viewer', team: null }; state.viewers[ev.userId] = v; }
     if (ev.name) v.name = ev.name;
     return v;
   }
@@ -117,9 +117,6 @@ export function createGame(config = DEFAULT_CONFIG) {
     state.winner = null;
     state.support = state.nextSupport;
     state.nextSupport = { red: {}, blue: {} };
-    for (const v of Object.values(state.viewers)) {
-      if (v.nextTeam) { v.team = v.nextTeam; v.nextTeam = null; }
-    }
     for (const team of TEAMS) {
       const tm = state.teams[team];
       state.totals.spent[team] += tm.energy;   // the last round's bars are used up by it
@@ -136,15 +133,11 @@ export function createGame(config = DEFAULT_CONFIG) {
     const team = joinWord[String(ev.text ?? '').trim().toLowerCase()];
     if (!team) return;
     const v = viewer(ev);
-    if (v.team === team) { v.nextTeam = null; return; }
-    if (v.team && state.phase === 'play') {     // change only between rounds
-      v.nextTeam = team;
-      fx.push({ type: 'switchLater', userId: ev.userId, name: v.name, team });
-      return;
-    }
+    if (v.team === team) return;
+    // a viewer may change team at any time (owner, 2026-12-06); energy already given stays with the old team
+    const moved = !!v.team;
     v.team = team;
-    v.nextTeam = null;
-    fx.push({ type: 'join', userId: ev.userId, name: v.name, team, auto: false });
+    fx.push({ type: 'join', userId: ev.userId, name: v.name, team, auto: false, moved });
   }
 
   function teamOf(ev, fx) {

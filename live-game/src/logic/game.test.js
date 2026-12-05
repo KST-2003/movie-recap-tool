@@ -27,15 +27,16 @@ describe('joining', () => {
     expect(v.y).toBeUndefined();
   });
 
-  it('a viewer can change team only between rounds', () => {
+  it('a viewer can change team at any time; energy already given stays with the old team', () => {
     const g = createGame(CONFIG);
-    g.dispatch(chat('a', 'red'));
-    const fx = g.dispatch(chat('a', 'blue'));
-    expect(fx[0].type).toBe('switchLater');
+    g.dispatch(chat('a', 'blue'));
+    g.dispatch(gift('a', 'rose'));
+    const fx = g.dispatch(chat('a', 'red'));
+    expect(fx[0]).toMatchObject({ type: 'join', team: 'red', moved: true });
     expect(g.getState().viewers.a.team).toBe('red');
-    g.dispatch(gift('a', 'lion'));                 // red kicks: the round ends
-    g.tick(CONFIG.phases.kick + CONFIG.phases.winner + CONFIG.phases.ready);
-    expect(g.getState().viewers.a.team).toBe('blue');
+    g.dispatch(gift('a', 'rose'));
+    expect(energy(g, 'blue')).toBe(1);
+    expect(energy(g, 'red')).toBe(1);
   });
 });
 

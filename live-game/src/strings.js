@@ -16,7 +16,7 @@ export const STRINGS = {
     shieldBlock: '{team} ဒိုင်းကာ ကွဲသွားပြီ!',
     score: 'အနိုင် {red} - {blue}',
     gift: '{name}: {gift} +{n}',
-    switchLater: '{name} နောက်ပွဲမှ {team} ပြောင်းမည်',
+    switched: '{name} → {team} ပြောင်းပြီ',
     round: 'ပွဲ {n}',
   },
   en: {
@@ -35,7 +35,7 @@ export const STRINGS = {
     shieldBlock: "{team}'s shield broke!",
     score: 'Wins {red} - {blue}',
     gift: '{name}: {gift} +{n}',
-    switchLater: '{name} moves to {team} next round',
+    switched: '{name} switched to {team}',
     round: 'Round {n}',
   },
 };

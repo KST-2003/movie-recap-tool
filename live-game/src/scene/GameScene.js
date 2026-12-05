@@ -166,11 +166,7 @@ export class GameScene extends Phaser.Scene {
 
   on_join(e) {
     const team = t(this.lang, e.team);
-    this.message(t(this.lang, e.auto ? 'autoJoined' : 'joined', { name: e.name, team }), CSS[e.team]);
-  }
-
-  on_switchLater(e) {
-    this.message(t(this.lang, 'switchLater', { name: e.name, team: t(this.lang, e.team) }), CSS[e.team]);
+    this.message(t(this.lang, e.auto ? 'autoJoined' : e.moved ? 'switched' : 'joined', { name: e.name, team }), CSS[e.team]);
   }
 
   on_welcome(e) {
