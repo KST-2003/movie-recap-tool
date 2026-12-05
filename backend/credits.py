@@ -15,6 +15,8 @@ jobs.charged_seconds / credit_seconds and users.credit_seconds are credits x 60.
 what a video is charged changes (seconds x rate). The video's real length is kept in params.video_seconds (ETA, cost per video minute,
 reviews); older videos have none and were charged 1 credit per minute, so their charge IS their length."""
 
+import os
+
 RATES = {"nara": 2.0, "azure": 3.0, "gpu": 4.0, "high": 8.0, "subtitles": 1.0}
 FREE_RATES = {**RATES, "nara": 0.0, "subtitles": 0.0}   # Free plan on its own key: Nara voices and subtitles only cost us nothing (owner, 2026-12-03 / 12-04)
 
@@ -56,6 +58,26 @@ def rate(params: dict | None) -> float:
 def units(seconds: float, params: dict | None) -> float:
     """What a video of this length costs, in credit-seconds (60 = 1 credit)."""
     return max(0.0, float(seconds)) * rate(params)
+
+
+SEPARATION_CREDITS = float(os.getenv("SEPARATION_CREDITS", "2"))   # flat, per new video: speech removal on our GPU (owner, 2026-12-05)
+
+
+def gpu_separation(params: dict | None) -> bool:
+    """Will this NEW video remove the original speech on our paid GPU (Demucs)? Only paid plans get it; the Free plan
+    (and anything with params.plan == "free") uses Spleeter on our own CPU instead (owner, 2026-12-05). Editor re-renders
+    reuse the cached result, so they never pay for it."""
+    import voxcpm_tts
+    p = params or {}
+    if p.get("edit") or p.get("output") == "subtitles" or p.get("plan") == "free":
+        return False
+    bg = p.get("background") or ("separate" if p.get("keep_background") in (True, "true", "1", 1) else "")
+    return bg == "separate" and voxcpm_tts.separation_enabled()
+
+
+def separation_units(params: dict | None) -> float:
+    """The extra credit-seconds a new video pays for GPU speech removal (0 when it does not use the GPU)."""
+    return SEPARATION_CREDITS * 60.0 if gpu_separation(params) else 0.0
 
 
 def video_seconds(job) -> float:

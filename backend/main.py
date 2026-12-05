@@ -927,6 +927,10 @@ def create_job(
             month_used, used = used_seconds_month(s, user.id), used_seconds_today(s, user.id)
             daily_min, monthly_min = plans.allowance_minutes(user)   # credits a day / a month (credits.py)
             cost = credits.units(seconds, params)   # credit-seconds: length x the credits per minute of this voice
+            sep_cost = credits.separation_units(params)   # paid plans: speech removal on our GPU = a flat few credits
+            if sep_cost:
+                cost += sep_cost
+                params = {**params, "separation_credits": round(sep_cost / 60.0, 2)}
             if params.get("trimmed_reason") == "free_day":   # cut to the credits left: the cut ends on a packet, a hair longer
                 cost = min(cost, max(0.0, user.credit_seconds or 0.0))
             params = {**params, "video_seconds": round(seconds, 2), "credit_rate": credits.rate(params)}

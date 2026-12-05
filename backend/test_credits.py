@@ -38,5 +38,32 @@ class J:
 
 ok(credits.video_seconds(J({"video_seconds": 120.0}, 240.0)) == 120, "real length comes from params.video_seconds")
 ok(credits.video_seconds(J({}, 90.0, 30.0)) == 120, "older videos (1 credit a minute): length = what was charged")
+# speech removal: paid plans pay a flat 2 credits for Demucs on our GPU, the Free plan gets Spleeter on our CPU for nothing (2026-12-05)
+import voxcpm_tts  # noqa: E402
+voxcpm_tts.separation_enabled = lambda: True
+full = {"mode": "full", "voice_quality": "standard", "nara_full": True, "background": "separate"}
+ok(credits.separation_units({**full, "plan": "pro"}) == 120, "Pro full movie with speech removal: +2 credits (GPU)")
+ok(credits.separation_units({**full, "plan": "free", "user_key": True}) == 0, "Free plan: speech removal costs no credits (Spleeter)")
+ok(credits.separation_units({**full, "plan": "plus", "background": "original"}) == 0, "no speech removal: nothing extra")
+ok(credits.separation_units({**full, "plan": "plus", "output": "subtitles"}) == 0, "subtitles only: nothing extra")
+ok(credits.separation_units({**full, "plan": "plus", "edit": {"tts_model": "nara/mini-v1"}}) == 0, "editor re-render reuses the cached result: nothing extra")
+ok(credits.separation_units({"plan": "pro", "mode": "recap", "keep_background": True}) == 120, "recap 'keep background' = speech removal: +2 credits")
+voxcpm_tts.separation_enabled = lambda: False
+ok(credits.separation_units({**full, "plan": "pro"}) == 0, "GPU switched off (Spleeter used): nothing extra")
+
+import audio_tools  # noqa: E402
+voxcpm_tts.separation_enabled = lambda: True
+gpu_calls = []
+def _gpu(src, out, timeout=600.0):
+    gpu_calls.append(src); return out
+voxcpm_tts.separate = _gpu
+audio_tools._spleeter_models = lambda: (None, None)   # no Spleeter here: the Free call must fail WITHOUT touching the GPU
+try:
+    audio_tools.separate_background("x.mp4", "/tmp", "t", use_gpu=False)
+except Exception:   # no Spleeter / Demucs on this machine for a fake file: only "the GPU was not called" matters
+    pass
+ok(gpu_calls == [], "use_gpu=False (Free plan) never calls the GPU")
+ok(audio_tools.separate_background("x.mp4", "/tmp", "t").endswith("t_gpu.wav") and len(gpu_calls) == 1, "paid plan: Demucs on the GPU")
+
 print("ALL OK" if not FAILS else f"{len(FAILS)} FAILED")
 raise SystemExit(1 if FAILS else 0)

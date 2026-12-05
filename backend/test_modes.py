@@ -238,7 +238,7 @@ print("recap subtitles-only ok")
 sep_calls = []
 
 
-def fake_separate(video_path, work_dir, tag, timeout=1800):
+def fake_separate(video_path, work_dir, tag, timeout=1800, use_gpu=True):
     sep_calls.append(tag)
     out = os.path.join(work_dir, f"{tag}_fake_bg.wav")
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=500:duration=18", out], check=True)

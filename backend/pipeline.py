@@ -893,7 +893,11 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
             def _separate():
                 usage.start(job_id)   # the GPU seconds of a speech removal are part of this video's cost
                 try:
-                    found_path = separate_background(video_path, OUTPUT_DIR, job_id)
+                    # Free plan: Spleeter on our CPU (costs us nothing); paid plans: Demucs on our GPU (owner, 2026-12-05)
+                    free_plan = p.get("plan") == "free"
+                    if free_plan:
+                        print("  speech removal on this server (Free plan: Spleeter, no GPU)", flush=True)
+                    found_path = separate_background(video_path, OUTPUT_DIR, job_id, use_gpu=not free_plan)
                     shutil.copyfile(found_path, bg_cache)
                     bg_state["path"] = bg_cache
                 except Exception as exc:

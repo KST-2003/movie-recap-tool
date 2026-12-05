@@ -1191,6 +1191,7 @@ render time of a 10-min auto-zoom video.
 
 ## 8. Changelog
 
+- 2026-12-05: removing the original speech: Free plan (params.plan free) always uses Spleeter on our CPU (no GPU cost); paid plans use Demucs on our GPU and pay a flat `SEPARATION_CREDITS` (2) per NEW video (`credits.separation_units`, `params.separation_credits`; edits reuse the cache; nothing extra when the GPU is switched off). A paid video whose GPU fails falls back to Spleeter and still pays the 2.
 - 2026-12-05: device render was off for EVERY device since 2026-12-04 (all 13 uploads: "Cannot set properties of null (setting 'onclick')"): Rollup had put `deviceRender.js` inside the /device-test.html page's chunk, so the app's capability test ran that page's code. `vite.config.js` now gives `deviceRender.js` its own chunk (`manualChunks`). Videos meanwhile rendered on the server (~7 min for 10 min).
 - 2026-12-04: Standard full movies skip the whole-film speaker pass; server Nara 6 lines at a time.
 - 2026-12-04: Nara videos get a 30-min hard limit (10-min Nara films failed at 12 min), transcription no longer waits for slow scene cuts, native speed skipped when time is short, neutral time-limit text.
