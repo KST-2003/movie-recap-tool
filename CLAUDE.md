@@ -1403,8 +1403,29 @@ render time of a 10-min auto-zoom video.
   (`main._credit_rates`: this user's rates incl. admin Credit prices, Free rates only on the own key / trial, `separation` = what speech removal adds).
   An estimate only: the server charges the real length.
 
+### Background upload in the phone app; server finishes device videos the phone never drew (owner, 2026-12-06; NEEDS A NEW NATIVE BUILD)
+- **Background upload:** plugin `@capgo/capacitor-uploader` 8.3.34 (pinned: 9.x needs Capacitor 9; MPL-2.0; iOS background `URLSession`, Android
+  `net.gotev` upload service = foreground service type dataSync with a notification). `native.js`: `startBgUpload` copies the video (+ logo) into the
+  app cache (`writeCacheFile`, 3 MB pieces: a 200 MB file takes a while in the foreground, NOT measured), hands them to the plugin as one multipart
+  `POST /api/jobs` with every form field + `Authorization` + header **`X-Upload-Id`** (random), remembers it in localStorage `recat_bg_upload` (2 days);
+  ONE app-wide listener (`initBgUploads`) catches events (also those the plugin re-delivers after the app was closed). The plugin reports only the
+  HTTP status, so the app asks **`GET /api/uploads/<id>`** (`main.upload_result`): `{job_id}` | `{status, detail}` (refusal text kept in memory for 24 h
+  by an `HTTPException` handler on POST /api/jobs: one API process) | `{pending}`. The job stores `params.client_upload_id`; the same id sent again
+  (plugin retry) answers the SAME job (no second charge). Cancel removes the native upload. When the app is opened again with a pending upload
+  it picks the job up (`resumedUpload` in `App.jsx`); the original file is gone then, so a device-render video falls back to the server render.
+  Used only when `Capacitor.isPluginAvailable('Uploader')` (old store builds with this bundle by OTA keep the in-page upload) and for a FILE upload
+  (a link video is not uploaded). Native: iOS `UIBackgroundModes` + `fetch`; Android `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_DATA_SYNC`
+  (Google Play asks for a foreground-service declaration for dataSync in the Play Console). The cut / shrink step before the upload still runs in the page.
+- **Device video never drawn** (app closed while the server worked): My videos shows "Get my video" (source still kept, within the keeping time)
+  and `openJob` asks the server to draw it (`renderOnServer` = the free once-per-video `fallback` re-render) instead of "made on another device".
+- Owner asked to render these on the RunPod GPU when it is running ("no extra cost"): NOT built: RunPod bills every second a worker runs and the idle
+  time after it, and the render (Pillow captions, blur, overlays) would need its own GPU image; Contabo it is.
+- Tests: `test_background_upload.py` (14 checks), `src/bgUpload.test.js`. NOT verified on a real iPhone / Android (upload surviving background / app
+  kill, the Android notification, a 200 MB copy into the cache), Burmese texts AI-written.
+
 ## 8. Changelog
 
+- 2026-12-06: phone app uploads in the background (native uploader plugin, X-Upload-Id + GET /api/uploads/<id>); My videos "Get my video" makes a never-drawn device video on the server, free. Needs a new native build.
 - 2026-12-06: Story Recap phase 1 (raw clip -> Burmese narrated recap) as a command-line prototype + voice bake-off, branch feature/story-recap; offline only so far.
 - 2026-12-06: Nara voices for Standard full movies (NARA_FULL_MOVIE=1 on the server), real voice engine in the stage label, "(est. N credits)" on the Generate button.
 - 2026-12-06: voice clone: users record their own voice in Tools and narrate High-quality recaps with it on the GPU (no fallback voice); branch feature/voice-clone.

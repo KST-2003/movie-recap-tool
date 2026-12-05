@@ -165,3 +165,79 @@ export function initSafeArea() {
     document.documentElement.style.setProperty('--safe-bottom', `${bottom}px`);
   } catch (e) { /* keep the CSS env() values */ }
 }
+
+// ---------- background upload (owner, 2026-12-06) ----------
+// The phone app sends the video with the native uploader (@capgo/capacitor-uploader: iOS background URLSession, Android upload service),
+// so the upload keeps going when the app goes to the background or is closed. The plugin reports only the HTTP status, so the request carries
+// a random X-Upload-Id and the app asks GET /api/uploads/<id> which job it became (backend/main.py). Builds without the plugin (older store
+// builds that got this web bundle by OTA) keep the normal in-page upload: bgUploadAvailable() is false there.
+const PENDING_KEY = 'recat_bg_upload';
+export const bgUploadAvailable = () => isNative && !!Capacitor.isPluginAvailable?.('Uploader');
+let uploaderPlugin = null;
+const Uploader = new Proxy({}, { get: (_, k) => (uploaderPlugin ||= registerPlugin('Uploader'))[k] });   // created on first use
+const newUploadId = () => `up-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+
+export function pendingBgUpload() {
+  try {
+    const p = JSON.parse(localStorage.getItem(PENDING_KEY) || 'null');
+    return p && Date.now() - p.at < 2 * 86400 * 1000 ? p : null;
+  } catch { return null; }
+}
+export function clearPendingBgUpload() { try { localStorage.removeItem(PENDING_KEY); } catch { /* ignore */ } }
+
+// One listener for the whole app, started before any upload (a small upload can finish before a per-upload listener is attached, and the
+// plugin re-delivers final events of uploads that ended while the app was closed when it starts). Final events wait in `finals`.
+const finals = new Map();
+const waiters = new Map();
+const progressFns = new Map();
+let listening = null;
+export function initBgUploads() {
+  if (!bgUploadAvailable() || listening) return listening;
+  listening = Uploader.addListener('events', (ev) => {
+    if (ev.name === 'uploading') { progressFns.get(ev.id)?.(ev.payload?.percent || 0); return; }
+    if (ev.eventId) Promise.resolve(Uploader.acknowledgeEvent?.({ eventId: ev.eventId })).catch(() => {});
+    const fin = { ok: ev.name === 'completed', status: ev.payload?.statusCode || 0, error: ev.payload?.error || '' };
+    const w = waiters.get(ev.id);
+    if (w) { waiters.delete(ev.id); progressFns.delete(ev.id); w(fin); } else finals.set(ev.id, fin);
+  }).catch(() => null);
+  return listening;
+}
+
+// Waits for the final event of one upload. Resolves { status } when the server answered 2xx, rejects otherwise ({ status } on the error).
+export async function waitBgUpload(pluginId, onProgress) {
+  await initBgUploads();
+  const fin = finals.get(pluginId) || await new Promise((resolve) => { if (onProgress) progressFns.set(pluginId, onProgress); waiters.set(pluginId, resolve); });
+  finals.delete(pluginId);
+  if (fin.ok && fin.status >= 200 && fin.status < 300) return { status: fin.status };
+  throw Object.assign(new Error(fin.error || 'Upload failed'), { status: fin.status });
+}
+
+// Starts the upload: the video (and logo) are copied into the app's cache folder first (the plugin needs a file path), then handed to the
+// native uploader. Returns { uploadId, pluginId, files } and remembers it in localStorage, so a relaunched app can pick up the job.
+export async function startBgUpload({ url, token, fields, files, onPrepare }) {
+  const uploadId = newUploadId();
+  const written = [];
+  try {
+    for (const f of files) {
+      onPrepare?.(f.field);
+      const blobUrl = URL.createObjectURL(f.blob);
+      try { written.push({ ...(await writeCacheFile(blobUrl, f.name.replace(/[^\w.-]/g, '_'))), field: f.field, type: f.blob.type || 'application/octet-stream' }); }
+      finally { URL.revokeObjectURL(blobUrl); }
+    }
+    const parameters = {};
+    for (const [k, v] of Object.entries(fields)) parameters[k] = String(v);
+    const { id } = await Uploader.startUpload({
+      serverUrl: url, method: 'POST', uploadType: 'multipart', notificationTitle: 'Uploading your video',
+      headers: { Authorization: `Bearer ${token}`, 'X-Upload-Id': uploadId },
+      files: written.map((w) => ({ filePath: w.uri, fieldName: w.field, mimeType: w.type })),
+      parameters, maxRetries: 2,
+    });
+    try { localStorage.setItem(PENDING_KEY, JSON.stringify({ uploadId, pluginId: id, at: Date.now(), paths: written.map((w) => w.path) })); } catch { /* ignore */ }
+    return { uploadId, pluginId: id, paths: written.map((w) => w.path) };
+  } catch (e) {
+    written.forEach((w) => removeCacheFile(w.path));
+    throw e;
+  }
+}
+export async function cancelBgUpload(pluginId) { try { await Uploader.removeUpload({ id: pluginId }); } catch { /* finished or unknown */ } }
+export function removeBgUploadFiles(paths) { (paths || []).forEach((p) => removeCacheFile(p)); }
