@@ -895,7 +895,14 @@ replaced by its label without a request (`replace_ids`), an unknown one is still
 (4 s, was 6) and each line's `target_chars` uses the chosen Nara voice's measured speed x tempo (`NARA_CPS`; Zayar 17.3 x 1.5 = 26 / s; was
 a flat 14), so lines fill their footage; (3) story captions are cut to fit ONE line, measured with the render's font and size
 (`recap_engine.phrase_fit`, `split_phrases(fits=)`); `render.json` reports `captions_one_line`; (4) Burmese only: style rule + `latin_words`
-flags English words for the fix round. Text model = `gemini_dub.MODEL`
+flags English words for the fix round.
+**Third real run (same clip, Zayar, from the watch step, 2026-12-06):** 152 s, 5 Flash-Lite requests, **0.63 THB**; 28 scenes, 22 beats,
+**96.6 s video (target 90)**, 24.5 chars/s, gaps 0.25 s, no slow-down / freeze, 92 captions all on ONE line (longest 1.6 s), the 5 characters
+kept one Burmese label each (ညီမလေး, အစ်မဖြစ်သူ, သူဌေးသား, လက်ထောက်, မွေးစားညီမ), no ids, no English, fact check clean. Still weak: Gemini
+still writes ~70 characters where ~130 were asked, so the fit step lengthened 20 of 22 lines (some padding / repetition, e.g. two lines in a
+row about the heir watching); the opening line has no hook (no reason-to-keep-watching); the offer differs between runs (run 2: 20 million
+for six months of etiquette lessons, run 3: money and business help: which is right is NOT checked; Flash-Lite at 0.5 frames a second);
+the source's channel logo / watermark stays. Text model = `gemini_dub.MODEL`
 (Flash-Lite first) or `STORY_MODEL`; the planning / script quality of Flash-Lite on video is UNKNOWN.
 **recap_engine changes (default off / no effect on other modes):** `EffectOptions.caption_phrases` + `split_phrases` = short captions,
 one phrase (~1-2.5 s) at a time, broken at ။ ၊, spaces, else only where a Burmese syllable starts (story mode only); the background track
