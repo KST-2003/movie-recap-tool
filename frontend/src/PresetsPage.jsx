@@ -80,7 +80,7 @@ export default function PresetsPage({ apiBase, onUse, active = true, onThumbs })
   const SECTIONS = [['tools-presets', 'Presets'], ['tools-thumbnails', 'Thumbnails'], ['tools-voice', 'Voice Clone'], ['tools-sounds', 'Sound library']];
   return (
     <div className="max-w-3xl mx-auto stagger space-y-6">
-      <div>
+      <div className="sticky top-[calc(max(0.625rem,var(--safe-top))_+_3.5rem)] z-20 -mx-4 bg-page/95 px-4 pb-2 pt-1 backdrop-blur sm:-mx-6 sm:px-6 lg:top-0 lg:-mt-6 lg:pt-6" data-testid="tools-header">
         <h1 className="text-2xl font-bold text-ink">{tr('Tools')}</h1>
         <div className="mt-3 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-testid="tools-nav">
           {SECTIONS.map(([id, label]) => (
@@ -90,7 +90,7 @@ export default function PresetsPage({ apiBase, onUse, active = true, onThumbs })
         </div>
       </div>
 
-      <section id="tools-presets" className="scroll-mt-24 space-y-3" data-testid="tools-presets">
+      <section id="tools-presets" className="scroll-mt-44 space-y-3" data-testid="tools-presets">
         <div className="flex items-end justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-ink">{tr('Presets')}</h2>
@@ -113,7 +113,7 @@ export default function PresetsPage({ apiBase, onUse, active = true, onThumbs })
         </>)}
       </section>
 
-      <section id="tools-thumbnails" className="scroll-mt-24 space-y-3" data-testid="thumbnails-soon">
+      <section id="tools-thumbnails" className="scroll-mt-44 space-y-3" data-testid="thumbnails-soon">
         <h2 className="text-lg font-bold text-ink">{tr('Thumbnails')}</h2>
         <ThumbnailMaker apiBase={apiBase} onOpenAll={onThumbs} />
         <div className="space-y-2 rounded-2xl border border-violet-100 bg-white/60 p-4">
@@ -122,7 +122,7 @@ export default function PresetsPage({ apiBase, onUse, active = true, onThumbs })
         </div>
       </section>
 
-      <section id="tools-voice" className="scroll-mt-24 space-y-3" data-testid="voice-clone-soon">
+      <section id="tools-voice" className="scroll-mt-44 space-y-3" data-testid="voice-clone-soon">
         <h2 className="text-lg font-bold text-ink">{tr('Voice Clone')}</h2>
         <div aria-disabled="true" className="flex items-center gap-4 rounded-2xl border border-dashed border-violet-200 bg-white/60 p-4">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-violet-50 text-violet-300">
@@ -136,7 +136,7 @@ export default function PresetsPage({ apiBase, onUse, active = true, onThumbs })
         </div>
       </section>
 
-      <section id="tools-sounds" className="scroll-mt-24 space-y-3">
+      <section id="tools-sounds" className="scroll-mt-44 space-y-3">
         <h2 className="text-lg font-bold text-ink">{tr('Sound library')}</h2>
         <SoundLibrary apiBase={apiBase} />
       </section>

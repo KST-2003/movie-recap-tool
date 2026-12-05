@@ -25,7 +25,6 @@ export default function ThumbnailMaker({ apiBase, onOpenAll }) {
   const [info, setInfo] = useState(null);
   const [file, setFile] = useState(null);
   const [caption, setCaption] = useState('');
-  const [wish, setWish] = useState('');
   const [auto, setAuto] = useState(true);
   const [busy, setBusy] = useState('');
   const [pct, setPct] = useState(0);
@@ -77,7 +76,6 @@ export default function ThumbnailMaker({ apiBase, onOpenAll }) {
       form.append('video', upload, upload.name || 'video.mp4');
       form.append('caption', caption.trim());
       form.append('auto_caption', auto ? 'true' : 'false');
-      if (wish.trim()) form.append('prompt', wish.trim());
       abort.current = new AbortController();
       const r = await axios.post(`${apiBase}/api/thumbnails`, form, { signal: abort.current.signal,
         onUploadProgress: (e) => e.total && setPct(Math.round((e.loaded / e.total) * 100)) });
@@ -124,11 +122,6 @@ export default function ThumbnailMaker({ apiBase, onOpenAll }) {
         <input type="text" maxLength={60} value={caption} onChange={(e) => setCaption(e.target.value)} disabled={!!busy || running}
           placeholder={tr('Your title, e.g. the drama name')}
           className="mt-1 w-full rounded-xl border border-violet-200 bg-white px-3 py-2 text-base text-ink sm:text-sm" />
-      </label>
-      <label className="block text-xs font-medium text-ink-soft">{tr('Describe your poster (optional)')}
-        <textarea rows={2} maxLength={300} value={wish} onChange={(e) => setWish(e.target.value)} disabled={!!busy || running}
-          placeholder={tr('e.g. the hero holding a sword, red sky, the villain behind him')}
-          className="mt-1 w-full resize-none rounded-xl border border-violet-200 bg-white px-3 py-2 text-base text-ink sm:text-sm" />
       </label>
       <label className="flex items-center gap-2 text-sm text-ink">
         <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} disabled={!!busy || running} className="h-4 w-4 accent-violet-500" />

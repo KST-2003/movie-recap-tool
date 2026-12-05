@@ -46,19 +46,19 @@ export default function GeminiKeyCard({ apiBase, info, onChanged }) {
           {ok ? L('Working', 'အလုပ်လုပ်နေသည်') : info.blocked ? L('Used up today', 'ယနေ့ ကုန်သွားပြီ') : info.set ? L('Not working', 'အလုပ်မလုပ်ပါ') : L('Not added', 'မထည့်ရသေး')}
         </span>
       </div>
-      <p className="text-xs leading-relaxed text-ink-soft">
-        {L('On the Free plan your videos are made with your own free Gemini API key. Get one free at Google AI Studio, then paste it here. We test it before saving and keep it encrypted.',
-          'Free plan တွင် သင်၏ဗီဒီယိုများကို သင့်ကိုယ်ပိုင် အခမဲ့ Gemini API key ဖြင့် ပြုလုပ်ပါသည်။ Google AI Studio တွင် အခမဲ့ရယူပြီး ဤနေရာတွင် ထည့်ပါ။ မသိမ်းမီ စမ်းသပ်ပြီး encrypt လုပ်၍ သိမ်းဆည်းပါသည်။')}
-      </p>
+      <ul className="space-y-0.5 text-xs text-ink-soft">
+        <li>• {L('Free plan videos use your own Gemini key', 'Free plan ဗီဒီယိုများသည် သင့်ကိုယ်ပိုင် Gemini key ကို သုံးပါသည်')}</li>
+        <li>• {L('Tested before saving, kept encrypted', 'မသိမ်းမီ စမ်းသပ်ပြီး encrypt လုပ်သိမ်းပါသည်')}</li>
+        <li>• {L('Locked after saving: ask the admin to change it', 'သိမ်းပြီးနောက် သော့ခတ်မည်၊ ပြောင်းရန် Admin ကို မေးပါ')}</li>
+      </ul>
       {info.active_until && (
         <p className="mt-2 rounded-2xl bg-violet-50 px-3 py-2 text-xs text-ink-soft" data-testid="active-until">
-          {L(`Free plan active until ${new Date(info.active_until).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}`,
-            `Free plan အသက်ဝင်သည့် နောက်ဆုံးရက် ${new Date(info.active_until).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}`)}
-          {info.activation_credits > 0 && L(` · ${info.activation_credits} activation credits left`, ` · အသက်သွင်း ခရက်ဒစ် ${info.activation_credits} ကျန်`)}
-          {L('. After that the key is removed and unused activation credits expire.', '။ ထို့နောက် key ကို ဖယ်ရှားပြီး မသုံးရသေးသော အသက်သွင်း ခရက်ဒစ်များ ကုန်ဆုံးပါမည်။')}
+          {L(`Active until ${new Date(info.active_until).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}`,
+            `${new Date(info.active_until).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })} အထိ အသက်ဝင်`)}
+          {info.activation_credits > 0 && L(` · ${info.activation_credits} credits left`, ` · ခရက်ဒစ် ${info.activation_credits} ကျန်`)}
         </p>
       )}
-      <a href={AISTUDIO} target="_blank" rel="noreferrer" className="mt-1 inline-block text-xs font-semibold text-violet-600 hover:underline">{L('Get a free key at Google AI Studio →', 'Google AI Studio တွင် အခမဲ့ key ရယူရန် →')}</a>
+      <a href={AISTUDIO} target="_blank" rel="noreferrer" className="mt-1 inline-block text-xs font-semibold text-violet-600 hover:underline">{L('Get a free key →', 'အခမဲ့ key ရယူရန် →')}</a>
 
       {info.set && (
         <div className="mt-3 rounded-2xl bg-page p-3 text-xs">
@@ -76,10 +76,8 @@ export default function GeminiKeyCard({ apiBase, info, onChanged }) {
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-violet-100"><div className={`h-full rounded-full ${info.blocked || pct >= 100 ? 'bg-rose-400' : pct >= 80 ? 'bg-popcorn' : 'bg-gradient-to-r from-violet-400 to-pink-300'}`} style={{ width: `${info.blocked ? 100 : pct}%` }} /></div>
             <p className="mt-1 text-[11px] text-ink-faint">
-              {L(`A 1-minute video uses about 7 requests, a 10-minute one about 50. Resets at ${resets} (midnight in California).`,
-                `၁ မိနစ်ဗီဒီယိုသည် request ၇ ခုခန့်၊ ၁၀ မိနစ်ဗီဒီယိုသည် ၅၀ ခုခန့် သုံးပါသည်။ ${resets} တွင် ပြန်စတင်ပါသည် (California ညသန်းခေါင်)။`)}
-              {info.google_limit ? L(` Google's daily limit for this key: ${info.google_limit}.`, ` Google ၏ ဤ key အတွက် တစ်ရက်ကန့်သတ်ချက်: ${info.google_limit}။`) : ''}
-              {info.reserved > 0 && L(` ${info.reserved} are kept for videos being made now.`, ` ယခုပြုလုပ်နေသော ဗီဒီယိုများအတွက် ${info.reserved} ခု သိမ်းထားပါသည်။`)}
+              {L(`~7 per video minute · resets ${resets}`, `ဗီဒီယို ၁ မိနစ် ~၇ ခု · ${resets} တွင် ပြန်စ`)}
+              {info.reserved > 0 && L(` · ${info.reserved} in use now`, ` · ယခု ${info.reserved} သုံးနေ`)}
             </p>
           </div>
           {info.status === 'failed' && info.error && <p className="mt-2 text-rose-600">{trs(info.error)}</p>}
@@ -88,8 +86,7 @@ export default function GeminiKeyCard({ apiBase, info, onChanged }) {
 
       {locked ? (
         <p className="mt-3 rounded-2xl bg-violet-50 px-3 py-2 text-xs text-ink-soft" data-testid="key-locked">
-          🔒 {L('Your key is locked. To change or remove it, please ask the admin to allow a key change.',
-            'သင်၏ key ကို သော့ခတ်ထားပါသည်။ ပြောင်းရန် သို့မဟုတ် ဖယ်ရှားရန် Admin ကို key ပြောင်းခွင့် တောင်းပါ။')}
+          🔒 {L('Locked. Ask the admin to change it.', 'သော့ခတ်ထားသည်။ ပြောင်းရန် Admin ကို မေးပါ။')}
         </p>
       ) : (
       <form onSubmit={save} className="mt-3 flex flex-col gap-2 sm:flex-row">
@@ -104,12 +101,7 @@ export default function GeminiKeyCard({ apiBase, info, onChanged }) {
         </button>
       </form>
       )}
-      {!locked && <p className="mt-2 text-[11px] text-ink-faint">{L('Once your key passes the test it is locked: only the admin can allow a change later.', 'Key စမ်းသပ်မှု အောင်ပြီးသည်နှင့် သော့ခတ်ပါမည်။ နောက်ပိုင်း ပြောင်းလိုပါက Admin ခွင့်ပြုမှသာ ပြောင်းနိုင်ပါသည်။')}</p>}
       {msg && <p className={`mt-2 text-xs font-medium ${msg.ok ? 'text-emerald-600' : 'text-rose-600'}`} role="status">{msg.text}</p>}
-      <p className="mt-3 text-[11px] leading-relaxed text-ink-faint">
-        {L("Google's free keys have a daily limit, and Google may use what is sent with a free key to improve its products. If your key stops working, no video can be made until it works again. Only the Free plan uses your key; paid plans use ours.",
-          'Google ၏ အခမဲ့ key များတွင် တစ်ရက်ကန့်သတ်ချက်ရှိပြီး အခမဲ့ key ဖြင့် ပို့သောအရာများကို Google က ၎င်း၏ထုတ်ကုန်များ တိုးတက်စေရန် အသုံးပြုနိုင်ပါသည်။ သင့် key အလုပ်မလုပ်တော့ပါက ပြန်အလုပ်လုပ်သည်အထိ ဗီဒီယို မပြုလုပ်နိုင်ပါ။ ကိုယ်ပိုင် key ကို Free plan တွင်သာ အသုံးပြုပြီး ငွေပေး plan များတွင် ကျွန်ုပ်တို့၏ key ကို အသုံးပြုပါသည်။')}
-      </p>
     </section>
   );
 }

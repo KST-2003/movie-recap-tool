@@ -22,6 +22,8 @@ body {
 
 /* mobile: nothing may be wider than the screen; long <select> options are cut instead of stretching the page */
 html, body { overflow-x: hidden; }
+/* clip (not hidden) keeps position: sticky working (phone top bar, Tools header); older browsers keep "hidden" above */
+@supports (overflow-x: clip) { html, body { overflow-x: clip; } }
 select, input, textarea { max-width: 100%; min-width: 0; }
 select { text-overflow: ellipsis; }
 

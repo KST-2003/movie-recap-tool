@@ -831,6 +831,10 @@ Not built: music in the preset builder / editor, ducking under the voice, more t
   counted), `POST /api/admin/users/seen` (called when Users is opened and on every refresh while it is open), `overview.new_users`. Per admin, so it
   clears on every device. Overview refresh 30 s -> 15 s. Top-ups / Unlock badges unchanged (amber). Test: `test_admin_badges.py`.
   NOT verified in a browser / on a phone.
+- 2026-12-05 later (owner): the Tools title + jump chips stay pinned while the page scrolls (`tools-header`, sticky under the phone top bar,
+  at the top on desktop); `index.css` now uses `overflow-x: clip` (with `hidden` as the fallback) because `hidden` broke `position: sticky`, so the
+  phone top bar is sticky again too. Thumbnail Maker: the "Describe your poster" box is removed (the backend still accepts `prompt`, the app
+  no longer sends it). Profile Gemini key card shortened to 3 short points + status, key, requests left, "Get a free key".
 
 ## 7. Conventions
 - Work on feature branches; commit messages end with the Co-Authored-By line.
@@ -1233,6 +1237,7 @@ render time of a 10-min auto-zoom video.
 
 ## 8. Changelog
 
+- 2026-12-05: Tools header pinned while scrolling (overflow-x clip, phone top bar sticky again); poster description box removed; Gemini key card shortened.
 - 2026-12-05: user app "Presets" becomes "Tools" (presets, thumbnails, voice clone, sound library); admin sidebar scrolls without a scroll bar, red Jobs (in progress) and Users (new since last view) badges.
 - 2026-12-05: background music library (12 CC0 tracks by mood, preview, volume) mixed under server and device renders; licence record docs/bg-music-licenses.md.
 - 2026-12-05: plan credits left at a Plus / Pro plan's end are frozen (kept, shown to admin and user) and unfrozen by the 500 THB Free activation or a renewal; bought credits stay separate and always usable; plan-end notice 5 days before; key box hidden until activation.
