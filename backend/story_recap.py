@@ -261,6 +261,7 @@ ID_RE = re.compile(r"(?<![A-Za-z])C\d+(?!\d)")
 
 
 LATIN_RE = re.compile(r"[A-Za-z]{2,}")
+HOOK_BEAT = 1000          # the hook's line number while it is checked on its own
 PRONOUN_RE = re.compile(r"သူတို့|သူမ(?![\u102b-\u103e])")
 # What the voice must SAY differently from how it is written (story mode, captions keep the spelling). Nara reads အစ်မ letter by
 # letter; spoken Burmese says "ama" (owner, 2026-12-06).
@@ -365,7 +366,9 @@ def _plan_prompt(analysis: dict, duration: float, target: float, n_beats: int, f
         f"(never fewer than {max(3, n_beats - 2)}): 1 hook, 2-4 setup, most of them escalation, a twist only if the clip has one, 1-2 ending. "
         "A long scene can give several beats (different moments inside it).\n"
         "Rules: beats in TIME ORDER, ranges never overlap, no beat from scenes marked skip, no teaser from later in the clip, every key "
-        "turning point and the ending must have a beat. Use only facts in the notes.\n\nNOTES:\n" + json.dumps(analysis, ensure_ascii=False))
+        "turning point and the ending must have a beat. Use only facts in the notes. Every beat tells something NEW: never two beats "
+        "with the same point (e.g. several beats of one person watching); if the clip runs out of new events, return fewer beats, "
+        "a shorter recap is better than a repeated one.\n\nNOTES:\n" + json.dumps(analysis, ensure_ascii=False))
 
 
 def _script_prompt(analysis: dict, beats: list[dict], names: dict, cps: float) -> str:
@@ -665,7 +668,9 @@ class StoryRun:
 
     def plan(self, prep: dict, analysis: dict) -> dict:
         target = self.minutes * 60
-        n_beats = max(4, round(target / BEAT_SECONDS))
+        # one beat per 3 s of target, but never more beats than the clip has scenes (a thin ending was stretched into 4 repeats)
+        events = sum(1 for sc in analysis.get("scenes", []) if not sc.get("skip"))
+        n_beats = max(4, min(round(target / BEAT_SECONDS), events or 10**6))
         raw = self.llm.plan(analysis, prep["duration"], target, n_beats)
         beats = normalize_beats(raw, prep["duration"], prep["cuts"])
         asked_again = False
@@ -685,10 +690,7 @@ class StoryRun:
         got = {int(l["beat"]): l for l in answer["lines"] if str(l.get("text", "")).strip()}
         lines = [{"beat": b["beat"], "text": got[b["beat"]]["text"].strip(), "gloss": got[b["beat"]].get("gloss", "")}
                  for b in beats if b["beat"] in got]
-        hook = " ".join(str(answer.get("hook") or "").split())
-        if hook and lines:      # said before the first line, over the first beat's footage (the edit extends it)
-            lines[0]["text"] = f"{hook} {lines[0]['text']}"
-            lines[0]["gloss"] = "[hook] " + lines[0]["gloss"]
+        hook = " ".join(str(answer.get("hook") or "").split())   # kept apart until after the check (a fix never rewrites it with line 1)
         missing = [b["beat"] for b in beats if b["beat"] not in got]
         return {"lines": lines, "missing_beats": missing, "cast": cast_labels(analysis, answer.get("cast"), self.names), "cps": round(cps, 1),
                 "hook": hook}
@@ -696,10 +698,14 @@ class StoryRun:
     def check(self, analysis: dict, plan: dict, script: dict) -> dict:
         beats = {b["beat"]: b for b in plan["beats"]}
         lines = [dict(l) for l in script["lines"]]
+        if script.get("hook"):   # checked and fixed as its own line, said before the first line
+            beats[HOOK_BEAT] = {"beat": HOOK_BEAT, "evidence": str(analysis.get("story", ""))[:1500],
+                                "point": "hook: a teaser said before the first line; it must introduce who the people are and use only facts"}
+            lines.insert(0, {"beat": HOOK_BEAT, "text": script["hook"], "gloss": "[hook]"})
         replaced = replace_ids(lines, script.get("cast") or cast_labels(analysis, None, self.names))
         rounds, issues = [], []
         for r in range(CHECK_ROUNDS + 1):
-            issues = [i for i in self.llm.check(lines, [beats[k] for k in sorted(beats)], analysis)
+            issues = [i for i in self.llm.check(lines, beats, analysis)
                       if int(i.get("beat", -1)) in beats] + id_leaks(lines) + latin_words(lines) + \
                      intro_issues(lines, script.get("cast") or {})
             for i in issues:
@@ -707,13 +713,18 @@ class StoryRun:
             rounds.append({"round": r, "issues": issues})
             if not issues or r == CHECK_ROUNDS:
                 break
-            fixed = {int(l["beat"]): l for l in self.llm.fix(lines, issues, [beats[k] for k in sorted(beats)],
+            fixed = {int(l["beat"]): l for l in self.llm.fix(lines, issues, beats,
                                                              script.get("cast") or self.names)
                      if str(l.get("text", "")).strip()}
             for l in lines:
                 if l["beat"] in fixed:
                     l.update(text=fixed[l["beat"]]["text"].strip(), gloss=fixed[l["beat"]].get("gloss", l["gloss"]), fixed=True)
-        return {"lines": lines, "rounds": rounds, "doubtful": issues, "ids_replaced": replaced}
+        hook = ""
+        if lines and lines[0]["beat"] == HOOK_BEAT:   # said before the first line, over the first beat's footage (the edit extends it)
+            hook = lines.pop(0)["text"]
+            if lines:
+                lines[0] = dict(lines[0], text=f"{hook} {lines[0]['text']}", gloss="[hook] " + lines[0]["gloss"])
+        return {"lines": lines, "rounds": rounds, "doubtful": issues, "ids_replaced": replaced, "hook": hook}
 
     def _voice_lines(self, texts: list[str], tag: str) -> list[dict]:
         """Voice texts (clip cache by text + voice, so an unchanged line is never voiced twice). -> [{path, seconds}]"""

@@ -183,8 +183,10 @@ ok(set(run.times) == set(s.STEPS), "first run did every step")
 chk = json.load(open(f"{outdir}/check.json"))
 ok(len(chk["rounds"]) == 2 and chk["rounds"][0]["issues"] and not chk["doubtful"], "fact check: flagged line rewritten, second round clean")
 sj = json.load(open(f"{outdir}/script.json"))
-ok(sj["hook"] and sj["lines"][0]["text"].startswith(sj["hook"]) and sj["lines"][0]["gloss"].startswith("[hook]"),
-   "the hook is said before the first line")
+cj0 = json.load(open(f"{outdir}/check.json"))
+ok(sj["hook"] and not sj["lines"][0]["text"].startswith(sj["hook"]), "the script keeps the hook apart")
+ok(cj0["hook"] and cj0["lines"][0]["text"].startswith(cj0["hook"]) and cj0["lines"][0]["gloss"].startswith("[hook]"),
+   "after the check the hook is said before the first line")
 fj = json.load(open(f"{outdir}/fit.json"))
 ok(all(m["mode"] == "shorten" for r_ in fj["rounds"] for m in r_["missed"]), "the fit never pads a short line (shorten only)")
 ok(chk["ids_replaced"] == 1 and "C2" not in json.dumps(chk["lines"], ensure_ascii=False), "the spoken id in the script was replaced by its label")

@@ -915,7 +915,13 @@ ending is thin for 30 beats), the source's logo / "SAIMYANMAR" tag were not dete
 **Introductions + spoken အစ်မ (owner, 2026-12-06, 96 offline checks):** style rule: introduce people by label / group word (ညီအစ်မနှစ်ယောက်)
 before any pronoun, then mix pronouns and labels; `intro_issues` (no request) flags a first line that says သူတို့ / သူမ before any label and
 the 3rd line in a row starting with the same word (fixed in the check's rewrite round). The VOICE says အစ်မ as အမ (`SPOKEN`, story mode only,
-captions keep the spelling; Nara read it letter by letter). Same fix would help recap / full Nara videos: not applied there (phase rule). Text model = `gemini_dub.MODEL`
+captions keep the spelling; Nara read it letter by letter). Same fix would help recap / full Nara videos: not applied there (phase rule).
+**Hook as its own line + beats capped by scenes (2026-12-06, 97 offline checks):** the hook is fact-checked and fixed as a separate line
+(`HOOK_BEAT`) and joined to line 1 only after the check (a fix of line 1 no longer rewrites the hook); beats <= the clip's non-skip scenes and
+the plan prompt forbids beats with the same point. Fifth real run (from the plan step): 0.42 THB, 5 requests, 101 s, 27 lines; hook
+"what love story hides behind the secrets of this mansion?"; people introduced first (ညီမလေးနဲ့ အစ်မဖြစ်သူ, then ညီအစ်မနှစ်ယောက်, then
+သူတို့). STILL WEAK: the last 5 lines are all the son watching her cook (the cap did nothing: 28 scenes vs 28-30 beats; the clip's last ~25 s
+are that one moment) and 101 s > 90 s target; idea: cap beats per scene by its length, or let the last beat run long instead. Text model = `gemini_dub.MODEL`
 (Flash-Lite first) or `STORY_MODEL`; the planning / script quality of Flash-Lite on video is UNKNOWN.
 **recap_engine changes (default off / no effect on other modes):** `EffectOptions.caption_phrases` + `split_phrases` = short captions,
 one phrase (~1-2.5 s) at a time, broken at ။ ၊, spaces, else only where a Burmese syllable starts (story mode only); the background track
