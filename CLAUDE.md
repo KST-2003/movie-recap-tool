@@ -902,7 +902,16 @@ kept one Burmese label each (ညီမလေး, အစ်မဖြစ်သူ,
 still writes ~70 characters where ~130 were asked, so the fit step lengthened 20 of 22 lines (some padding / repetition, e.g. two lines in a
 row about the heir watching); the opening line has no hook (no reason-to-keep-watching); the offer differs between runs (run 2: 20 million
 for six months of etiquette lessons, run 3: money and business help: which is right is NOT checked; Flash-Lite at 0.5 frames a second);
-the source's channel logo / watermark stays. Text model = `gemini_dub.MODEL`
+the source's channel logo / watermark stays.
+**Hook + cheaper fit (2026-12-06, 91 offline checks):** the script request also returns `hook` (one teaser sentence written after reading the
+whole story, facts from the notes only), said before the first line; a style rule says every line adds something new; beats = one per 3 s
+(`STORY_BEAT_SECONDS`, Gemini writes ~3 s lines anyway) and the fit step only SHORTENS a line the edit cannot hold (`fit_room`: free footage
+to the neighbours at 0.85x + 1 s freeze); short lines are fine (the edit trims their footage), so no padding and usually no fit request;
+detected text watermarks are blurred (`watermark_rects` from the same detection, no cost).
+**Fourth real run (from the plan step, scene notes kept):** 94 s, 5 Flash-Lite requests, **0.40 THB** (run 3: 0.63), 94.6 s video, 30 lines,
+no fit request, all captions one line. Hook: "is their arrival at this mansion fate, or a trick?". The fact check caught two invented lines
+(the son falling in love, winning his heart) and they were rewritten. Still weak: the last 4 lines all say the son watches her (the clip's
+ending is thin for 30 beats), the source's logo / "SAIMYANMAR" tag were not detected as watermarks (0 blurred: an image logo and a tiny tag). Text model = `gemini_dub.MODEL`
 (Flash-Lite first) or `STORY_MODEL`; the planning / script quality of Flash-Lite on video is UNKNOWN.
 **recap_engine changes (default off / no effect on other modes):** `EffectOptions.caption_phrases` + `split_phrases` = short captions,
 one phrase (~1-2.5 s) at a time, broken at ။ ၊, spaces, else only where a Burmese syllable starts (story mode only); the background track

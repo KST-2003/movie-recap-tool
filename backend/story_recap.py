@@ -46,7 +46,7 @@ MAX_FREEZE = 1.0
 FIT_MISS = 0.20                                                     # rewrite a line whose voice misses its range by more than this
 FIT_ROUNDS = int(os.getenv("STORY_FIT_ROUNDS", "1"))
 CHECK_ROUNDS = int(os.getenv("STORY_CHECK_ROUNDS", "1"))             # fix rounds after the fact check (owner: cheap first)
-BEAT_SECONDS = float(os.getenv("STORY_BEAT_SECONDS", "4"))          # narration per beat: 90 s target -> ~22 beats (6 s gave 59 s of 90)
+BEAT_SECONDS = float(os.getenv("STORY_BEAT_SECONDS", "3"))          # narration per beat: Gemini writes ~3 s lines whatever it is asked (runs 2-3)
 # Burmese characters (no spaces) each Nara voice reads per second at 1.0x (voice_bakeoff.py, 2026-12-06); x the story tempo = line budget
 NARA_CPS = {"nara:shoon": 14.7, "nara:thazin": 14.3, "nara:ko-banyar": 17.3, "nara:htet-myat": 14.6}
 STORY_CPS = float(os.getenv("STORY_CPS", "0"))                      # override of the characters per second the script is written for
@@ -57,6 +57,7 @@ DEFAULT_STYLE = """\
 - Start inside the action. No greeting, no "in this video", no "hello everyone".
 - Within the first 15 seconds give the viewer a reason to keep watching (e.g. a danger the characters do not know about yet, a secret,
   a question), but only if the clip really shows it.
+- Every line adds something NEW (an action, a reason, a consequence); never repeat the point of the line before.
 - Short cause-and-effect sentences linked with natural spoken words (ဒါပေမဲ့, ပြီးတော့, အဲ့ဒီညမှာ, ဒါကြောင့်, ရုတ်တရက်).
 - Say what the viewer cannot tell from the picture: why it matters, what someone wants, what is at risk.
 - Describe what is on screen WHILE it is on screen (each line belongs to its beat's footage).
@@ -144,6 +145,14 @@ def normalize_beats(beats: list[dict], duration: float, cuts: list[float],
     for n, r in enumerate(out):
         r["beat"] = n
     return out
+
+
+def fit_room(beats: list[dict], k: int, duration: float) -> float:
+    """Most seconds line k can last without speeding its voice past the story tempo: all footage between its neighbours' ranges,
+    played at the slowest allowed speed, plus the 1 s freeze."""
+    lo = beats[k - 1]["end"] if k > 0 else 0.0
+    hi = beats[k + 1]["start"] if k + 1 < len(beats) else duration
+    return max(hi - lo, beats[k]["end"] - beats[k]["start"]) / MIN_SPEED + MAX_FREEZE
 
 
 def plan_story_timeline(beats: list[dict], voice_lens: list[float], duration: float, tempo: float = VOICE_TEMPO,
@@ -237,8 +246,9 @@ SCRIPT_SCHEMA = {"type": "object", "properties": {
     "cast": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}},
                                         "required": ["id", "label"]}},
     "lines": {"type": "array", "items": {"type": "object", "properties": {
-        "beat": {"type": "integer"}, "text": {"type": "string"}, "gloss": {"type": "string"}}, "required": ["beat", "text", "gloss"]}}},
-    "required": ["cast", "lines"]}
+        "beat": {"type": "integer"}, "text": {"type": "string"}, "gloss": {"type": "string"}}, "required": ["beat", "text", "gloss"]}},
+    "hook": {"type": "string"}},
+    "required": ["cast", "hook", "lines"]}
 CHECK_SCHEMA = {"type": "object", "properties": {"issues": {"type": "array", "items": {"type": "object", "properties": {
     "beat": {"type": "integer"}, "claim": {"type": "string"}, "problem": {"type": "string"}}, "required": ["beat", "claim", "problem"]}}},
     "required": ["issues"]}
@@ -326,8 +336,8 @@ def _plan_prompt(analysis: dict, duration: float, target: float, n_beats: int, f
 
 
 def _script_prompt(analysis: dict, beats: list[dict], names: dict, cps: float) -> str:
-    rows = [{"beat": b["beat"], "role": b.get("role"), "seconds": round(b["end"] - b["start"], 1),
-             "target_chars": int((b["end"] - b["start"]) * cps), "evidence": b.get("evidence"), "point": b.get("point")} for b in beats]
+    rows = [{"beat": b["beat"], "role": b.get("role"), "target_chars": int(BEAT_SECONDS * cps),
+             "evidence": b.get("evidence"), "point": b.get("point")} for b in beats]
     return (
         "Write the Burmese narration for a story-recap video. First fill `cast`: for EVERY character id, the one Burmese way the narration "
         "calls them (a NAME below if given, else the notes' label_my, else a short unique description such as အစ်မဖြစ်သူ / ညီမလေး / "
@@ -335,6 +345,11 @@ def _script_prompt(analysis: dict, beats: list[dict], names: dict, cps: float) -
         "'another woman' when two women are on screen. Then one line per beat, written from the WHOLE plan so the story flows from line "
         "to line. Each line is spoken over that beat's footage; aim for about `target_chars` characters (the voice plays fast, so a "
         "line that is much shorter leaves the picture without narration).\n"
+        "Also write `hook`: ONE short spoken Burmese opening sentence (about 40-70 characters) that is said BEFORE the first line, written "
+        "after reading the whole story: tease what is at stake or how far things will go (a secret, a danger, a deal that changes their "
+        "lives, who will fall for whom), without giving the ending away, and ONLY with facts from the notes. No greeting. Examples of the "
+        "shape (not the content): 'ဒီညစာစားပွဲက သူတို့ဘဝကို တစ်ခါတည်း ပြောင်းလဲသွားစေမယ်ဆိုတာ ဘယ်သူမှ မသိခဲ့ကြဘူး။' / "
+        "'ငွေသန်းချီ ကမ်းလှမ်းချက်တစ်ခုနောက်မှာ ဘာတွေ ဖုံးကွယ်ထားလဲ။'\n"
         f"STYLE:\n{STYLE_NOTE}\n\nNAMES (use exactly these; ids map to the characters in the notes):\n{_names_text(names)}\n\n"
         "For every line also give `gloss`: a short English meaning of the line (for the editor to check).\n\n"
         "STORY NOTES:\n" + json.dumps({"characters": analysis.get("characters"), "story": analysis.get("story")}, ensure_ascii=False)
@@ -480,7 +495,8 @@ class FakeLLM:
                   "gloss": f"line {b['beat']}"} for b in beats]
         if lines:
             lines[-1]["text"] += " C2 ကတော့"      # a spoken id, replaced by the cast label without a request
-        return {"cast": [{"id": "C1", "label": "အစ်မဖြစ်သူ"}, {"id": "C2", "label": "သူဌေးသား"}], "lines": lines}
+        return {"cast": [{"id": "C1", "label": "အစ်မဖြစ်သူ"}, {"id": "C2", "label": "သူဌေးသား"}], "lines": lines,
+                "hook": "ဒီညက သူတို့ဘဝကို ပြောင်းလဲသွားစေမယ်။"}
 
     def check(self, lines, beats, analysis):
         self.requests += 1
@@ -636,8 +652,13 @@ class StoryRun:
         got = {int(l["beat"]): l for l in answer["lines"] if str(l.get("text", "")).strip()}
         lines = [{"beat": b["beat"], "text": got[b["beat"]]["text"].strip(), "gloss": got[b["beat"]].get("gloss", "")}
                  for b in beats if b["beat"] in got]
+        hook = " ".join(str(answer.get("hook") or "").split())
+        if hook and lines:      # said before the first line, over the first beat's footage (the edit extends it)
+            lines[0]["text"] = f"{hook} {lines[0]['text']}"
+            lines[0]["gloss"] = "[hook] " + lines[0]["gloss"]
         missing = [b["beat"] for b in beats if b["beat"] not in got]
-        return {"lines": lines, "missing_beats": missing, "cast": cast_labels(analysis, answer.get("cast"), self.names), "cps": round(cps, 1)}
+        return {"lines": lines, "missing_beats": missing, "cast": cast_labels(analysis, answer.get("cast"), self.names), "cps": round(cps, 1),
+                "hook": hook}
 
     def check(self, analysis: dict, plan: dict, script: dict) -> dict:
         beats = {b["beat"]: b for b in plan["beats"]}
@@ -685,16 +706,19 @@ class StoryRun:
         beats = {b["beat"]: b for b in plan["beats"]}
         lines = [dict(l) for l in voiced["lines"]]
         report = []
+        order = [beats[l["beat"]] for l in lines]
+        duration = max((b["end"] for b in plan["beats"]), default=0.0)
         for r in range(FIT_ROUNDS):
             items = []
             for k, l in enumerate(lines):
-                b = beats[l["beat"]]
-                slot = b["end"] - b["start"]
+                b = order[k]
                 eff = l["seconds"] / self.tempo + LINE_GAP
-                if abs(eff - slot) / slot > FIT_MISS:
-                    items.append({"id": k, "source": b.get("evidence", ""), "current": l["text"],
-                                  "mode": "shorten" if eff > slot else "lengthen",
-                                  "target_chars": max(6, int(len(l["text"]) * slot / eff))})
+                room = fit_room(order, k, duration)
+                # Story mode: a SHORT line is fine (the edit trims its footage, no dead air, no padding: runs 2-3 padded 20 of 22 lines).
+                # Only a line the edit cannot hold (all free footage around it at the slowest speed + the 1 s freeze) is shortened.
+                if eff > room * (1 + FIT_MISS):
+                    items.append({"id": k, "source": b.get("evidence", ""), "current": l["text"], "mode": "shorten",
+                                  "target_chars": max(6, int(len(l["text"]) * room / eff))})
             report.append({"round": r, "missed": [{"line": it["id"], "mode": it["mode"]} for it in items]})
             if not items:
                 break
@@ -725,6 +749,7 @@ class StoryRun:
         fx = dict(blur_subtitles=True, captions=True, caption_phrases=True, out_size=pipeline._out_size("original", info, self.resolution))
         try:
             found = detect_text_regions(self.clip, prep["duration"])
+            fx["watermark_rects"] = [to_pixels(r, info["width"], info["height"], 0.01, 0.005) for r in found.get("watermarks", [])]
             if found["subtitle"]:
                 fx["subtitle_rect"] = to_pixels(found["subtitle"], info["width"], info["height"])
                 if found.get("line_height"):
@@ -733,7 +758,7 @@ class StoryRun:
                     wins = subtitle_windows(self.clip, prep["duration"], found["subtitle"])
                     if wins is not None:
                         fx["subtitle_windows"] = wins
-            self.log(f"  source subtitles: {found['subtitle']}")
+            self.log(f"  source subtitles: {found['subtitle']}, watermarks blurred: {len(fx['watermark_rects'])}")
         except Exception as exc:
             self.log(f"  subtitle detection failed ({exc}); no blur")
         segments = [{"start": s.src_start, "translated_text": l["text"], "audio_path": l["path"], "audio_dur": l["seconds"]}
@@ -757,7 +782,7 @@ class StoryRun:
                 "chars_per_second_speech": round(chars / max(speech, 0.1), 1), "chars_per_second_video": round(chars / max(total, 0.1), 1),
                 "reference_chars_per_second": REFERENCE_CPS, "max_gap": max(gaps, default=0.0),
                 "sped_up_picture": sum(1 for s in scenes if s.video_speed > 1.001), "slowed_picture": sum(1 for s in scenes if s.video_speed < 0.999),
-                "frozen": sum(1 for s in scenes if s.freeze > 0.01), "subtitle_blur": bool(fx.get("subtitle_rect")),
+                "frozen": sum(1 for s in scenes if s.freeze > 0.01), "subtitle_blur": bool(fx.get("subtitle_rect")), "watermarks_blurred": len(fx.get("watermark_rects", [])),
                 "captions_one_line": sum(1 for c in res["cues"] if fits(c[2])), "longest_caption_s": round(max((b - a for a, b, _ in res["cues"]), default=0), 2)}
 
     def write_script_md(self, plan: dict, lines: list[dict], title: str = "Script"):

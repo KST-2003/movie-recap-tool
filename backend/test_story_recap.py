@@ -93,6 +93,11 @@ ok(s.replace_ids(ln, lab) == 2 and ln[0]["text"].startswith("ကျော်က�
 lw = s.latin_words([{"beat": 0, "text": "etiquette သင်တန်း 6 လ"}, {"beat": 1, "text": "၆ လ သင်တန်း"}])
 ok(len(lw) == 1 and lw[0]["claim"] == "etiquette", "English words in a Burmese line are flagged (digits are fine)")
 
+# ---------- fit: only lines the edit cannot hold are shortened ----------
+fb = [{"start": 0.0, "end": 3.0}, {"start": 5.0, "end": 8.0}, {"start": 8.0, "end": 10.0}]
+ok(abs(s.fit_room(fb, 0, 20) - (5.0 / 0.85 + 1)) < 0.01, "room of a line = free footage up to its neighbours / slowest speed + 1 s freeze")
+ok(abs(s.fit_room(fb, 2, 20) - (12.0 / 0.85 + 1)) < 0.01, "the last line may use the rest of the clip")
+
 # ---------- phrase captions ----------
 line = "ဒီည သူမ အိမ်ပြန်လာတယ်။ ဒါပေမဲ့ တံခါးက ပွင့်နေပြီး အထဲမှာ တစ်ယောက်ယောက် စောင့်နေတာကို သူမ မသိသေးပါဘူး။"
 ph = r.split_phrases(line, 7.0)
@@ -168,6 +173,11 @@ for f in ("prepare.json", "analysis.json", "plan.json", "script.json", "script.m
 ok(set(run.times) == set(s.STEPS), "first run did every step")
 chk = json.load(open(f"{outdir}/check.json"))
 ok(len(chk["rounds"]) == 2 and chk["rounds"][0]["issues"] and not chk["doubtful"], "fact check: flagged line rewritten, second round clean")
+sj = json.load(open(f"{outdir}/script.json"))
+ok(sj["hook"] and sj["lines"][0]["text"].startswith(sj["hook"]) and sj["lines"][0]["gloss"].startswith("[hook]"),
+   "the hook is said before the first line")
+fj = json.load(open(f"{outdir}/fit.json"))
+ok(all(m["mode"] == "shorten" for r_ in fj["rounds"] for m in r_["missed"]), "the fit never pads a short line (shorten only)")
 ok(chk["ids_replaced"] == 1 and "C2" not in json.dumps(chk["lines"], ensure_ascii=False), "the spoken id in the script was replaced by its label")
 ok(json.load(open(f"{outdir}/script.json"))["cast"]["C2"] == "သူဌေးသား", "script.json keeps the cast labels")
 rj = json.load(open(f"{outdir}/render.json"))
