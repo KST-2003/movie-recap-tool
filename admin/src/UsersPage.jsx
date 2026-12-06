@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
-import { Search, Plus, ShieldCheck, Pencil, Copy, KeyRound, Monitor, Trash2, Gift } from 'lucide-react';
+import { Search, Plus, ShieldCheck, Pencil, Copy, KeyRound, Monitor, Trash2, Gift, Eye } from 'lucide-react';
 import { useI18n } from './i18n.jsx';
+import UserDetail from './UserDetail.jsx';
 import { errText, fmtTime, Card, btnPrimary, btnGhost, field, Toggle, Pager, Sheet, useApi, ErrorBox } from './ui.jsx';
 
 const STATUS_STYLE = {
@@ -414,6 +415,7 @@ export default function UsersPage({ me, superadmin, openJobsFor }) {
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState(undefined); // undefined = closed, null = new user, object = edit
+  const [detail, setDetail] = useState(null);   // the account whose detail page is open
   const [creds, setCreds] = useState(null);
   const { data, error, loading, reload } = useApi(`/api/admin/users?q=${encodeURIComponent(query)}&page=${page}&status=${status}`, { every: 15000 });
 
@@ -461,7 +463,7 @@ export default function UsersPage({ me, superadmin, openJobsFor }) {
           <tbody className="divide-y divide-violet-100">
             {items.map((u) => (
               <tr key={u.id} className="hover:bg-violet-50/40">
-                <td className="px-4 py-3"><div className="flex flex-wrap items-center gap-2"><span className="break-all">{u.email}</span><Tags u={u} /></div>
+                <td className="px-4 py-3"><div className="flex flex-wrap items-center gap-2"><button type="button" className="break-all text-left font-medium text-violet-700 hover:underline" onClick={() => setDetail(u)}>{u.email}</button><Tags u={u} /></div>
                   {u.status_reason && u.status !== 'active' && <p className="mt-0.5 text-[11px] text-ink-faint">{u.status_reason}</p>}</td>
                 <td className="px-4 py-3 text-ink-soft"><div>{devLabel(u)}</div><div className="text-[11px] text-ink-faint">{tr('devices')} {limitLabel(u)}</div></td>
                 <td className="px-4 py-3 text-ink-soft">{u.last_ip || '–'}</td>
@@ -469,6 +471,7 @@ export default function UsersPage({ me, superadmin, openJobsFor }) {
                 <td className="px-4 py-3 text-ink-soft"><div>{usage(u)}</div>{bar(pct(u))}</td>
                 <td className="px-4 py-3 text-ink-soft"><div>{monthUsage(u)}</div>{bar(monthPct(u))}</td>
                 <td className="px-4 py-3"><div className="flex justify-end gap-2">
+                  <button className={btnGhost} onClick={() => setDetail(u)}><Eye size={14} />{tr('Details')}</button>
                   <button className={btnGhost} onClick={() => openJobsFor(u)}>{tr('Videos')}</button>
                   <button className={btnGhost} onClick={() => setEditing(u)}><Pencil size={14} />{tr('Manage')}</button>
                 </div></td>
@@ -480,7 +483,7 @@ export default function UsersPage({ me, superadmin, openJobsFor }) {
           {items.map((u) => (
             <li key={u.id} className="p-4">
               <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0"><div className="break-all text-sm font-medium">{u.email}</div><div className="mt-1 flex flex-wrap gap-1.5"><Tags u={u} /></div></div>
+                <div className="min-w-0"><button type="button" className="break-all text-left text-sm font-medium text-violet-700" onClick={() => setDetail(u)}>{u.email}</button><div className="mt-1 flex flex-wrap gap-1.5"><Tags u={u} /></div></div>
                 <button className={btnGhost} onClick={() => setEditing(u)} aria-label={tr('Manage')}><Pencil size={14} /></button>
               </div>
               <div className="mt-2 space-y-1 text-xs text-ink-soft">
@@ -489,7 +492,7 @@ export default function UsersPage({ me, superadmin, openJobsFor }) {
               </div>
               <div className="mt-2 flex items-end justify-between text-xs text-ink-soft">
                 <div>{tr('Today')} {usage(u)}{bar(pct(u))}<div className="mt-1">{tr('This month')} {monthUsage(u)}</div></div>
-                <button className="underline" onClick={() => openJobsFor(u)}>{tr('Videos')}</button>
+                <span className="flex gap-3"><button className="underline" onClick={() => setDetail(u)}>{tr('Details')}</button><button className="underline" onClick={() => openJobsFor(u)}>{tr('Videos')}</button></span>
               </div>
             </li>
           ))}
@@ -501,6 +504,8 @@ export default function UsersPage({ me, superadmin, openJobsFor }) {
         onCreated={(u) => { setEditing(undefined); setCreds({ username: u.email, password: u.password, expires: u.expires_at }); reload(); }} />}
       {editing && <EditSheet key={editing.id} user={editing} me={me} superadmin={superadmin} defaultMinutes={data?.default_daily_minutes} defaultMonthly={data?.default_monthly_minutes} onClose={() => { setEditing(undefined); reload(); }} onSaved={() => { setEditing(undefined); reload(); }}
         onCredentials={(c) => { setEditing(undefined); setCreds(c); reload(); }} />}
+      {detail && <UserDetail id={detail.id} superadmin={superadmin} onClose={() => setDetail(null)}
+        onManage={() => { const u = detail; setDetail(null); setEditing(u); }} onAllVideos={() => { const u = detail; setDetail(null); openJobsFor(u); }} />}
       {creds && <Credentials username={creds.username} password={creds.password} expires={creds.expires} onClose={() => setCreds(null)} />}
     </div>
   );

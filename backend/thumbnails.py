@@ -761,6 +761,8 @@ def create(video: UploadFile = File(...), caption: str = Form(""), auto_caption:
            user: User = Depends(auth.current_user)):
     if S.maintenance():
         raise HTTPException(status_code=503, detail="We're temporarily not accepting new work. Please try again later.")
+    if S.upload_pause():
+        raise HTTPException(status_code=503, detail=S.UPLOAD_PAUSED)
     if not can_draw():
         raise HTTPException(status_code=503, detail=UNAVAILABLE)
     wish = " ".join((prompt or "").split())[:300]

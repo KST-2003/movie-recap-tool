@@ -19,6 +19,11 @@ export default function Overview({ go }) {
           <TriangleAlert size={16} className="flex-shrink-0" /> {tr('Maintenance mode is ON: new videos are refused. Tap to change.')}
         </button>
       )}
+      {data.upload_pause && !data.maintenance && (
+        <button onClick={() => go('settings')} className="flex w-full items-center gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 text-left text-sm text-amber-700">
+          <TriangleAlert size={16} className="flex-shrink-0" /> {tr('Uploads are paused: users see the maintenance notice and cannot start new videos. Tap to change.')}
+        </button>
+      )}
       {(data.alerts || []).map((a) => (
         <button key={a.kind} onClick={() => go('settings')} className="flex w-full items-start gap-2 rounded-2xl border border-red-500/30 bg-red-500/10 p-3 text-left text-sm text-rose-600">
           <TriangleAlert size={16} className="mt-0.5 flex-shrink-0" />

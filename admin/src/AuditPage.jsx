@@ -54,6 +54,7 @@ function describe(tr, e) {
       else if (k === 'password_reset') lines.push(tr('Password reset'));
       else if (k === 'referral_code') lines.push(tr('Referral code') + `: ${v.from || '–'} → ${v.to || '–'}`);
       else if (k === 'maintenance') lines.push(v.to ? tr('Maintenance mode turned on') : tr('Maintenance mode turned off'));
+      else if (k === 'upload_pause') lines.push(v.to ? tr('Uploads paused') : tr('Uploads opened again'));
       else if (k === 'global_daily_minutes') lines.push(tr('Global daily ceiling: {from} → {to} min', { from: v.from, to: v.to }));
       else lines.push(`${k}: ${JSON.stringify(v)}`);
     }

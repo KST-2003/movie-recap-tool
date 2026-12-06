@@ -1004,6 +1004,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   // Handle Form Submission
   const handleGenerateRecap = async (e) => {
     e.preventDefault();
+    if (uploadPause) return;
     if (!videoFile) {
       setStep(1);
       alert(tr('Please select a video file.'));
@@ -1389,6 +1390,8 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
 
   // the admin turned maintenance mode on: the Create page shows a notice instead of the form (a video in progress or just finished stays on screen)
   const maintenance = !!queue?.maintenance && !loading && !resultVideoUrl;
+  // the lighter switch (admin "Pause uploads"): the whole app stays open, only new videos cannot be started (notice + Generate off)
+  const uploadPause = !!queue?.upload_pause && !queue?.maintenance;
 
   const makeInvite = async () => { const { data } = await axios.post(`${API_BASE}/api/referral/mine`); setAccount((a) => (a ? { ...a, my_invite: data } : a)); };
   return (
@@ -1419,6 +1422,12 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       <div ref={createPageRef} className={view === 'create' && !maintenance ? '' : 'hidden'}>
       {/* top banner: our own "What are we recapping today?" card first, then the pictures the admin posted (Posts), swiped sideways.
           Every slide is 16:9, the shape the admin uploads. */}
+      {uploadPause && (
+        <div className="max-w-3xl mx-auto mb-4 flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 animate-rise" data-testid="upload-pause">
+          <img src="/recat-maintenance.webp" alt="" aria-hidden="true" draggable={false} className="h-14 w-14 shrink-0 select-none object-contain" />
+          <span className="min-w-0"><b className="block text-sm">{tr('Under Maintenance')}</b><span className="text-sm">{tr('Please try again later.')}</span></span>
+        </div>
+      )}
       <PlanEndNotice account={account} className="max-w-3xl mx-auto mb-4" />
       {(() => {   // Free plan: videos need the user's own working Gemini key (user_keys.py); say so before they set up a video
         const k = account?.gemini_key;
@@ -2021,11 +2030,11 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
           ) : (<>
           <button
             type="submit"
-            disabled={loading || blockedSeconds > 0}
+            disabled={loading || blockedSeconds > 0 || uploadPause}
             className="btn-candy animate-shimmer w-full py-4 font-bold rounded-2xl shadow-pop hover:-translate-y-0.5 disabled:opacity-50 cursor-pointer text-white"
           >
-            {loading ? tr('⚡ Processing…') : tr('✨ Generate video')}
-            {!loading && estCredits != null && (
+            {loading ? tr('⚡ Processing…') : uploadPause ? tr('Under Maintenance') : tr('✨ Generate video')}
+            {!loading && !uploadPause && estCredits != null && (
               <span data-testid="est-credits" className="ml-1.5 font-semibold opacity-90">
                 ({(useLong ? longCredits : estCredits) > 0 ? tr('est. {n} credits').replace('{n}', (useLong ? longCredits : estCredits).toLocaleString(undefined, { maximumFractionDigits: 1 })) : tr('free')})
               </span>

@@ -187,6 +187,9 @@ def add_clone(request: Request, audio: UploadFile = File(...), name: str = Form(
     import voxcpm_tts
     if plans.is_shared(user):
         raise HTTPException(status_code=403, detail=plans.NEEDS_PLUS)
+    from admin import settings as _rs
+    if _rs.uploads_closed():
+        raise HTTPException(status_code=503, detail=_rs.UPLOAD_PAUSED)
     if not consent:
         raise HTTPException(status_code=400, detail=CONSENT_NEEDED)
     name = " ".join((name or "").split())[:60]

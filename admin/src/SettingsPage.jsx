@@ -54,6 +54,13 @@ export default function SettingsPage() {
           </div>
         )}
       </Card>
+      <Card title={tr('Pause uploads only')}>
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm text-ink-soft">{tr('Lighter than maintenance mode: the app stays open (Library, editor, Profile...), users only see an "Under Maintenance. Please try again later." notice and cannot start new videos, thumbnails or voice clones until you turn it off. Running videos finish.')}</p>
+          <Toggle checked={!!data.upload_pause} disabled={busy || data.maintenance} onChange={(v) => save({ upload_pause: v }, v ? tr('Uploads are paused.') : tr('Uploads are open again.'))} />
+        </div>
+        {data.maintenance && <p className="mt-2 text-xs text-ink-faint">{tr('Maintenance mode is on, so uploads are stopped anyway.')}</p>}
+      </Card>
       <Card title={tr('Global daily ceiling (minutes of video, all users)')}>
         <p className="mb-3 text-sm text-ink-soft">{tr("Protects the API bill: once today's total reaches this, new videos are refused. 0 = unlimited.")}</p>
         <div className="flex gap-2">

@@ -26,6 +26,20 @@ def maintenance() -> bool:
     return MAINTENANCE_MODE if value is None else bool(value)
 
 
+# Upload pause (owner, 2026-12-06): a lighter switch than maintenance. The app stays fully usable (Library, editor, Profile...), only NEW
+# uploads are refused (videos, links, thumbnails, voice clones) and the Create page shows an "Under maintenance" notice.
+UPLOAD_PAUSED = "Under maintenance. Please try again later."
+
+
+def upload_pause() -> bool:
+    return bool(_load().get("upload_pause"))
+
+
+def uploads_closed() -> bool:
+    """True while either switch stops new uploads."""
+    return maintenance() or upload_pause()
+
+
 def global_daily_minutes() -> float:
     value = _load().get("global_daily_minutes")
     return GLOBAL_DAILY_MINUTES if value is None else float(value)
@@ -224,7 +238,7 @@ def update(**changes) -> dict:
 
 
 def view() -> dict:
-    return {"maintenance": maintenance(), "global_daily_minutes": global_daily_minutes(), "budget_enabled": budget_enabled(),
+    return {"maintenance": maintenance(), "upload_pause": upload_pause(), "global_daily_minutes": global_daily_minutes(), "budget_enabled": budget_enabled(),
             "budget_thb": _load().get("budget_thb"), "budget_set_at": budget_set_at(), "cost_per_minute_thb": cost_per_minute_thb(), "cost_per_minute_standard_thb": cost_per_minute_standard_thb(),
             "min_free_minutes": min_free_minutes(), "usd_thb": usd_thb(),
             "keep_result_days": keep_result_days(), "keep_source_days": keep_source_days(), "video_crf": video_crf(),

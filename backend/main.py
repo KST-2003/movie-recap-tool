@@ -846,6 +846,8 @@ def link_fetch_video(body: LinkBody, user: User = Depends(auth.current_user)):
     it for the preview / on-device render and sends `link_id` with POST /api/jobs."""
     if runtime_settings.maintenance():
         raise HTTPException(status_code=503, detail="We're temporarily not accepting new videos. Please try again later.")
+    if runtime_settings.upload_pause() and not runtime_settings.maintenance():
+        raise HTTPException(status_code=503, detail=runtime_settings.UPLOAD_PAUSED)
     now = time.time()
     calls = [t for t in _link_calls.get(user.id, []) if now - t < 60]
     if len(calls) >= LINK_FETCHES_PER_MINUTE:
@@ -989,6 +991,8 @@ def create_job(
             return {"job_id": known}
     if runtime_settings.maintenance():
         raise HTTPException(status_code=503, detail="We're temporarily not accepting new videos. Please try again later.")
+    if runtime_settings.upload_pause() and not long_id:   # parts of a Long video already started may finish uploading
+        raise HTTPException(status_code=503, detail=runtime_settings.UPLOAD_PAUSED)
     linked = link_fetch.path_of(UPLOAD_DIR, user.id, link_id) if link_id else None
     if link_id and not linked:
         raise HTTPException(status_code=400, detail="The video from the link is no longer kept. Please paste the link again.")
@@ -1447,7 +1451,8 @@ def queue_status(seconds: float | None = None, user: User = Depends(auth.current
     waiting = max(queued + running - WORKERS + 1, 0)
     wait = int(waiting * avg / WORKERS)
     return {"busy": wait >= 60, "wait_seconds": wait, "queued": queued, "running": running,
-            "maintenance": bool(runtime_settings.maintenance()),   # the Create page then shows "Under maintenance" instead of the form
+            "maintenance": bool(runtime_settings.maintenance()),
+            "upload_pause": bool(runtime_settings.upload_pause()),   # the Create page shows an "Under maintenance" notice and Generate is off   # the Create page then shows "Under maintenance" instead of the form
             "premium_busy": premium_busy(seconds)}   # High quality voice full for a video this long: the app disables that choice
 
 

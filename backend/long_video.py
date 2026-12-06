@@ -88,6 +88,9 @@ def create(body: NewLong, user: User = Depends(auth.current_user)):
     """Start a Long video: returns how the app must cut it. Nothing is charged here (every part is charged when it is uploaded)."""
     if not allowed(user):
         raise HTTPException(status_code=403, detail=PRO_ONLY)
+    from admin import settings as _rs
+    if _rs.uploads_closed():
+        raise HTTPException(status_code=503, detail=_rs.UPLOAD_PAUSED)
     if body.mode not in ("recap", "full") or body.output not in ("dub", "subtitles") or body.voice_quality not in ("standard", "premium"):
         raise HTTPException(status_code=400, detail="Unknown mode, output or voice quality.")
     kind = _kind(body)

@@ -199,6 +199,7 @@ def overview(days: int = 14, viewer: User = Depends(require_admin)):
         "minutes_today": round(minutes_today, 1),
         "global_daily_minutes": cap,
         "maintenance": runtime_settings.maintenance(),
+        "upload_pause": runtime_settings.upload_pause(),
         "capacity": capacity_status, "alerts": alerts.active(),
         "series": [{"day": d, "jobs": v["jobs"], "errors": v["errors"], "minutes": round(v["minutes"], 1)} for d, v in series.items()],
     }
@@ -292,6 +293,105 @@ def list_users(q: str = "", page: int = 1, per_page: int = 25, status: str = "",
             "items": [_user_row(u, float(used.get(u.id, 0.0)), float(month_used.get(u.id, 0.0)), devices.get(u.id),
                                 referrals.visible_to(viewer, refs.get(u.id))) for u in users],
             "default_daily_minutes": DEFAULT_DAILY_MINUTES, "default_monthly_minutes": DEFAULT_MONTHLY_MINUTES, "statuses": list(USER_STATUSES)}
+
+
+MMT = timedelta(hours=6, minutes=30)   # times in the user detail are shown in Myanmar time (users are in Myanmar)
+
+
+@router.get("/users/{user_id}/detail")
+def user_detail(user_id: int, viewer: User = Depends(require_admin)):
+    """Everything about one account on one page (owner, 2026-12-06): the account row, credits, what it made (videos by kind,
+    thumbnails, Long videos, voice clones), money paid, and WHEN it is used (per day, hour of day and weekday in Myanmar time)."""
+    from db import LongVideo, Thumbnail, VoiceClone
+    now = utcnow()
+    with Session() as s:
+        u = s.get(User, user_id)
+        if not u or (u.is_superadmin and not viewer.is_superadmin):
+            raise HTTPException(status_code=404, detail="User not found.")
+        devices = s.execute(select(UserDevice).where(UserDevice.user_id == u.id)).scalars().all()
+        refs = referrals.info_map(s, [u])
+        row = _user_row(u, used_seconds_today(s, u.id), used_seconds_month(s, u.id), devices, referrals.visible_to(viewer, refs.get(u.id)))
+        jobs = s.execute(select(Job).where(Job.user_id == u.id).order_by(Job.created_at)).scalars().all()
+        thumbs = s.execute(select(Thumbnail).where(Thumbnail.user_id == u.id)).scalars().all()
+        longs = s.execute(select(LongVideo).where(LongVideo.user_id == u.id)).scalars().all()
+        clones = s.execute(select(VoiceClone).where(VoiceClone.user_id == u.id)).scalars().all()
+        topups = s.execute(select(TopupRequest).where(TopupRequest.user_id == u.id).order_by(TopupRequest.created_at.desc())).scalars().all()
+        audit = s.execute(select(AuditLog).where(AuditLog.target_type == "user", AuditLog.target_id == str(u.id))
+                          .order_by(AuditLog.created_at.desc()).limit(15)).scalars().all()
+    table, rate = usage_log.prices(), runtime_settings.usd_thb()
+    aware = lambda t: t.replace(tzinfo=timezone.utc) if t and t.tzinfo is None else t
+    by_status, by_kind, by_voice = {}, {}, {}
+    days, hours, weekdays = {}, [0] * 24, [0] * 7
+    video_s = credits_s = cost = runs = 0.0
+    n_runs = 0
+    month0, day0 = month_start(), _day_start()
+    month_credits = today_credits = 0.0
+    for j in jobs:
+        p, d = j.params or {}, j.data or {}
+        by_status[j.status] = by_status.get(j.status, 0) + 1
+        kind = "edit" if p.get("edit") else ("subtitles" if p.get("output") == "subtitles" else (p.get("mode") or "recap"))
+        by_kind[kind] = by_kind.get(kind, 0) + 1
+        voice = p.get("voice_quality") or "premium"
+        if p.get("output") != "subtitles":
+            by_voice[voice] = by_voice.get(voice, 0) + 1
+        c = ((j.charged_seconds or 0) + (j.credit_seconds or 0)) / 60
+        credits_s += c
+        created = aware(j.created_at)
+        if created and created >= month0:
+            month_credits += c
+        if created and created >= day0:
+            today_credits += c
+        vs = credits.video_seconds(j) if j.status == "done" else 0.0
+        video_s += vs
+        if d.get("usage"):
+            cost += usage_log.cost_thb(d["usage"], table, rate)["thb"]
+        if j.status == "done" and d.get("run_seconds"):
+            runs += float(d["run_seconds"]); n_runs += 1
+        if created:
+            local = created + MMT
+            key = local.date().isoformat()
+            day = days.setdefault(key, {"videos": 0, "minutes": 0.0, "credits": 0.0})
+            day["videos"] += 1; day["minutes"] += vs / 60; day["credits"] += c
+            hours[local.hour] += 1
+            weekdays[local.weekday()] += 1
+    for t in thumbs:   # thumbnails count in the activity too
+        created = aware(t.created_at)
+        c = ((t.charged_seconds or 0) + (t.credit_seconds or 0)) / 60
+        credits_s += c
+        if created:
+            local = created + MMT
+            hours[local.hour] += 1; weekdays[local.weekday()] += 1
+            day = days.setdefault(local.date().isoformat(), {"videos": 0, "minutes": 0.0, "credits": 0.0})
+            day["credits"] += c
+            if created >= month0: month_credits += c
+            if created >= day0: today_credits += c
+    today_local = (now + MMT).date()
+    series = []
+    for i in range(29, -1, -1):
+        key = (today_local - timedelta(days=i)).isoformat()
+        v = days.get(key, {"videos": 0, "minutes": 0.0, "credits": 0.0})
+        series.append({"day": key, "videos": v["videos"], "minutes": round(v["minutes"], 1), "credits": round(v["credits"], 1)})
+    approved = [t for t in topups if t.status == "approved"]
+    first = aware(jobs[0].created_at) if jobs else None
+    last = aware(jobs[-1].created_at) if jobs else None
+    return {
+        "user": row,
+        "credits": {"bought_left": row.get("credit_minutes"), "used_total": round(credits_s, 1), "used_month": round(month_credits, 1),
+                    "used_today": round(today_credits, 1), "daily_limit": u.daily_minutes, "monthly_limit": u.monthly_minutes},
+        "videos": {"total": len(jobs), "by_status": by_status, "by_kind": by_kind, "by_voice": by_voice,
+                   "video_minutes": round(video_s / 60, 1), "avg_run_seconds": round(runs / n_runs) if n_runs else None,
+                   "first_at": _iso(first), "last_at": _iso(last), "active_days": len([k for k, v in days.items() if v["videos"]])},
+        "thumbnails": {"total": len(thumbs), "done": sum(1 for t in thumbs if t.status == "done")},
+        "long_videos": {"total": len(longs), "done": sum(1 for x in longs if x.status == "done")},
+        "voice_clones": [{"name": c.name, "gender": c.gender, "status": c.status} for c in clones],
+        "money": {"cost_thb": round(cost, 2) if viewer.is_superadmin else None,   # our API cost: owner only
+                  "paid_thb": round(sum(t.amount_thb or 0 for t in approved), 2), "topups": len(approved),
+                  "credits_bought": sum(t.minutes or 0 for t in approved), "pending_topups": sum(1 for t in topups if t.status == "pending")},
+        "activity": {"days": series, "hours": hours, "weekdays": weekdays, "timezone": "Myanmar time, UTC+6:30"},
+        "devices": [{"name": d.name, "browser": d.browser, "os": d.os, "ip": d.ip, "first_seen": _iso(d.first_seen), "last_seen": _iso(d.last_seen)}
+                    for d in sorted(devices, key=lambda d: d.last_seen or d.first_seen, reverse=True)],
+        "audit": [{"at": _iso(a.created_at), "by": a.admin_email, "action": a.action, "details": a.details} for a in audit],
+    }
 
 
 class NewUser(BaseModel):
@@ -928,6 +1028,7 @@ def get_settings():
 
 class SettingsPatch(BaseModel):
     maintenance: bool | None = None
+    upload_pause: bool | None = None   # only new uploads stop (the app stays open); see settings.upload_pause
     global_daily_minutes: float | None = Field(None, ge=0, le=10_000_000)   # 0 = unlimited
     budget_enabled: bool | None = None
     budget_thb: float | None = Field(None, ge=0, le=100_000_000)             # what is left in the Google billing account

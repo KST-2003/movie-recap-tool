@@ -1505,6 +1505,7 @@ render time of a 10-min auto-zoom video.
 
 ## 8. Changelog
 
+- 2026-12-06: admin user **Details** page (`GET /api/admin/users/{id}/detail`, `admin/src/UserDetail.jsx`: credits, videos by kind / voice / result, minutes made, thumbnails, Long videos, voice clones, top-ups paid, API cost for the superadmin, 30-day chart, hour-of-day + weekday charts in Myanmar time, latest videos, devices, admin changes). Second switch **Pause uploads only** (settings `upload_pause`, superadmin): the app stays open, the Create page shows an Under Maintenance notice and Generate is off; new videos (parts of a Long video already started may finish), links, thumbnails, voice clones and Long video starts answer 503 "Under maintenance. Please try again later."; editor re-renders keep working. The old switch (full maintenance page) is unchanged. Test: `test_user_detail.py`.
 - 2026-12-06: "My videos" renamed **Library** (menu "My library", tab "Library", Burmese ဖန်တီးမှုများ); it has tabs Videos (incl. Long videos) | Thumbnails. My Thumbnails moved out of Profile; Tools' "saved" link opens Library > Thumbnails.
 - 2026-12-06: Story Recap as a third mode in step 3 (branch feature/story-recap-app): Gemini watches the clip and narrates it with a Nara voice; server render, no editor.
 - 2026-12-06: every visible checkbox is 20 px and never shrinks (`index.css` in both apps); Voice Clone row puts its buttons on their own line on phones.

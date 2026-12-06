@@ -203,6 +203,7 @@ const MY = {
   'Story recap': 'ဇာတ်လမ်း အနှစ်ချုပ်',
   'AI watches the clip and tells its story': 'AI က ဗီဒီယိုကို ကြည့်ပြီး ဇာတ်လမ်းကို ပြန်ပြောပေးသည်',
   'For a raw drama or film clip: the AI watches the whole clip, picks the key moments and tells the story in Burmese with Burmese subtitles. The narrator is one of Hla Hla, Nwe Nwe, Zayar or Kaung.': 'ဒရာမာ သို့မဟုတ် ရုပ်ရှင် ဗီဒီယိုအတွက်- AI က ဗီဒီယိုတစ်ခုလုံးကို ကြည့်ပြီး အရေးကြီးသော အခန်းများကို ရွေးကာ ဇာတ်လမ်းကို မြန်မာလို စာတန်းထိုးနှင့်အတူ ပြန်ပြောပေးပါသည်။ ဇာတ်ကြောင်းပြောသူမှာ လှလှ၊ နွယ်နွယ်၊ ဇေယျာ သို့မဟုတ် ကောင်း ဖြစ်ပါသည်။',
+  'Under maintenance. Please try again later.': 'ပြုပြင်ထိန်းသိမ်းနေဆဲ ဖြစ်ပါသည်။ နောက်မှ ထပ်ကြိုးစားပါ။',
   'Recap length': 'အနှစ်ချုပ် အရှည်',
   'About {m} min': 'ခန့်မှန်း {m} မိနစ်',
   'Made on our server (a few minutes). It cannot be changed in the editor afterwards.': 'ကျွန်ုပ်တို့ server တွင် ပြုလုပ်ပါသည် (မိနစ်အနည်းငယ်)။ ပြီးနောက် Editor တွင် ပြင်ဆင်၍ မရပါ။',
