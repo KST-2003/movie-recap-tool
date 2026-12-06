@@ -175,7 +175,7 @@ const PENDING_KEY = 'recat_bg_upload';
 export const bgUploadAvailable = () => isNative && !!Capacitor.isPluginAvailable?.('Uploader');
 let uploaderPlugin = null;
 const Uploader = new Proxy({}, { get: (_, k) => (uploaderPlugin ||= registerPlugin('Uploader'))[k] });   // created on first use
-const newUploadId = () => `up-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+export const newUploadId = () => `up-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 
 export function pendingBgUpload() {
   try {
@@ -214,8 +214,8 @@ export async function waitBgUpload(pluginId, onProgress) {
 
 // Starts the upload: the video (and logo) are copied into the app's cache folder first (the plugin needs a file path), then handed to the
 // native uploader. Returns { uploadId, pluginId, files } and remembers it in localStorage, so a relaunched app can pick up the job.
-export async function startBgUpload({ url, token, fields, files, onPrepare, remember = true }) {
-  const uploadId = newUploadId();
+export async function startBgUpload({ url, token, fields, files, onPrepare, remember = true, uploadId: given = null }) {
+  const uploadId = given || newUploadId();
   const written = [];
   try {
     for (const f of files) {

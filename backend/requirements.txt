@@ -26,3 +26,6 @@ pyjwt>=2.8            # login tokens
 boto3>=1.34           # optional: S3-compatible storage (DigitalOcean Spaces)
 httpx<0.28          # needed by starlette TestClient (tests only; newer httpx breaks Starlette 0.36)
 yt-dlp[default]>=2026.10   # [default] adds yt-dlp-ejs (YouTube needs Deno + it, installed on the server). YouTube / TikTok links (link_fetch.py); update often: both sites change
+
+h2>=4,<5            # HTTP/2 for Apple push (iPhone Live Activity, live_activity.py)
+cryptography>=42    # signing the Apple push token (ES256)

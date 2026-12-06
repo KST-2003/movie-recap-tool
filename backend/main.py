@@ -80,8 +80,10 @@ import long_video  # noqa: E402  (Pro Long video: parts made side by side, then 
 app.include_router(long_video.router)
 import voxcpm_tts  # noqa: E402  (VoxCPM2 narrator voice on the GPU endpoint)
 import push  # noqa: E402  (push notifications sent from the admin dashboard)
+import live_activity  # noqa: E402  (iPhone Live Activity: progress of the video being made on the lock screen)
 app.include_router(push.admin_router)
 app.include_router(push.router)
+app.include_router(live_activity.router)
 import posts  # noqa: E402  (banners made in the admin dashboard)
 app.include_router(posts.admin_router)
 app.include_router(posts.router)
@@ -1208,6 +1210,8 @@ def create_job(
                 os.remove(p)
         raise
     jobs_queue.enqueue(job_id)
+    if upload_id:   # the iPhone Live Activity started before the upload now follows this job (live_activity.py)
+        live_activity.link_upload(user.id, upload_id, job_id)
     return {"job_id": job_id}
 
 

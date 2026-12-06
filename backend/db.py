@@ -234,6 +234,25 @@ class VoiceClone(Base):
     created_at = Column(DateTime(timezone=True), default=utcnow)
 
 
+class LiveActivity(Base):
+    """An iPhone Live Activity (lock screen / Dynamic Island card) showing a video being made (live_activity.py, 2026-12-06).
+    The app reports the activity's APNs push token; the server pushes progress to it while the app is in the background or closed."""
+    __tablename__ = "live_activities"
+    id = Column(Integer, primary_key=True)
+    activity_id = Column(String(100), unique=True, nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    token = Column(String(400))
+    env = Column(String(12), default="production")   # production | sandbox (Xcode builds)
+    lang = Column(String(4), default="en")
+    upload_id = Column(String(64), index=True)
+    job_id = Column(String(32), index=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+    updated_at = Column(DateTime(timezone=True), default=utcnow)
+    ended_at = Column(DateTime(timezone=True))
+    last_push_at = Column(DateTime(timezone=True))
+    last_state = Column(JSON)
+
+
 class PushToken(Base):
     """A phone that can get push notifications (push.py): the Firebase (FCM) token of one installed app, for the user logged in on it.
     The token is unique: when another user logs in on the same phone, the row moves to that user."""
@@ -466,6 +485,12 @@ def update_job(job_id: str, **fields) -> bool:
             job.charged_seconds = 0.0
             refund_credit(s, job)
         s.commit()
+        if job.status in ("queued", "running", "done", "error", "cancelled"):   # iPhone Live Activity (live_activity.py): never blocks the job
+            try:
+                import live_activity
+                live_activity.job_changed(job_id)
+            except Exception as exc:
+                print(f"[live activity] {str(exc)[:150]}", flush=True)
         if fields.get("status") in ("done", "error", "cancelled") and (job.params or {}).get("long_id"):   # a part of a Long video ended
             try:
                 import long_video
