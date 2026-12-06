@@ -641,9 +641,11 @@ def purge_user_data(s, user: User, busy_message: str):
         s.delete(u)
     for pr in s.execute(select(Preset).where(Preset.user_id == user.id)).scalars().all():
         s.delete(pr)
-    from db import PushToken, VoiceClone
+    from db import LiveActivity, PushToken, VoiceClone
     for pt in s.execute(select(PushToken).where(PushToken.user_id == user.id)).scalars().all():
         s.delete(pt)
+    for la in s.execute(select(LiveActivity).where(LiveActivity.user_id == user.id)).scalars().all():
+        s.delete(la)
     clones = s.execute(select(VoiceClone).where(VoiceClone.user_id == user.id)).scalars().all()
     for vc in clones:
         s.delete(vc)

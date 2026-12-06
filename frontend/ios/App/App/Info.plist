@@ -52,6 +52,10 @@
 	<string>Recat saves the videos you make to your Photos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Recat saves the videos you make to your Photos.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
+	<true/>
 	<key>NSUserTrackingUsageDescription</key>
 	<string>Recat Studio uses this to show you ads that are more relevant to you. Your videos are never used for ads.</string>
 	<key>SKAdNetworkItems</key>

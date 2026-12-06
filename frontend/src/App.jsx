@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
-import { bgUploadAvailable, cancelBgUpload, cleanLongPartWhenDone, cleanLongParts, clearPendingBgUpload, initBgUploads, rememberLongPart, isNative, nativeDeviceId, pendingBgUpload, removeBgUploadFiles, saveToDevice, saveVideoToPhotos, startBgUpload, waitBgUpload } from './native.js';
+import { bgUploadAvailable, cancelBgUpload, cleanLongPartWhenDone, cleanLongParts, clearPendingBgUpload, initBgUploads, rememberLongPart, isNative, nativeDeviceId, pendingBgUpload, removeBgUploadFiles, saveToDevice, saveVideoToPhotos, startBgUpload, waitBgUpload, newUploadId } from './native.js';
+import { initLiveActivity, laActive, laEnd, laFollowJob, laStart, laUpdate, stateFromProgress } from './liveActivity.js';
 import axios from 'axios';
 import Editor from './Editor.jsx';
 import Mascot from './Mascot.jsx';
@@ -334,7 +335,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     setToken(data.token);
     setAccount(data);
   };
-  useEffect(() => { if (account?.email) initPush(API_BASE); }, [account?.email]);   // phone app: ask for notifications once, save this phone's token
+  useEffect(() => { if (account?.email) { initPush(API_BASE); initLiveActivity(API_BASE); } }, [account?.email]);   // phone app: ask for notifications once, save this phone's token
   const wasBlocked = useRef(false);
   const [justUnlocked, setJustUnlocked] = useState(false);   // an admin approved the review request while the pause card was showing
   const refreshAccount = () => axios.get(`${API_BASE}/api/auth/me`).then((r) => {
@@ -654,6 +655,12 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
 
   // UI Processing & Result State
   const [loading, setLoading] = useState(false);
+  // the iPhone lock screen / Dynamic Island card follows the same progress while the app is open (liveActivity.js; the server pushes it otherwise)
+  useEffect(() => {
+    if (!loading || !laActive()) return;
+    laUpdate(stateFromProgress({ uploadPct: upload, pct: progress.pct || 0, device: !!progress.device, deviceJob, queued: !!progress.queued,
+      queuePos: progress.queuePos, etaSeconds: progress.eta }));
+  }, [loading, upload, progress, deviceJob]);   // eslint-disable-line react-hooks/exhaustive-deps
   // High quality is full right now for a video this long (same rule as the upload's check) and Standard exists: that card is
   // disabled with a red "Busy" tag and the form moves to Standard. Without Standard nothing is disabled (the upload explains).
   const premiumBusy = standardOk && !!queue?.premium_busy;
@@ -877,7 +884,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       removeBgUploadFiles(paths);
     }
   };
-  const sendInBackground = async (formData) => {
+  const sendInBackground = async (formData, uploadId = null) => {
     const fields = {};
     const files = [];
     for (const [k, v] of formData.entries()) {
@@ -886,7 +893,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     }
     setProgress({ pct: 0, stage: tr('Preparing the upload') });
     const token = String(axios.defaults.headers.common.Authorization || '').replace(/^Bearer\s+/, '');
-    const started = await startBgUpload({ url: `${API_BASE}/api/jobs`, token, fields, files });
+    const started = await startBgUpload({ url: `${API_BASE}/api/jobs`, token, fields, files, uploadId });
     if (cancelled.current) { cancelBgUpload(started.pluginId); clearPendingBgUpload(); removeBgUploadFiles(started.paths); throw Object.assign(new Error('Cancelled'), { cancelled: true }); }
     setProgress({ pct: 0, stage: tr('Uploading: you can leave the app, it keeps going') });
     return finishBgUpload(started);
@@ -904,11 +911,12 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       cancelled.current = false; activeJob.current = '';
       setLoading(true); setErrorMessage(''); setView('create');
       setUpload(0); setProgress({ pct: 0, stage: tr('Uploading: you can leave the app, it keeps going') });
+      let laOutcome = 'done';
       try {
         const started = await finishBgUpload(pending);
         setUpload(null); setProgress({ pct: 0, stage: tr('Queued') });
         await followJob(started.job_id);
-      } catch (e) { showError(e); } finally { setLoading(false); setUpload(null); refreshAccount(); setUsageKey((k) => k + 1); }
+      } catch (e) { laOutcome = e?.cancelled ? 'cancelled' : 'failed'; showError(e); } finally { if (laActive()) laEnd(laOutcome); setLoading(false); setUpload(null); refreshAccount(); setUsageKey((k) => k + 1); }
     })();
   }, [token]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1111,17 +1119,21 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       if (bgMusicVolume != null) formData.append('bg_music_volume', bgMusicVolume);
     }
 
+    let laOutcome = 'done';
     try {
       if (useLong) { await runLongVideo(formData); return; }
+      const bgUpload = bgUploadAvailable() && formData.has('video_file');
+      const uploadId = bgUpload ? newUploadId() : null;
+      await laStart({ title: uploadFile?.name || videoFile?.name, kind: filmMode, uploadId });   // iPhone lock screen card (liveActivity.js)
       setUpload(0);
       setProgress({ pct: 0, stage: tr('Uploading') });
       const controller = new AbortController();
       uploadAbort.current = controller;
       let started;
       try {
-        if (bgUploadAvailable() && formData.has('video_file')) {
+        if (bgUpload) {
           // phone app: the native uploader keeps sending when the app goes to the background or is closed
-          started = await sendInBackground(formData);
+          started = await sendInBackground(formData, uploadId);
         } else {
         ({ data: started } = await axios.post(`${API_BASE}/api/jobs`, formData, {
           signal: controller.signal,
@@ -1138,8 +1150,10 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       setProgress({ pct: 0, stage: tr('Queued') });
       await followJob(started.job_id);
     } catch (error) {
+      laOutcome = error?.cancelled || cancelled.current ? 'cancelled' : 'failed';
       showError(error);
     } finally {
+      if (laActive()) laEnd(laOutcome);
       setLoading(false);
       setUpload(null);
       refreshAccount();
@@ -1259,6 +1273,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   const followJob = async (id) => {
     let job;
     activeJob.current = id;
+    laFollowJob(id);
     const stopped = () => Object.assign(new Error('Cancelled'), { cancelled: true });
     if (cancelled.current) { if (sessionAlive.current) await cancelJob(); throw stopped(); } // Cancel was pressed while the job was being created
     do {
@@ -1275,7 +1290,8 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
           ? tr('Waiting in line: you are #{n}, about {m} min', { n: job.queue_position, m: Math.max(1, Math.ceil(job.eta_seconds / 60)) })
           : tr('Waiting in line: you are #{n}, starting soon', { n: job.queue_position }))
         : job.stage;
-      setProgress({ pct: job.progress, stage: waiting, eta: job.status === 'running' && Number.isFinite(job.eta_seconds) ? job.eta_seconds : null, over: !!job.eta_over });
+      setProgress({ pct: job.progress, stage: waiting, eta: job.status === 'running' && Number.isFinite(job.eta_seconds) ? job.eta_seconds : null, over: !!job.eta_over,
+        queued: job.status === 'queued', queuePos: job.queue_position || null });
     } while (job.status === 'running' || job.status === 'queued');
 
     if (job.status === 'cancelled') throw stopped();
