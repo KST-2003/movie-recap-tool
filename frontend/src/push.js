@@ -7,8 +7,11 @@ import axios from 'axios';
 
 const KEY = 'push_token';
 let started = false;
+let listening = false;
 
 export const pushAvailable = () => Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('FirebaseMessaging');
+
+const within = (p, step, ms = 20000) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(`no answer after ${ms / 1000} s`)), ms))]);
 
 async function plugin() {
   return (await import('@capacitor-firebase/messaging')).FirebaseMessaging;
@@ -20,24 +23,41 @@ async function save(apiBase, token) {
   await axios.post(`${apiBase}/api/push/token`, { token, platform: Capacitor.getPlatform(), device_id: localStorage.getItem('device_id') || '' });
 }
 
-// Called when a logged-in account is shown. Never throws (push must never break the app).
-export async function initPush(apiBase) {
-  if (started || !pushAvailable()) return;
+// Called when a logged-in account is shown, and by the Profile "Turn on notifications" button (force = ask again, report errors).
+// Returns { state: 'on' | 'denied' | 'unsupported' | 'error', error?, step? }. Never throws (push must never break the app).
+export async function initPush(apiBase, { force = false } = {}) {
+  if (!pushAvailable()) return { state: 'unsupported' };
+  if (started && !force) return { state: 'started' };
   started = true;
+  let step = 'load';
   try {
     const FM = await plugin();
     if (Capacitor.getPlatform() === 'android') {
+      step = 'channel';
       await FM.createChannel({ id: 'recat', name: 'Recat Studio', description: 'News and updates', importance: 4, visibility: 1 }).catch(() => {});
     }
-    let { receive } = await FM.checkPermissions();
-    if (receive === 'prompt' || receive === 'prompt-with-rationale') ({ receive } = await FM.requestPermissions());
-    if (receive !== 'granted') return;
-    await FM.addListener('tokenReceived', (e) => { save(apiBase, e?.token).catch(() => {}); });
-    const { token } = await FM.getToken();
+    step = 'check permission';
+    let { receive } = await within(FM.checkPermissions(), step);
+    if (receive === 'prompt' || receive === 'prompt-with-rationale') { step = 'ask permission'; ({ receive } = await within(FM.requestPermissions(), step, 120000)); }
+    if (receive !== 'granted') return { state: 'denied' };
+    step = 'listen';
+    if (!listening) { listening = true; await FM.addListener('tokenReceived', (e) => { save(apiBase, e?.token).catch(() => {}); }); }
+    step = 'get token';
+    const { token } = await within(FM.getToken(), step, 30000);
+    if (!token) return { state: 'error', step, error: 'No token from the phone' };
+    step = 'save on server';
     await save(apiBase, token);
+    return { state: 'on' };
   } catch (e) {
     console.warn('[push] not available:', e?.message || e);
+    return { state: 'error', step, error: String(e?.message || e?.errorMessage || e).slice(0, 300) };
   }
+}
+
+// What the phone says right now (Profile card), without asking.
+export async function pushPermission() {
+  if (!pushAvailable()) return 'unsupported';
+  try { return (await (await plugin()).checkPermissions()).receive; } catch { return 'error'; }
 }
 
 // Called just before log out (while the login token still works).

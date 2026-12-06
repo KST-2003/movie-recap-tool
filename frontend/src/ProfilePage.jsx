@@ -5,6 +5,7 @@ import GoogleButton, { googleAvailable } from './GoogleButton.jsx';
 import axios from 'axios';
 import { LangSwitch, useI18n } from './i18n.jsx';
 import { isNative, nativeVersionLabel } from './native.js';
+import { initPush, pushAvailable, pushPermission } from './push.js';
 
 // Profile (owner, 2026-12-03): replaces "My usage" in the menu. A short usage summary (the full page is one tap away: "Usage details"),
 // the plan + the three plans we sell, limits, language, policy guidelines and account actions. Texts carry both languages here
@@ -109,6 +110,37 @@ function Bar({ label, used, limit, unit }) {
 }
 
 // Connect / disconnect Google sign-in (backend/google_login.py). Website: Google's button; phone app: the native plugin (GoogleButton.jsx).
+// Phone app: are notifications on for this phone? A button asks for permission and shows the real error if registration fails.
+function NotificationsCard({ apiBase, L }) {
+  const [perm, setPerm] = useState(null);
+  const [res, setRes] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { pushPermission().then(setPerm); }, []);
+  if (!isNative) return null;
+  const turnOn = async () => {
+    setBusy(true); setRes(null);
+    const r = await initPush(apiBase, { force: true });
+    setRes(r); setPerm(await pushPermission()); setBusy(false);
+  };
+  const state = res?.state || (perm === 'granted' ? 'granted' : perm);
+  const text = !pushAvailable() ? L('This app version cannot get notifications yet. Update the app from the store.', 'ဤ app ဗားရှင်းတွင် အကြောင်းကြားချက် မရသေးပါ။ Store မှ app ကို update လုပ်ပါ။')
+    : state === 'on' ? L('Notifications are on for this phone.', 'ဤဖုန်းအတွက် အကြောင်းကြားချက်များ ဖွင့်ထားပါသည်။')
+    : state === 'denied' ? L('Notifications are blocked. Turn them on in your phone Settings → Apps → Recat Studio → Notifications, then come back.', 'အကြောင်းကြားချက်များ ပိတ်ထားသည်။ ဖုန်း Settings → Apps → Recat Studio → Notifications တွင် ဖွင့်ပြီး ပြန်လာပါ။')
+    : state === 'error' ? L('Could not turn on notifications', 'အကြောင်းကြားချက် ဖွင့်၍ မရပါ') + ` (${res.step}): ${res.error}`
+    : state === 'granted' ? L('Allowed on this phone. Tap the button once to connect it.', 'ဤဖုန်းတွင် ခွင့်ပြုထားသည်။ ချိတ်ဆက်ရန် ခလုတ်ကို တစ်ကြိမ်နှိပ်ပါ။')
+    : L('Get news and updates from Recat Studio on this phone.', 'Recat Studio ၏ သတင်းနှင့် အပ်ဒိတ်များကို ဤဖုန်းတွင် ရယူပါ။');
+  return (
+    <Card title={L('Notifications', 'အကြောင်းကြားချက်များ')}>
+      <p className={`text-sm ${state === 'error' ? 'text-rose-600 break-words' : 'text-ink-soft'}`} data-testid="push-status">{text}</p>
+      {pushAvailable() && state !== 'on' && (
+        <button type="button" disabled={busy} onClick={turnOn} className="mt-3 rounded-2xl bg-violet-500 px-4 py-2.5 text-sm font-semibold text-white shadow-pop disabled:opacity-60">
+          {busy ? '…' : L('Turn on notifications', 'အကြောင်းကြားချက်များ ဖွင့်ရန်')}
+        </button>
+      )}
+    </Card>
+  );
+}
+
 function GoogleCard({ apiBase, info, onChanged, L }) {
   const { trs } = useI18n();
   const [clientId, setClientId] = useState(null);
@@ -204,6 +236,7 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
       </Card>
 
       {/* Free plan: the user's own Gemini API key (shown only when the server says it is needed) */}
+      <NotificationsCard apiBase={apiBase} L={L} />
       {account?.google && <GoogleCard apiBase={apiBase} info={account.google} onChanged={onAccountChanged} L={L} />}
 
       {account?.gemini_key && <GeminiKeyCard apiBase={apiBase} info={account.gemini_key} onChanged={onAccountChanged} />}
