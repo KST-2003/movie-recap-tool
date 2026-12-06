@@ -3,6 +3,7 @@ import axios from 'axios';
 import { useI18n } from './i18n.jsx';
 import { removeVideo, storedIds } from './deviceStore.js';
 import LongVideos from './LongVideos.jsx';
+import MyThumbnails from './MyThumbnails.jsx';
 
 // "My videos": every video the user made. The list is kept; the video file only for the keeping time (the owner sets the days).
 const KIND = { recap: 'Recap voice-over', full: 'Full movie voice-over', subtitles: 'Subtitles only', edit: 'Edit / re-render' };
@@ -10,7 +11,8 @@ const fmt = (n) => (Math.round(n * 10) / 10).toLocaleString('en-US', { maximumFr
 const when = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const daysLeft = (iso) => Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000));
 
-export default function HistoryPage({ apiBase, refreshKey, onOpen, active = true }) {
+// Library (owner, 2026-12-06): everything the user made, one tab per kind: Videos (incl. Long videos) and Thumbnails.
+export default function HistoryPage({ apiBase, refreshKey, onOpen, active = true, tab = 'videos', onTab, onMakeThumb }) {
   const { tr, trs } = useI18n();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -31,6 +33,20 @@ export default function HistoryPage({ apiBase, refreshKey, onOpen, active = true
     finally { setBusy(''); }
   };
 
+  const tabs = (
+    <div className="space-y-3">
+      <h2 className="text-xl font-bold text-ink">{tr('Library')}</h2>
+      <div className="flex gap-2" role="tablist">
+        {[['videos', 'Videos'], ['thumbs', 'Thumbnails']].map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} data-testid={`library-tab-${k}`} onClick={() => onTab?.(k)}
+            className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${tab === k ? 'bg-violet-500 text-white shadow-pop' : 'border border-violet-200 bg-white text-violet-600 hover:bg-violet-50'}`}>{tr(label)}</button>
+        ))}
+      </div>
+    </div>
+  );
+  if (tab === 'thumbs') return (
+    <div className="max-w-4xl mx-auto space-y-4">{tabs}<MyThumbnails apiBase={apiBase} active={active} onMake={onMakeThumb} heading={false} /></div>
+  );
   if (error && !data) return <div className="max-w-4xl mx-auto p-4 rounded-2xl bg-rose-50/50 border border-rose-200 text-rose-600 text-sm">{error}</div>;
   if (!data) return <div className="max-w-4xl mx-auto text-sm text-ink-soft p-4">{tr('Loading…')}</div>;
   const pages = Math.max(1, Math.ceil(data.total / data.per_page));
@@ -38,8 +54,8 @@ export default function HistoryPage({ apiBase, refreshKey, onOpen, active = true
   return (
     <div className="max-w-4xl mx-auto space-y-4 stagger">
       <div>
-        <h2 className="text-xl font-bold text-ink">{tr('My videos')}</h2>
-        <p className="mt-1 text-xs text-ink-soft">
+        {tabs}
+        <p className="mt-2 text-xs text-ink-soft">
           {tr('Finished videos are kept for {n} days, then removed to save space. The list stays.', { n: data.keep_result_days })}{' '}
           {tr('You can edit a video for {n} days after you uploaded it.', { n: data.keep_source_days })}
         </p>

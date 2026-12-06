@@ -28,7 +28,7 @@ it('uses Android back to leave a page, step backward, then minimize', async () =
     return { data: {} };
   });
   const user = userEvent.setup(); render(<App />);
-  await user.click(screen.getAllByRole('button', { name: 'My videos' }).at(-1));
+  await user.click(screen.getAllByRole('button', { name: 'My library' }).at(-1));
   expect(await screen.findByText('No videos yet.')).toBeTruthy();
   await waitFor(() => expect(CapApp.addListener).toHaveBeenCalled());
   await act(async () => CapApp.addListener.mock.calls.at(-1)[1]());

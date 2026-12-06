@@ -52,7 +52,7 @@ describe('mobile navigation', () => {
     const user = userEvent.setup();
     const setView = vi.fn();
     render(<Shell view="create" setView={setView} account={{ email: 'user@example.com', remaining_seconds: 600, daily_minutes: 10, monthly_minutes: 100 }} onLogout={vi.fn()}><div>Page content</div></Shell>);
-    await user.click(within(screen.getAllByRole('navigation').at(-1)).getByRole('button', { name: 'My videos' }));
+    await user.click(within(screen.getAllByRole('navigation').at(-1)).getByRole('button', { name: 'My library' }));
     expect(setView).toHaveBeenCalledWith('history');
     await user.click(screen.getByRole('button', { name: 'Menu' }));
     expect(screen.getByRole('button', { name: 'Close menu' })).toBeTruthy();
@@ -143,14 +143,14 @@ describe('video preview controls', () => {
 
 it('switches and persists the interface language', async () => {
   localStorage.setItem('lang', 'en');
-  function Label() { const { tr } = useI18n(); return <p>{tr('My videos')}</p>; }
+  function Label() { const { tr } = useI18n(); return <p>{tr('Library')}</p>; }
   render(<LangProvider><LangSwitch /><Label /></LangProvider>);
   const buttons = screen.getAllByRole('button');
   await userEvent.click(buttons[0]);
   expect(document.documentElement.lang).toBe('my');
   expect(localStorage.getItem('lang')).toBe('my');
-  expect(screen.queryByText('My videos')).toBeNull();
+  expect(screen.queryByText('Library')).toBeNull();
   await userEvent.click(screen.getByRole('button', { name: 'English' }));
-  expect(screen.getByText('My videos')).toBeTruthy();
+  expect(screen.getByText('Library')).toBeTruthy();
   localStorage.removeItem('lang');
 });

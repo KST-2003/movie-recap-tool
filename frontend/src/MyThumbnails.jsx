@@ -3,9 +3,9 @@ import axios from 'axios';
 import { useI18n } from './i18n.jsx';
 import { isNative, saveToDevice } from './native.js';
 
-// Profile > My Thumbnails (owner, 2026-12-04): every finished Thumbnail Maker request, newest first. Files are kept like videos
+// Library > Thumbnails (moved out of Profile 2026-12-06) (owner, 2026-12-04): every finished Thumbnail Maker request, newest first. Files are kept like videos
 // (14 days); a request whose files are gone is not listed.
-export default function MyThumbnails({ apiBase, active = true, onMake }) {
+export default function MyThumbnails({ apiBase, active = true, onMake, heading = true }) {
   const { tr } = useI18n();
   const [items, setItems] = useState(null);
   const [viewer, setViewer] = useState(null);
@@ -20,7 +20,7 @@ export default function MyThumbnails({ apiBase, active = true, onMake }) {
   return (
     <div className="stagger mx-auto max-w-3xl space-y-4" data-testid="my-thumbnails">
       <div className="flex items-end justify-between gap-3">
-        <h1 className="text-lg font-bold text-ink sm:text-xl">{tr('My Thumbnails')}</h1>
+        {heading ? <h1 className="text-lg font-bold text-ink sm:text-xl">{tr('My Thumbnails')}</h1> : <span />}
         {onMake && <button type="button" onClick={onMake} className="shrink-0 rounded-2xl bg-violet-500 px-4 py-2.5 text-sm font-semibold text-white shadow-pop">+ {tr('Make thumbnails')}</button>}
       </div>
       {items === null && <p className="text-sm text-ink-soft">…</p>}

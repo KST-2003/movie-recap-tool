@@ -141,7 +141,7 @@ function GoogleCard({ apiBase, info, onChanged, L }) {
   );
 }
 
-export default function ProfilePage({ apiBase, account, active = true, refreshKey, onUsage, onThumbs, onHelp, onLogout, onDeleteAccount, onInvite, onAccountChanged, children }) {
+export default function ProfilePage({ apiBase, account, active = true, refreshKey, onUsage, onHelp, onLogout, onDeleteAccount, onInvite, onAccountChanged, children }) {
   const { tr, lang } = useI18n();
   const my = lang === 'my';
   const L = (en, mm) => (my ? mm : en);
@@ -202,14 +202,6 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
           ))}
         </div>
       </Card>
-
-      {onThumbs && (
-        <button type="button" onClick={onThumbs} data-testid="open-my-thumbnails"
-          className="flex w-full items-center justify-between rounded-3xl border border-violet-100 bg-white p-4 text-left shadow-card hover:bg-violet-50 sm:p-5">
-          <span className="flex items-center gap-3"><span className="text-2xl">🖼️</span><span className="text-sm font-semibold text-ink">{L('My Thumbnails', 'ကျွန်ုပ်၏ Thumbnail များ')}</span></span>
-          <span className="text-violet-500">→</span>
-        </button>
-      )}
 
       {/* Free plan: the user's own Gemini API key (shown only when the server says it is needed) */}
       {account?.google && <GoogleCard apiBase={apiBase} info={account.google} onChanged={onAccountChanged} L={L} />}

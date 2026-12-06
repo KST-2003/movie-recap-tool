@@ -17,7 +17,7 @@ const ICONS = {
 const NAV = [
   ['create', 'Create video', 'Create'],
   ['presets', 'Tools', 'Tools'],   // owner, 2026-12-05: "Tools" = presets, thumbnails, voice clone, sound library (page key kept)
-  ['history', 'My videos', 'Videos'],
+  ['history', 'My library', 'Library'],   // owner, 2026-12-06: everything the user made (videos, thumbnails)
   ['topup', 'Top up', 'Top up'],
   ['profile', 'Profile', 'Profile'],   // owner, 2026-12-03: replaces "My usage" (the usage details open from the profile)
   ['help', 'Help & FAQ', 'Help'],
@@ -185,7 +185,7 @@ export default function Shell({ view, setView, account, onLogout, onDeleteAccoun
   }, []);
   const trial = !!account?.is_trial;
   const left = account && !trial ? Math.floor(account.remaining_seconds / 60) : null;   // trial: time per device instead
-  const navOn = (key) => view === key || (key === 'profile' && (view === 'usage' || view === 'thumbs'));   // the usage details belong to the profile
+  const navOn = (key) => view === key || (key === 'profile' && view === 'usage') || (key === 'history' && view === 'thumbs');   // the usage details belong to the profile
   const initial = (account?.email || '?').slice(0, 1).toUpperCase();
 
   return (

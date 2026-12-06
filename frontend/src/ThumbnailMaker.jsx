@@ -165,7 +165,7 @@ export default function ThumbnailMaker({ apiBase, onOpenAll }) {
         </div>
       )}
       {current?.status === 'done' && onOpenAll && (
-        <button type="button" onClick={onOpenAll} className="text-xs font-semibold text-violet-600 hover:underline">{tr('Saved in Profile › My Thumbnails')} →</button>
+        <button type="button" onClick={onOpenAll} className="text-xs font-semibold text-violet-600 hover:underline">{tr('Saved in Library › Thumbnails')} →</button>
       )}
       {viewer && (
         <div role="dialog" aria-modal="true" onClick={() => setViewer(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4">

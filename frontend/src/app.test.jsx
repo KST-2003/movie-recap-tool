@@ -93,10 +93,10 @@ describe('page navigation', () => {
     });
     const user = userEvent.setup();
     render(<App />);
-    await user.click(screen.getAllByRole('button', { name: 'My videos' }).at(-1));
+    await user.click(screen.getAllByRole('button', { name: 'My library' }).at(-1));
     expect(await screen.findByText('No videos yet.')).toBeTruthy();
     await user.click(screen.getAllByRole('button', { name: 'Create video' }).at(-1));
-    await user.click(screen.getAllByRole('button', { name: 'My videos' }).at(-1));
+    await user.click(screen.getAllByRole('button', { name: 'My library' }).at(-1));
     expect(screen.getByText('No videos yet.')).toBeTruthy();
     expect(historyCalls).toBeGreaterThan(1);
   });
@@ -156,7 +156,7 @@ describe('job states', () => {
     window.scrollTo = vi.fn();
     const user = userEvent.setup();
     render(<App />);
-    await user.click(screen.getAllByRole('button', { name: 'My videos' }).at(-1));
+    await user.click(screen.getAllByRole('button', { name: 'My library' }).at(-1));
     await user.click(await screen.findByRole('button', { name: 'Open' }));
     expect(await screen.findByRole('link', { name: /Download video/ })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Menu' }));
@@ -250,7 +250,7 @@ describe('job states', () => {
       ? Promise.resolve({ data: { items: [row], total: 1, per_page: 15, keep_result_days: 14, keep_source_days: 7 } })
       : url.endsWith('/api/jobs/job1') ? Promise.resolve({ data: { id: 'job1', result: expired ? { expired: true } : { video_url: '/video.mp4', download_url: '/download.mp4', subtitle_url: '/captions.srt', timeline: [] } } }) : baseGet(url));
     window.scrollTo = vi.fn(); const user = userEvent.setup(); render(<App />);
-    await user.click(screen.getAllByRole('button', { name: 'My videos' }).at(-1));
+    await user.click(screen.getAllByRole('button', { name: 'My library' }).at(-1));
     await user.click(await screen.findByRole('button', { name: 'Open' }));
     if (expired) expect(await screen.findByText('This result has expired. Please generate it again.')).toBeTruthy();
     else expect(await screen.findByRole('link', { name: /Download video/ })).toBeTruthy();

@@ -16,7 +16,6 @@ import Shell, { ReferralBox } from './Shell.jsx';
 import ProfilePage from './ProfilePage.jsx';
 import TrimPanel from './TrimPanel.jsx';
 import UsageDashboard from './UsageDashboard.jsx';
-import MyThumbnails from './MyThumbnails.jsx';
 import PlanEndNotice from './PlanEndNotice.jsx';
 import HistoryPage from './HistoryPage.jsx';
 import TopUpPage from './TopUpPage.jsx';
@@ -550,6 +549,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   const [keepBackground, setKeepBackground] = useState(false);
   const [filmMode, setFilmMode] = useState('recap'); // 'recap' = one narrator voice | 'full' = characters with their own voices | 'story' = Gemini watches and tells the story
   const [storyMinutes, setStoryMinutes] = useState(2);   // Story recap: length of the narrated recap
+  const [libraryTab, setLibraryTab] = useState('videos');   // Library page: 'videos' | 'thumbs'
   // Full movie + High quality: Voice set A = the 30 voices with emotion, set B = the GPU voices (characters cast from the narrators, no emotion).
   const [voiceSet, setVoiceSet] = useState('a');   // A is the recommended set; B (GPU voices) is beta
   // High quality + recap (or full movie with set B) = the GPU narrators. The chosen voice always matches the picker shown.
@@ -972,7 +972,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
         } finally { uploadAbort.current = null; setUpload(null); }
       }
     }
-    setProgress({ pct: 20, stage: bg ? tr('Long video: uploading. You can leave the app; the video will be in My videos.') : tr('Long video: making the parts') });
+    setProgress({ pct: 20, stage: bg ? tr('Long video: uploading. You can leave the app; the video will be in Library.') : tr('Long video: making the parts') });
     for (;;) {
       if (cancelled.current) throw stop();
       await new Promise((r) => setTimeout(r, 4000));
@@ -987,7 +987,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
         setResultVideoUrl(absUrl(v.video_url));
         setResultDownloadUrl(absUrl(v.download_url));
         if (v.subtitle_url) setSubtitleUrl(absUrl(v.subtitle_url));
-        setNotes(tr('Your long video is ready. Each part is also in My videos.'));
+        setNotes(tr('Your long video is ready. Each part is also in Library.'));
         activeLong.current = '';
         return;
       }
@@ -995,7 +995,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
         activeLong.current = '';
         if (v.status === 'cancelled') throw stop();
         throw Object.assign(new Error('part'), { response: { status: 400, data: { detail:
-          `Part ${(v.failed_parts[0] ?? 0) + 1} of your long video could not be made. The other parts are in My videos.` } } });
+          `Part ${(v.failed_parts[0] ?? 0) + 1} of your long video could not be made. The other parts are in Library.` } } });
       }
     }
   };
@@ -1186,17 +1186,17 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       const form = new FormData();
       form.append('video', blob, `recat_${id}.mp4`);
       await axios.post(`${API_BASE}/api/jobs/${id}/device-video`, form, {
-        onUploadProgress: (e) => { if (e.total) setCopyNote(tr('Saving a copy to My videos: {n}%', { n: Math.round((e.loaded / e.total) * 100) })); },
+        onUploadProgress: (e) => { if (e.total) setCopyNote(tr('Saving a copy to Library: {n}%', { n: Math.round((e.loaded / e.total) * 100) })); },
       });
       await markUploaded(id);
-      setCopyNote(tr('Saved to My videos.'));
+      setCopyNote(tr('Saved to Library.'));
       setUsageKey((k) => k + 1);
     } catch (e) {
-      setCopyNote(tr('The copy for My videos could not be uploaded. Download the video now to keep it.'));
+      setCopyNote(tr('The copy for Library could not be uploaded. Download the video now to keep it.'));
     }
   };
   const keepDeviceVideo = async (id, blob) => {
-    setCopyNote(tr('Saving a copy to My videos: {n}%', { n: 0 }));
+    setCopyNote(tr('Saving a copy to Library: {n}%', { n: 0 }));
     await saveVideo(id, blob);
     if (sessionAlive.current) await uploadDeviceVideo(id, blob);
   };
@@ -2136,21 +2136,18 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
 
       </div>
       </div>
-      {(view === 'history' || visitedPages.history) && <div hidden={view !== 'history'}><HistoryPage apiBase={API_BASE} active={view === 'history'} refreshKey={usageKey} onOpen={openJob} /></div>}
+      {(view === 'history' || visitedPages.history) && <div hidden={view !== 'history'}><HistoryPage apiBase={API_BASE} active={view === 'history'} refreshKey={usageKey} onOpen={openJob} tab={libraryTab} onTab={setLibraryTab} onMakeThumb={() => setView('presets')} /></div>}
       {!isNative && (view === 'topup' || visitedPages.topup) && <div hidden={view !== 'topup'}><TopUpPage apiBase={API_BASE} active={view === 'topup'} onChanged={refreshAccount} /></div>}
       {view === 'help' && <FaqPage />}
       {(view === 'profile' || visitedPages.profile) && <div hidden={view !== 'profile'}>
-        <ProfilePage apiBase={API_BASE} account={account} active={view === 'profile'} refreshKey={usageKey} onUsage={() => setView('usage')} onThumbs={() => setView('thumbs')} onHelp={() => setView('help')}
+        <ProfilePage apiBase={API_BASE} account={account} active={view === 'profile'} refreshKey={usageKey} onUsage={() => setView('usage')} onHelp={() => setView('help')}
           onLogout={() => logout()} onDeleteAccount={() => setShowDelete(true)} onInvite={makeInvite} onAccountChanged={refreshAccount}>
           {account && !account.is_admin && <ReferralBox account={account} />}
         </ProfilePage></div>}
       {(view === 'usage' || visitedPages.usage) && <div hidden={view !== 'usage'}>
         <button type="button" onClick={() => setView('profile')} className="mb-3 text-sm font-medium text-violet-600 hover:underline">← {tr('Profile')}</button>
         <UsageDashboard apiBase={API_BASE} active={view === 'usage'} refreshKey={usageKey} expiresAt={account?.expires_at || null} /></div>}
-      {(view === 'thumbs' || visitedPages.thumbs) && <div hidden={view !== 'thumbs'}>
-        <button type="button" onClick={() => setView('profile')} className="mb-3 text-sm font-medium text-violet-600 hover:underline">← {tr('Profile')}</button>
-        <MyThumbnails apiBase={API_BASE} active={view === 'thumbs'} onMake={() => setView('presets')} /></div>}
-      {(view === 'presets' || visitedPages.presets) && <div ref={presetsPageRef} hidden={view !== 'presets'}><PresetsPage apiBase={API_BASE} active={view === 'presets'} onThumbs={() => setView('thumbs')} onUse={(p) => { applyPreset(p); setView('create'); }} /></div>}
+      {(view === 'presets' || visitedPages.presets) && <div ref={presetsPageRef} hidden={view !== 'presets'}><PresetsPage apiBase={API_BASE} active={view === 'presets'} onThumbs={() => { setLibraryTab('thumbs'); setView('history'); }} onUse={(p) => { applyPreset(p); setView('create'); }} /></div>}
     </Shell>
   );
 }

@@ -1505,6 +1505,7 @@ render time of a 10-min auto-zoom video.
 
 ## 8. Changelog
 
+- 2026-12-06: "My videos" renamed **Library** (menu "My library", tab "Library", Burmese ဖန်တီးမှုများ); it has tabs Videos (incl. Long videos) | Thumbnails. My Thumbnails moved out of Profile; Tools' "saved" link opens Library > Thumbnails.
 - 2026-12-06: Story Recap as a third mode in step 3 (branch feature/story-recap-app): Gemini watches the clip and narrates it with a Nara voice; server render, no editor.
 - 2026-12-06: every visible checkbox is 20 px and never shrinks (`index.css` in both apps); Voice Clone row puts its buttons on their own line on phones.
 - 2026-12-06: "Done" under a finished video = back to step 1 with every setting reset (`App.resetSettings`: keep it in step with the form's starting values); "Make another video" keeps the settings; Profile plan cards list Thumbnails (Plus, Pro) and Voice clone (Pro; the server still lets every non-trial plan use it).

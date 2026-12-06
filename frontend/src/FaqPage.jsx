@@ -20,7 +20,7 @@ const FAQ = [
       'Free: anyone can make a Free account on the login page. The admin activates it for one month at a time: during that month you add your own Gemini API key, and Hla Hla, Nwe Nwe, Zayar, Kaung and subtitles only are free with no daily limit. Every other voice and thumbnails use credits; you get 10 credits to try them. When the month ends your key is removed and the 10 credits expire; ask the admin to activate it again. Without activation you can still make videos with bought credits at the normal rates. Plus: 2,000 credits a month, all Standard voices plus the natural narrator and character voices, with the editor. Pro: 2,300 credits a month, every voice including High quality with emotion. Plan credits reset each month. Buying 2 or more months at once costs less (the saving is shown on the Profile page). A trial login is shared by many people: each device gets a few minutes once and sees only its own videos. To get or renew a plan, contact the admin team.',
       'Free: Login စာမျက်နှာမှ မည်သူမဆို Free အကောင့် ဖွင့်နိုင်ပါသည်။ Admin က တစ်ကြိမ်လျှင် တစ်လ အသက်သွင်းပေးပါသည်။ ထိုတစ်လအတွင်း ကိုယ်ပိုင် Gemini API key ထည့်နိုင်ပြီး လှလှ၊ နွယ်နွယ်၊ ဇေယျာ၊ ကောင်း နှင့် စာတန်းထိုးသီးသန့်ကို နေ့စဉ် ကန့်သတ်ချက်မရှိ အခမဲ့ သုံးနိုင်ပါသည်။ အခြားအသံများနှင့် Thumbnail များ ခရက်ဒစ် သုံးပြီး စမ်းသုံးရန် ခရက်ဒစ် ၁၀ ရပါသည်။ လကုန်လျှင် key ကို ဖယ်ရှားပြီး ခရက်ဒစ် ၁၀ လည်း ကုန်ဆုံးပါမည်။ ထပ်မံ အသက်သွင်းရန် admin ကို ဆက်သွယ်ပါ။ အသက်မသွင်းထားလည်း ဝယ်ထားသော ခရက်ဒစ်ဖြင့် ပုံမှန်နှုန်းဖြင့် ဗီဒီယို ပြုလုပ်နိုင်ပါသည်။ Plus: တစ်လ ၂,၀၀၀ ခရက်ဒစ်၊ Standard အသံအားလုံး နှင့် သဘာဝကျသော ဇာတ်ကြောင်းပြော၊ ဇာတ်ကောင် အသံများ၊ Editor ပါ။ Pro: တစ်လ ၂,၃၀၀ ခရက်ဒစ်၊ ခံစားချက်ပါ High quality အပါအဝင် အသံအားလုံး။ Plan ခရက်ဒစ်များ လစဉ် ပြန်စပါသည်။ ၂ လ နှင့်အထက် တစ်ခါတည်း ဝယ်လျှင် ပိုသက်သာပါသည် (Profile စာမျက်နှာတွင် ပြထားသည်)။ စမ်းသပ် login ကို လူများစွာ မျှသုံးပြီး စက်တစ်လုံးစီသည် မိနစ်အနည်းငယ်ကို တစ်ကြိမ်သာ ရကာ ၎င်း၏ ဗီဒီယိုများကိုသာ မြင်ရပါသည်။ Plan ရယူရန် သို့မဟုတ် သက်တမ်းတိုးရန် admin အဖွဲ့ထံ ဆက်သွယ်ပါ။'],
     ['Can I use my account on two phones?', 'ဖုန်းနှစ်လုံးတွင် အကောင့်တစ်ခုတည်း သုံးလို့ရသလား။',
-      'One login works on one device at a time. When you log in on a new device, the oldest device is signed out. A video that is already being made keeps going and appears in My videos on the new device.',
+      'One login works on one device at a time. When you log in on a new device, the oldest device is signed out. A video that is already being made keeps going and appears in Library on the new device.',
       'Login တစ်ခုကို တစ်ကြိမ်လျှင် စက်တစ်လုံးတွင်သာ သုံးနိုင်ပါသည်။ စက်အသစ်တွင် ဝင်လိုက်ပါက အဟောင်းဆုံးစက်မှ အလိုအလျောက် ထွက်သွားပါမည်။ ပြုလုပ်နေဆဲ ဗီဒီယိုသည် ဆက်လက်ပြုလုပ်နေပြီး စက်အသစ်ရှိ "ကျွန်ုပ်၏ ဗီဒီယိုများ" တွင် တွေ့ရပါမည်။'],
   ]],
   ['Making a video', 'ဗီဒီယို ပြုလုပ်ခြင်း', [
@@ -85,10 +85,10 @@ const FAQ = [
         ? 'ကျွန်ုပ်တို့ website (Top up) တွင် ခရက်ဒစ်ဝယ်ပါ သို့မဟုတ် admin ကို ဆက်သွယ်ပါ။ ဝယ်ထားသော ခရက်ဒစ်များ သက်တမ်းမကုန်ပါ။'
         : 'Top up ကို ဖွင့်ပြီး package တစ်ခုရွေးကာ QR ဖြင့် ငွေပေးချေပြီး ငွေလွှဲ slip ကို တင်ပါ။ admin က စစ်ဆေးပြီး ခရက်ဒစ်များ ထည့်ပေးပါမည်။ ဝယ်ထားသော ခရက်ဒစ်များ သက်တမ်းမကုန်ပါ။'],
   ]],
-  ['My videos & account', 'ကျွန်ုပ်၏ ဗီဒီယိုများ နှင့် အကောင့်', [
+  ['Library & account', 'ဖန်တီးမှုများ နှင့် အကောင့်', [
     ['How long are my videos kept?', 'ဗီဒီယိုတွေကို ဘယ်လောက်ကြာ သိမ်းထားသလဲ။',
-      'Finished videos stay in My videos for 14 days, and can be edited during that time. Download the ones you want to keep.',
-      'ပြီးဆုံးသော ဗီဒီယိုများကို My videos တွင် ၁၄ ရက် သိမ်းထားပြီး ထိုအချိန်အတွင်း ပြင်ဆင်နိုင်ပါသည်။ သိမ်းထားလိုသည်များကို download ဆွဲထားပါ။'],
+      'Finished videos stay in Library for 14 days, and can be edited during that time. Download the ones you want to keep.',
+      'ပြီးဆုံးသော ဗီဒီယိုများကို ဖန်တီးမှုများ တွင် ၁၄ ရက် သိမ်းထားပြီး ထိုအချိန်အတွင်း ပြင်ဆင်နိုင်ပါသည်။ သိမ်းထားလိုသည်များကို download ဆွဲထားပါ။'],
     ['Who can see my videos?', 'ကျွန်ုပ်၏ ဗီဒီယိုတွေကို ဘယ်သူ မြင်နိုင်သလဲ။',
       'Only you. Download links are private and expire. Videos are deleted automatically after 14 days, or right away when you delete them.',
       'သင်တစ်ဦးတည်းသာ မြင်နိုင်ပါသည်။ Download link များသည် သီးသန့်ဖြစ်ပြီး သက်တမ်းကုန်ပါသည်။ ဗီဒီယိုများကို ၁၄ ရက်ပြည့်လျှင် အလိုအလျောက် ဖျက်ပြီး သင်ဖျက်လိုက်ပါက ချက်ချင်း ဖျက်ပါသည်။'],
