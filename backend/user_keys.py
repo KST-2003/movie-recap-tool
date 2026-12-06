@@ -72,8 +72,7 @@ NEED_KEY = "On the Free plan, videos are made with your own Gemini API key. Plea
 KEY_FAILED = "Your Gemini API key did not work the last time it was tested. Please test it again or add a new one in Profile."
 KEY_USED_UP = "Your Gemini API key has used today's free requests. Please try again after it resets."
 NOT_ENOUGH = "Your Gemini API key does not have enough free requests left today for this video. Please choose a shorter part, or try again after it resets."
-NOT_ACTIVATED = ("Your Free plan is not active. To make videos with your own Gemini API key, please contact the admin to activate it "
-                 "(500 THB a month). You can also top up credits to make videos.")
+NOT_ACTIVATED = "Your Free plan is not active yet. Please contact the admin to activate it, or top up credits to make videos."
 KEY_LOCKED = "Your Gemini API key is locked. To change or remove it, please ask the admin to allow a key change."
 KEY_GONE = "Your Gemini API key was removed or changed while this video was waiting. Please add it in Profile and try again."
 BAD_FORMAT = "That does not look like a Gemini API key. Copy the whole key from Google AI Studio."

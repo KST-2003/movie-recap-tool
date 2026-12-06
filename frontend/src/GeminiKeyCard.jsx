@@ -15,7 +15,8 @@ export default function GeminiKeyCard({ apiBase, info, onChanged }) {
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState(null);   // {ok, text}
   if (!info?.needed) return null;
-  if (info.activated === false) return null;   // owner, 2026-12-05: no key box at all until the admin activates the Free plan (500 THB)
+  // owner, 2026-12-06: before the admin activates the Free plan the box is SHOWN but disabled (was hidden); it opens once activated
+  const inactive = info.activated === false;
   const locked = !!info.locked;
 
   const run = async (kind, fn) => {
@@ -42,8 +43,8 @@ export default function GeminiKeyCard({ apiBase, info, onChanged }) {
     <section className="rounded-3xl border border-violet-100 bg-white p-4 sm:p-5 shadow-card" data-testid="gemini-key-card">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-ink">{L('Your Gemini API key', 'သင်၏ Gemini API key')}</h3>
-        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${ok ? 'bg-emerald-100 text-emerald-700' : info.set ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'}`}>
-          {ok ? L('Working', 'အလုပ်လုပ်နေသည်') : info.blocked ? L('Used up today', 'ယနေ့ ကုန်သွားပြီ') : info.set ? L('Not working', 'အလုပ်မလုပ်ပါ') : L('Not added', 'မထည့်ရသေး')}
+        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${inactive ? 'bg-violet-100 text-ink-soft' : ok ? 'bg-emerald-100 text-emerald-700' : info.set ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'}`}>
+          {inactive ? L('Not active yet', 'မအသက်သွင်းရသေး') : ok ? L('Working', 'အလုပ်လုပ်နေသည်') : info.blocked ? L('Used up today', 'ယနေ့ ကုန်သွားပြီ') : info.set ? L('Not working', 'အလုပ်မလုပ်ပါ') : L('Not added', 'မထည့်ရသေး')}
         </span>
       </div>
       <ul className="space-y-0.5 text-xs text-ink-soft">
@@ -84,19 +85,24 @@ export default function GeminiKeyCard({ apiBase, info, onChanged }) {
         </div>
       )}
 
+      {inactive && (
+        <p className="mt-3 rounded-2xl bg-violet-50 px-3 py-2 text-xs text-ink-soft" data-testid="key-inactive">
+          🔒 {L('Opens when the admin activates your Free plan.', 'Admin က Free plan ကို အသက်သွင်းပေးမှ ထည့်နိုင်ပါမည်။')}
+        </p>
+      )}
       {locked ? (
         <p className="mt-3 rounded-2xl bg-violet-50 px-3 py-2 text-xs text-ink-soft" data-testid="key-locked">
           🔒 {L('Locked. Ask the admin to change it.', 'သော့ခတ်ထားသည်။ ပြောင်းရန် Admin ကို မေးပါ။')}
         </p>
       ) : (
-      <form onSubmit={save} className="mt-3 flex flex-col gap-2 sm:flex-row">
+      <form onSubmit={save} className="mt-3 flex flex-col gap-2 sm:flex-row" aria-disabled={inactive || undefined}>
         <div className="relative flex-1">
-          <input id="gemini-key-input" type={show ? 'text' : 'password'} value={value} onChange={(e) => setValue(e.target.value)} autoComplete="off" spellCheck={false}
+          <input id="gemini-key-input" type={show ? 'text' : 'password'} value={value} onChange={(e) => setValue(e.target.value)} autoComplete="off" spellCheck={false} disabled={inactive}
             placeholder={info.set ? L('Paste a new key to replace it', 'အစားထိုးရန် key အသစ်ထည့်ပါ') : L('Paste your API key (AIza…)', 'API key ကို ထည့်ပါ (AIza…)')}
-            className="w-full rounded-2xl border border-violet-200 bg-white px-4 py-2.5 pr-16 font-mono text-sm text-ink focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-200" />
-          <button type="button" onClick={() => setShow(!show)} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full px-2 py-1 text-[11px] font-semibold text-violet-600">{show ? L('Hide', 'ဖျောက်') : L('Show', 'ပြ')}</button>
+            className="w-full rounded-2xl border border-violet-200 bg-white px-4 py-2.5 pr-16 font-mono text-sm text-ink focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-200 disabled:cursor-not-allowed disabled:bg-violet-50/60 disabled:opacity-60" />
+          <button type="button" disabled={inactive} onClick={() => setShow(!show)} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full px-2 py-1 text-[11px] font-semibold text-violet-600">{show ? L('Hide', 'ဖျောက်') : L('Show', 'ပြ')}</button>
         </div>
-        <button type="submit" disabled={!value.trim() || !!busy} className="rounded-2xl bg-violet-500 px-5 py-2.5 text-sm font-semibold text-white shadow-card disabled:opacity-50">
+        <button type="submit" disabled={inactive || !value.trim() || !!busy} className="rounded-2xl bg-violet-500 px-5 py-2.5 text-sm font-semibold text-white shadow-card disabled:opacity-50">
           {busy === 'save' ? L('Testing…', 'စမ်းသပ်နေသည်…') : L('Test & save', 'စမ်းပြီး သိမ်းရန်')}
         </button>
       </form>

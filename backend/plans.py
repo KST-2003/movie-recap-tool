@@ -38,8 +38,7 @@ FREE_AZURE = "Moe Moe and Ko Ko are part of the Plus and Pro plans. On the Free 
 NEEDS_PLUS = "This voice is part of the Plus and Pro plans. Please choose a Standard voice, or contact the admin to upgrade your plan."
 NEEDS_PRO = "This voice is part of the Pro plan. Please choose another voice, or contact the admin to upgrade your plan."
 FREE_NO_EDIT = "Editing a video is part of the Plus and Pro plans. Please contact the admin to upgrade your plan."
-NOT_ACTIVATED = ("Your Free plan is not active. To make videos with your own Gemini API key, please contact the admin to activate it "
-                 "(500 THB a month). You can also top up credits to make videos.")
+NOT_ACTIVATED = "Your Free plan is not active yet. Please contact the admin to activate it, or top up credits to make videos."
 FREE_PAID_VOICE = ("On the Free plan, Hla Hla, Nwe Nwe, Zayar, Kaung and subtitles only are free. This voice uses credits and you do not "
                    "have enough. Please choose one of those voices, or top up credits.")
 import os as _os

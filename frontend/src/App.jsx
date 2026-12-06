@@ -565,7 +565,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   }, [sourceUrl]);
   // Part of the chosen video to use (owner, 2026-12-03): a video longer than the user may use (minutes left / the 10-minute
   // limit) is cut on this device to the part they choose, and a file over the upload limit (200 MB) is made smaller first.
-  const notActivated = !!account?.gemini_key?.needed && account.gemini_key.activated === false;   // Free plan: not activated for this month (500 THB a month)
+  const notActivated = !!account?.gemini_key?.needed && account.gemini_key.activated === false;   // Free plan: not activated for this month
   const hasCredits = (account?.credit_seconds || 0) >= 60;   // a Free plan that is not active can still make videos with bought credits (our key)
   const needKey = !!account?.gemini_key?.needed && (notActivated ? !hasCredits
     : !(account.gemini_key.set && account.gemini_key.status === 'ok' && !account.gemini_key.blocked));   // active Free plan: no working own key = nothing can be made
@@ -1377,15 +1377,15 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       {(() => {   // Free plan: videos need the user's own working Gemini key (user_keys.py); say so before they set up a video
         const k = account?.gemini_key;
         if (!k?.needed || (k.activated !== false && k.set && k.status === 'ok' && !k.blocked)) return null;
-        const text = k.activated === false ? (hasCredits ? tr('Your Free plan is not active, so videos use your bought credits at the normal rates. To use your own Gemini API key, ask the admin to activate it (500 THB a month).')
-            : tr('Your Free plan is not active. To make videos with your own Gemini API key, please contact the admin to activate it (500 THB a month). You can also top up credits to make videos.'))
+        const text = k.activated === false ? (hasCredits ? tr('Your Free plan is not active yet. Videos use your bought credits.')
+            : tr('Your Free plan is not active yet. Contact the admin to activate it.'))
           : !k.set ? tr('On the Free plan, videos are made with your own Gemini API key. Please add it in Profile first.')
           : k.blocked ? tr("Your Gemini API key has used today's free requests. Please try again after it resets.")
           : tr('Your Gemini API key did not work the last time it was tested. Please test it again or add a new one in Profile.');
         return (
           <div className="max-w-3xl mx-auto mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-testid="gemini-key-notice">
             <span className="min-w-0 flex-1">{text}</span>
-            <button type="button" onClick={() => setView('profile')} className="shrink-0 rounded-full bg-violet-500 px-4 py-2 text-xs font-semibold text-white">{tr('Open Profile')}</button>
+            <button type="button" onClick={() => setView('profile')} className="shrink-0 rounded-full bg-violet-500 px-4 py-2 text-xs font-semibold text-white">{tr('Add API key')}</button>
           </div>
         );
       })()}
@@ -1955,7 +1955,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
                 className="btn-candy animate-shimmer w-full py-4 font-bold rounded-2xl shadow-pop hover:-translate-y-0.5 cursor-pointer text-white">
                 {notActivated ? tr('Contact the admin to activate your account') : <>🔑 {tr('Insert your own Gemini API Key')}</>}
               </button>
-              <p className="text-center text-xs text-ink-soft">{notActivated ? tr('Activate the Free plan (500 THB a month) or top up credits to make videos.') : tr('Add your key in Profile to generate videos on the Free plan, or upgrade your plan.')}{' '}
+              <p className="text-center text-xs text-ink-soft">{notActivated ? tr('Activate the Free plan or top up credits to make videos.') : tr('Add your key in Profile to generate videos on the Free plan, or upgrade your plan.')}{' '}
                 <button type="button" onClick={() => setView('profile')} className="font-semibold text-violet-600 hover:underline">{tr('See plans')}</button></p>
             </div>
           ) : (<>

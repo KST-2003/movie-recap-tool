@@ -26,8 +26,8 @@ describe('plan end notice', () => {
     expect(planEndState(acc).ended).toBe(true);
     render(<LangProvider><PlanEndNotice account={acc} /></LangProvider>);
     const t = screen.getByTestId('plan-end-notice').textContent;
-    expect(t).toMatch(/Plus plan has ended.*Free plan.*1,200 remaining plan credits are kept on hold.*500 THB/);
-    expect(t).not.toMatch(/suspend/);
+    expect(t).toMatch(/Plus plan has ended.*Free plan.*1,200 remaining plan credits are kept on hold.*activate the Free plan/);
+    expect(t).not.toMatch(/suspend|THB/);
   });
   it('a Free plan month ending: the key is removed and activation credits expire', () => {
     render(<LangProvider><PlanEndNotice account={{ plan: 'free', gemini_key: { needed: true, activated: true, active_until: iso(2 * DAY - 1000) } }} /></LangProvider>);

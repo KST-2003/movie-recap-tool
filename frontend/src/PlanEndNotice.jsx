@@ -32,8 +32,8 @@ export default function PlanEndNotice({ account, className = '' }) {
   const date = (d) => d.toLocaleDateString(my ? 'my-MM' : [], { year: 'numeric', month: 'short', day: 'numeric' });
   const plan = PLAN[account.paid_plan || account.plan] || 'Pro';
   const held = Number(account.held_credits || 0);
-  const heldEn = held > 0 ? ` Your ${Math.floor(held).toLocaleString('en-US')} remaining plan credits are kept on hold: they can be used again after you activate the Free plan (500 THB) or renew.` : '';
-  const heldMy = held > 0 ? ` ကျန်ရှိသော plan ခရက်ဒစ် ${Math.floor(held).toLocaleString('en-US')} ကို ခေတ္တ ရပ်ထားပါသည်။ Free plan (၅၀၀ ဘတ်) အသက်သွင်းပြီး သို့မဟုတ် သက်တမ်းတိုးပြီးမှ ပြန်သုံးနိုင်ပါမည်။` : '';
+  const heldEn = held > 0 ? ` Your ${Math.floor(held).toLocaleString('en-US')} remaining plan credits are kept on hold: they can be used again after you activate the Free plan or renew.` : '';
+  const heldMy = held > 0 ? ` ကျန်ရှိသော plan ခရက်ဒစ် ${Math.floor(held).toLocaleString('en-US')} ကို ခေတ္တ ရပ်ထားပါသည်။ Free plan အသက်သွင်းပြီး သို့မဟုတ် သက်တမ်းတိုးပြီးမှ ပြန်သုံးနိုင်ပါမည်။` : '';
   let title, body;
   if (st.ended) {
     title = my ? `သင့် ${plan} plan သက်တမ်းကုန်သွားပါပြီ` : `Your ${plan} plan has ended`;
