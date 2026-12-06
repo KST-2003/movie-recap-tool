@@ -25,7 +25,7 @@ import FaqPage from './FaqPage.jsx';
 import DeleteAccountDialog from './DeleteAccountDialog.jsx';
 import { dropPush, initPush } from './push.js';
 import GoogleButton, { googleAvailable } from './GoogleButton.jsx';
-import AppleButton, { appleAvailable } from './AppleButton.jsx';
+import AppleButton, { useAppleReady } from './AppleButton.jsx';
 import PresetPicker from './PresetPicker.jsx';
 import PostBanner from './PostBanner.jsx';
 import { LangSwitch, useI18n } from './i18n.jsx';
@@ -157,6 +157,7 @@ function AuthScreen({ onAuth, notice }) {
   const [password2, setPassword2] = useState('');
   const [googleId, setGoogleId] = useState(null);
   const [appleOn, setAppleOn] = useState(false);   // Sign in with Apple (iPhone app, backend/apple_login.py)
+  const appleReady = useAppleReady(appleOn);
   const [googleIos, setGoogleIos] = useState(null);   // the iOS client ID (the iPhone app signs in with it)   // the Web client ID: no ID = no Google button (backend/google_login.py)
   useEffect(() => { axios.get(`${API_BASE}/api/auth/options`).then((r) => { setCanSignup(!!r.data.free_signup); setGoogleId(r.data.google_client_id || null); setGoogleIos(r.data.google_ios_client_id || null); setAppleOn(!!r.data.apple_signin); }).catch(() => {}); }, []);
   const social = (path) => async (idToken) => {
@@ -211,7 +212,7 @@ function AuthScreen({ onAuth, notice }) {
         <input className={`${input} font-mono uppercase placeholder:font-sans placeholder:normal-case`} type="text" autoCapitalize="characters" spellCheck={false} maxLength={40}
           placeholder={tr('Referral code (optional)')} value={referral} onChange={(e) => setReferral(e.target.value)} />
         {error && <p className="rounded-2xl bg-rose-50 px-3 py-2 text-sm text-rose-600 animate-pop">{error}</p>}
-        {(googleAvailable(googleId, googleIos) || appleAvailable(appleOn)) && (canSignup || !signup) && (
+        {(googleAvailable(googleId, googleIos) || appleReady) && (canSignup || !signup) && (
           <div className={`space-y-2.5 ${busy ? 'pointer-events-none opacity-50' : ''}`}>
             <AppleButton on={appleOn} onToken={social('apple')} onError={setError} signup={signup} />
             <GoogleButton clientId={googleId} iosClientId={googleIos} onToken={social('google')} onError={setError} text={signup ? 'signup_with' : 'continue_with'} />
@@ -1604,7 +1605,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
                   </svg>
                 </span>
                 <span className={`text-sm transition-colors duration-300 ${useDevice ? 'text-emerald-700' : 'text-ink'}`}>
-                  <span className="font-semibold">{tr('Render on my device (faster, beta)')}</span>
+                  <span className="font-semibold">{tr('Render on my device (faster)')}</span>
                   <span className={`block text-xs mt-0.5 transition-colors duration-300 ${useDevice ? 'text-emerald-700/80' : 'text-ink-soft'}`}>{tr('Rendered with your phone\'s own processor. Keep the screen open.')}</span>
                 </span>
               </label>
@@ -1754,7 +1755,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
                     </span>
                     <span className="min-w-0">
                       <span className="flex items-center gap-1.5 sm:justify-center text-base font-bold text-ink">{title}
-                        {k === 'story' && <span className="rounded-full bg-pink-500 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">{tr('Beta')}</span>}</span>
+</span>
                       <span className={`block text-xs mt-0.5 transition-colors duration-300 ${on ? 'text-violet-600' : 'text-ink-soft'}`}>{sub}</span>
                     </span>
                   </button>

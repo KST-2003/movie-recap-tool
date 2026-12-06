@@ -24,13 +24,13 @@ function CostCell({ est, note, measured, unit, tr }) {
 function PriceCell({ value, onChange, original, cost, worth, unit, tr }) {
   const n = value === '' ? null : Number(value);
   const m = unit === 'percent' || unit === 'count' ? null : margin(n, cost, worth);
-  const changed = n != null && n !== original;
+  const changed = n != null && original != null && n !== original;
   return (
     <div className="min-w-[8rem]">
       <input type="number" min="0" step={unit === 'count' ? 1 : 0.5} value={value} onChange={(e) => onChange(e.target.value)}
         className={`w-24 rounded-xl border px-2 py-1 text-sm outline-none focus:border-violet-400 ${changed ? 'border-amber-300 bg-amber-50' : 'border-violet-200 bg-violet-50'}`} />
       {m != null && <div className={`mt-1 text-xs font-medium ${marginTone(m)}`}>{tr('margin')} {tr(marginText(m))}</div>}
-      <div className="text-xs text-ink-faint">{tr('original')} {fmt(original)}</div>
+      {original != null && <div className="text-xs text-ink-faint">{tr('original')} {fmt(original)}</div>}
     </div>
   );
 }

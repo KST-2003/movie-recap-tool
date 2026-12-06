@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { useI18n } from './i18n.jsx';
 import { isNative } from './native.js';
@@ -16,7 +16,24 @@ async function appleToken() {
   return res?.result?.idToken || null;
 }
 
-export const appleAvailable = (on) => !!on && isNative && Capacitor.getPlatform() === 'ios' && Capacitor.isPluginAvailable('SocialLogin');
+// Store builds before 5 have the plugin but its Apple part switched off: the button is shown only from build MIN_BUILD on.
+const MIN_BUILD = 5;
+let buildOk = null;
+async function checkBuild() {
+  if (buildOk !== null) return buildOk;
+  try {
+    const { App } = await import('@capacitor/app');
+    buildOk = Number((await App.getInfo()).build) >= MIN_BUILD;
+  } catch { buildOk = false; }
+  return buildOk;
+}
+const platformOk = () => isNative && Capacitor.getPlatform() === 'ios' && Capacitor.isPluginAvailable('SocialLogin');
+export const appleAvailable = (on) => !!on && platformOk() && buildOk === true;
+export function useAppleReady(on) {
+  const [ok, setOk] = useState(buildOk === true);
+  useEffect(() => { if (on && platformOk() && buildOk === null) checkBuild().then(setOk); }, [on]);
+  return !!on && platformOk() && ok;
+}
 const cancelled = (e) => /cancel|1001/i.test(String(e?.message || e?.code || e || ''));
 
 function AppleLogo() {
@@ -30,7 +47,8 @@ function AppleLogo() {
 export default function AppleButton({ on, onToken, onError, signup = false }) {
   const { tr } = useI18n();
   const [busy, setBusy] = useState(false);
-  if (!appleAvailable(on)) return null;
+  const ready = useAppleReady(on);
+  if (!ready) return null;
   const press = async () => {
     setBusy(true);
     try {

@@ -26,6 +26,7 @@ import plan_credits
 import ratelimit
 import google_login
 import apple_login
+import text_audio
 from admin import router as admin_router, settings as runtime_settings
 import capacity
 import eta
@@ -96,6 +97,7 @@ app.include_router(presets.router)
 app.include_router(reviews.router)
 app.include_router(unlock.router)
 app.include_router(thumbnails.router)
+app.include_router(text_audio.router)
 app.include_router(voice_clones.router)
 app.include_router(bg_music_mod.router)
 app.include_router(reviews.admin_router)
@@ -148,6 +150,7 @@ def _startup():
         print(f"[startup] long videos: {exc}", flush=True)
     try:
         thumbnails.cleanup_orphans()
+        text_audio.cleanup_orphans()
     except Exception as exc:   # noqa: BLE001
         print(f"[startup] thumbnails cleanup: {exc}", flush=True)
     if storage.BACKEND == "local":
@@ -1479,7 +1482,7 @@ def get_file(request: Request, filename: str, exp: int, sig: str, dl: int = 0):
     path = os.path.join(OUTPUT_DIR, name)
     if not os.path.isfile(path):
         raise HTTPException(status_code=404, detail="File not found: this video was removed after the keeping time.")
-    media_type = {".srt": "application/x-subrip", ".m4a": "audio/mp4", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
+    media_type = {".srt": "application/x-subrip", ".m4a": "audio/mp4", ".mp3": "audio/mpeg", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
                   ".webp": "image/webp"}.get(os.path.splitext(name)[1].lower(), "video/mp4")
     return ranged.file_response(request, path, media_type, name if dl else None)   # ranges: the player must be able to jump around
 

@@ -797,7 +797,25 @@ Authorised JavaScript origins `https://movie-recap.bronicon.co` (+ `http://local
 -> put the client ID in the server `.env` as `GOOGLE_CLIENT_ID=...` and restart. Publish the consent screen (Testing mode = only listed
 test users can sign in). Test: `test_google_login.py` (24 checks, Google faked), `src/googleLogin.test.jsx`.
 
-### Sign in with Apple + "Contact admin" Telegram link (owner, 2026-12-07, BUILT; Apple OFF until APPLE_SIGNIN=1)
+### Text to Audio + Tools page redesign (owner, 2026-12-07, BUILT)
+- **Text to Audio** (Tools -> "Text to Audio", `frontend/src/TextToAudio.jsx`, backend `backend/text_audio.py`, table `text_audios` = `db.TextAudio`, made by
+  `create_all`): text pasted or read from a .txt / .md / .srt / .docx file (`POST /api/text-audio/read`, 2 MB, nothing stored; NO PDF: no PDF library on the
+  server), up to `TEXT_AUDIO_MAX_CHARS` 12,000 characters, read aloud by one of the 4 Nara voices (speed 0.8-1.4x). Text is cut into sentences / caption-sized
+  chunks (<= ~130 chars: at ၊, spaces, then Burmese syllable starts), each voiced by Nara (6 at once, the Nara semaphore still limits CPU), joined with
+  0.35 s pauses (0.8 s between paragraphs). Result: **Audio** = MP3 (+ looped background music from the Sound library if chosen) + .srt; **Story video** =
+  9:16 / 16:9 / 1:1, ffmpeg animated `gradients` background in Recat colours (drawn at 1/4 size), two drifting glows, the bobbing cat
+  (`backend/story_assets/recat.png`), optional gold title, the sentences as big subtitles in the middle (Pillow `render_caption` PNGs played through ONE concat
+  demuxer input), voice + music. Credits per minute of voice, estimated from the text at the start (characters / voice speed), taken like a thumbnail:
+  admin Credit prices `text_audio` (default 1) / `free_text_audio` (0); nothing made = credits back; one request per user at a time; counts in the daily /
+  monthly totals (`used_seconds_*`). Files are normal outputs (.mp3 added to `RESULT_EXTENSIONS`, served as audio/mpeg), deleted with the account.
+  Measured on the M2: a 20 s story voiced in 3 s, its video in 6 s. NOT measured on the server; Burmese texts AI-written. Test: `test_text_audio.py`.
+- **Tools page** (`PresetsPage.jsx`): a "Studio Tools" home (owner's mockup) = swipeable banner (3 slides, auto every 6 s) + a 2-column grid of tool cards
+  (Text to Audio NEW, Thumbnails, Presets, Voice Clone, Sound Library, TikTok Live coming soon); a card opens that tool with a "← Studio Tools" back button.
+  The art in `frontend/public/tools/*.webp` was cut from the owner's mockup (Text to Audio / TikTok Live icons are SVG). The old sticky header with jump
+  chips is gone (it left a gap under the phone top bar).
+- "Render on my device (faster)" lost its "beta"; Story recap lost its Beta tag.
+
+### Sign in with Apple + "Contact admin" Telegram link (owner, 2026-12-07, BUILT)
 - **Why Apple:** App Store rule 4.8: an iPhone app that offers Google sign-in must also offer Sign in with Apple (a review can reject build 5+ without it).
 - **Server** `backend/apple_login.py` + `POST /api/auth/apple` (same body / rules / answer as `/api/auth/google`): identity token checked with PyJWT against
   Apple's keys (`appleid.apple.com/auth/keys`, cached a day), issuer `https://appleid.apple.com`, audience = bundle id `co.bronicon.recat` (`APPLE_BUNDLE_ID`)
@@ -808,8 +826,8 @@ test users can sign in). Test: `test_google_login.py` (24 checks, Google faked),
 - **App** `frontend/src/AppleButton.jsx` (black "Continue with Apple" above Google on the login page): iPhone app only, via `@capgo/capacitor-social-login`
   provider apple (`capacitor.config.json providers.apple: true`), entitlement `com.apple.developer.applesignin` in `App.entitlements`. Needs a NEW iOS build
   (5) and the "Sign in with Apple" capability on the App ID (Xcode automatic signing adds it; else developer.apple.com -> Identifiers). Website / Android: no
-  Apple button (would need a Services ID + return URL). Switch on: `APPLE_SIGNIN=1` in the server `.env` + restart, only AFTER build 5 is
-  installed: build 4 would show the button (same plugin) but its Apple provider is off, so tapping it says "Apple sign-in did not work".
+  Apple button (would need a Services ID + return URL). On by default (`APPLE_SIGNIN=0` turns it off); the app shows the button only
+  from native build 5 on (`AppleButton.useAppleReady` reads `App.getInfo().build`): build 4 has the plugin but its Apple provider is off.
 - **Contact admin** (`frontend/src/ContactAdmin.jsx`, blue Telegram button): link in admin Settings -> Pricing card "Contact link (Telegram)" (`contact_url`,
   https:// or tg:// or `@name` -> `https://t.me/name`, empty = no button; env fallback `CONTACT_URL`), served by `/api/auth/options` and `/api/plans`. Shown on
   Profile (plans card + Settings card) and used by the Create page's "Contact the admin to activate your account" button (opens Telegram, else Profile).
@@ -1537,6 +1555,7 @@ Owner: background upload means users leave the app, so the progress must be visi
 
 ## 8. Changelog
 
+- 2026-12-07: Text to Audio (Nara reads text -> MP3 or story video), Tools page redesign, Apple sign-in on from build 5, beta tags removed.
 - 2026-12-07: Sign in with Apple (iPhone app, off until APPLE_SIGNIN=1), Telegram "Contact admin" button (link in admin Settings), Dynamic Island ring no longer clipped.
 - 2026-12-07: live progress on Android (ongoing / Android 16 Live Update notification moved by Firebase), plus cards for Pro Long videos (one for the whole film) and editor re-renders on both phones; branch feature/live-progress-android.
 - 2026-12-06: iPhone Live Activity (lock screen + Dynamic Island card in the Recat look, moved by the app and by server APNs pushes while closed); branch feature/live-activities, needs iOS build 4 + APNS_* on the server.

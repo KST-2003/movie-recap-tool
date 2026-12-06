@@ -3,7 +3,7 @@ the app sends ONLY Apple's identity token; we check its signature against Apple'
 = our app's bundle id (the iPhone app) or the web Services ID (APPLE_SERVICES_ID, only if a web button is ever added). Users are found by
 users.apple_sub, NEVER by email. Apple may hand out a private relay address (…@privaterelay.appleid.com) or, rarely, no email at all: then the
 login name is apple-<part of the sub>. App Store rule 4.8: an iPhone app that offers Google sign-in must also offer Sign in with Apple.
-Switched on with APPLE_SIGNIN=1 (needs the "Sign in with Apple" capability on the App ID co.bronicon.recat and a store build with it)."""
+On by default (APPLE_SIGNIN=0 turns it off); the app shows the button only from iOS build 5 (needs the "Sign in with Apple" capability on the App ID co.bronicon.recat and a store build with it)."""
 import os
 import threading
 
@@ -24,7 +24,7 @@ _lock = threading.Lock()
 
 
 def enabled() -> bool:
-    return os.getenv("APPLE_SIGNIN", "0").strip().lower() in ("1", "true", "yes", "on") and bool(BUNDLE_ID)
+    return os.getenv("APPLE_SIGNIN", "1").strip().lower() in ("1", "true", "yes", "on") and bool(BUNDLE_ID)
 
 
 def audiences() -> list[str]:

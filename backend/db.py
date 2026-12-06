@@ -327,6 +327,22 @@ class Thumbnail(Base):
     finished_at = Column(DateTime(timezone=True))
 
 
+class TextAudio(Base):
+    """A Text to audio request (text_audio.py): text read aloud by a Nara voice -> MP3, or a story video. Its credits count in the same
+    daily / monthly totals as videos and thumbnails."""
+    __tablename__ = "text_audios"
+    id = Column(String(32), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), index=True, nullable=False)
+    status = Column(String(16), default="queued", index=True)   # queued | running | done | error
+    stage = Column(String(120), default="Queued")
+    data = Column(JSON, default=dict)        # kind, voice, speed, aspect, music, title, chars, files, log
+    error = Column(String(2000))
+    charged_seconds = Column(Float, default=0.0)
+    credit_seconds = Column(Float, default=0.0)
+    created_at = Column(DateTime(timezone=True), default=utcnow, index=True)
+    finished_at = Column(DateTime(timezone=True))
+
+
 class Preset(Base):
     """Saved settings for a new video. A user's own preset (user_id set, private, at most MAX_USER_PRESETS) or one made by an admin
     for everybody (user_id empty, `status` published = users can pick it)."""
@@ -601,10 +617,12 @@ def used_seconds_today(s, user_id: int | None = None, with_credit: bool = False)
     start = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
     q = select(func.coalesce(func.sum(Job.charged_seconds + (func.coalesce(Job.credit_seconds, 0.0) if with_credit else 0.0)), 0.0)).where(Job.created_at >= start)
     t = select(func.coalesce(func.sum(Thumbnail.charged_seconds + (func.coalesce(Thumbnail.credit_seconds, 0.0) if with_credit else 0.0)), 0.0)).where(Thumbnail.created_at >= start)
+    a = select(func.coalesce(func.sum(TextAudio.charged_seconds + (func.coalesce(TextAudio.credit_seconds, 0.0) if with_credit else 0.0)), 0.0)).where(TextAudio.created_at >= start)
     if user_id is not None:
         q = q.where(Job.user_id == user_id)
         t = t.where(Thumbnail.user_id == user_id)
-    return float(s.execute(q).scalar_one()) + float(s.execute(t).scalar_one())
+        a = a.where(TextAudio.user_id == user_id)
+    return float(s.execute(q).scalar_one()) + float(s.execute(t).scalar_one()) + float(s.execute(a).scalar_one())
 
 
 def month_start():
@@ -614,10 +632,12 @@ def month_start():
 def used_seconds_month(s, user_id: int | None = None) -> float:
     q = select(func.coalesce(func.sum(Job.charged_seconds), 0.0)).where(Job.created_at >= month_start())
     t = select(func.coalesce(func.sum(Thumbnail.charged_seconds), 0.0)).where(Thumbnail.created_at >= month_start())
+    a = select(func.coalesce(func.sum(TextAudio.charged_seconds), 0.0)).where(TextAudio.created_at >= month_start())
     if user_id is not None:
         q = q.where(Job.user_id == user_id)
         t = t.where(Thumbnail.user_id == user_id)
-    return float(s.execute(q).scalar_one()) + float(s.execute(t).scalar_one())   # thumbnails use the same credits
+        a = a.where(TextAudio.user_id == user_id)
+    return float(s.execute(q).scalar_one()) + float(s.execute(t).scalar_one()) + float(s.execute(a).scalar_one())   # thumbnails use the same credits
 
 
 FAIL_STREAK = int(os.getenv("FAIL_STREAK", "5"))            # this many failed / cancelled videos IN A ROW (a finished video resets it) ...

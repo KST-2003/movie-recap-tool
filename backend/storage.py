@@ -73,7 +73,7 @@ def output_exists(key: str) -> bool:
     return os.path.isfile(os.path.join(OUTPUT_DIR, os.path.basename(key)))
 
 
-RESULT_EXTENSIONS = (".mp4", ".srt")   # finished videos + subtitle files keep for "keep_result_days"; everything else for "keep_source_days"
+RESULT_EXTENSIONS = (".mp4", ".srt", ".mp3")   # finished videos + subtitle files keep for "keep_result_days"; everything else for "keep_source_days"
 
 
 def source_exists(key: str | None) -> bool:
