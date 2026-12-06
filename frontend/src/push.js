@@ -13,8 +13,10 @@ export const pushAvailable = () => Capacitor.isNativePlatform() && Capacitor.isP
 
 const within = (p, step, ms = 20000) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(`no answer after ${ms / 1000} s`)), ms))]);
 
-async function plugin() {
-  return (await import('@capacitor-firebase/messaging')).FirebaseMessaging;
+// Returns the MODULE, not the plugin: a Capacitor plugin object answers every property as a native method, including "then", so
+// returning it from an async function (or awaiting it) makes JavaScript wait for a native call that never answers (push hung at "load").
+async function pluginModule() {
+  return import('@capacitor-firebase/messaging');
 }
 
 async function save(apiBase, token) {
@@ -33,7 +35,7 @@ export async function initPush(apiBase, { force = false, onStep } = {}) {
   const at = (x) => { step = x; onStep?.(x); };
   try {
     at('load');
-    const FM = await within(plugin(), step, 15000);
+    const FM = (await within(pluginModule(), step, 15000)).FirebaseMessaging;
     if (Capacitor.getPlatform() === 'android') {
       at('channel');
       await FM.createChannel({ id: 'recat', name: 'Recat Studio', description: 'News and updates', importance: 4, visibility: 1 }).catch(() => {});
@@ -59,7 +61,7 @@ export async function initPush(apiBase, { force = false, onStep } = {}) {
 // What the phone says right now (Profile card), without asking.
 export async function pushPermission() {
   if (!pushAvailable()) return 'unsupported';
-  try { return (await (await plugin()).checkPermissions()).receive; } catch { return 'error'; }
+  try { const FM = (await pluginModule()).FirebaseMessaging; return (await within(FM.checkPermissions(), 'check', 10000)).receive; } catch { return 'error'; }
 }
 
 // Called just before log out (while the login token still works).
