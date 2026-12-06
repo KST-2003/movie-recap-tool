@@ -937,6 +937,19 @@ speed / freeze limits, whole voice always played, dead air < 0.4 s, phrase capti
 many-scenes / layer / blur tests pass. NOT done: any real Gemini run (needs the owner's OK), listening, phase 2 (API mode, review screen,
 editor, billing, > 10 min, several clips, device render, teaser, keeping original dialogue).
 
+### Story Recap in the app (2026-12-06, branch `feature/story-recap-app`, NOT merged / deployed)
+Step 3 has a third mode card **"Story recap"** (Beta) next to Recap / Full movie: `mode=story` + `story_minutes` (1 / 2 / 3 / 5, server clamps 1-5).
+Server rules (`main.create_job`): voice-over + subtitles only, Standard quality, a Nara voice only (any other pick becomes the Nara voice of the same
+gender), drawn by the server (no device render), never a Long video part, 503 when the server has no Nara voices. Charged like a Nara video
+(source length x the Nara rate; Free plan on its own key = 0). `pipeline._run_story` runs `story_recap.StoryRun` (the prototype) in
+`OUTPUT_DIR/story_<job>` with `job_id` + `on_step`: progress / stage per step (`STORY_STEPS`), Cancel and the time limit work, tokens are
+counted on the job (StoryRun no longer replaces `pipeline.check_cancelled` or starts its own usage record when it runs in a job). Result =
+video + .srt + `result.story.lines`, NO editor project (re-render refused), work folder removed. The UI hides the output choice, voice quality,
+non-Nara voices, background music / soft tone, the timing options and "Render on my device" for this mode. Presets / previous settings accept
+`filmMode: story`. Tests: `test_story_app.py` (fake Gemini + voice), `test_story_recap.py`. Real local run through the app's job path
+(samples/fullmovie.mp4, Zayar, 1 min): 110 s, 70 s recap, 17 lines, 6 Gemini requests, one-line captions, source subtitle blurred.
+NOT verified: a phone, Burmese texts (AI-written), the live server's speed, background music under a story recap (not offered yet).
+
 ### Recat Live: "Kick or Fall" TikTok LIVE gift game prototype (2026-12-06, merged into main; a local prototype, nothing to deploy)
 Separate folder `live-game/` (Vite + plain JS + Phaser 4.2.1 pinned + Vitest; nothing in backend / frontend / admin / website). Driven only by an
 HTML test panel; no TikTok connection, accounts or payments yet. A viewer may switch team at any time (owner; energy already given stays). Rules are pure JS in `live-game/src/logic/game.js` (to move to a Node server
@@ -1492,6 +1505,7 @@ render time of a 10-min auto-zoom video.
 
 ## 8. Changelog
 
+- 2026-12-06: Story Recap as a third mode in step 3 (branch feature/story-recap-app): Gemini watches the clip and narrates it with a Nara voice; server render, no editor.
 - 2026-12-06: every visible checkbox is 20 px and never shrinks (`index.css` in both apps); Voice Clone row puts its buttons on their own line on phones.
 - 2026-12-06: "Done" under a finished video = back to step 1 with every setting reset (`App.resetSettings`: keep it in step with the form's starting values); "Make another video" keeps the settings; Profile plan cards list Thumbnails (Plus, Pro) and Voice clone (Pro; the server still lets every non-trial plan use it).
 - 2026-12-06: Free-plan notices shortened, no price shown anywhere in the apps or FAQ (prices are announced on the owner's channel); notice button "Add API key" (Api Key ထည့်ရန်) opens Profile; the Gemini key box is shown but disabled until the admin activates the Free plan.

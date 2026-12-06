@@ -827,6 +827,8 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
     if p.get("output", "dub") != "subtitles" and (nara_tts.job_uses_nara(p) or p.get("nara_full")
                                                   or nara_tts.is_nara(str((p.get("edit") or {}).get("tts_model") or ""))):
         _job_limit[job_id] = max(NARA_HARD_LIMIT, JOB_HARD_LIMIT)
+    if p.get("mode") == "story":   # Story Recap: Gemini watches the clip and writes its own narrated recap (story_recap.py)
+        return _run_story(job_id, video_path, p, output_path, os.path.join(OUTPUT_DIR, srt_filename), t0)
     temp_paths: list[str] = []
     mode = p.get("mode", "recap")               # "recap" (one narrator voice) | "full" (characters, emotions, original sound)
     dub = p.get("output", "dub") != "subtitles"  # False: keep the original audio, only add Burmese subtitles
@@ -1371,6 +1373,64 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
 
 
 
+
+
+STORY_STEPS = {   # story_recap step -> (progress %, stage text the app shows)
+    "prepare": (3, "Reading the video"), "watch": (10, "Watching the video"), "plan": (30, "Planning the story"),
+    "script": (38, "Writing the narration"), "check": (46, "Checking the facts"), "voice": (55, "Voiceover"),
+    "fit": (70, "Fitting the voice to the scenes"), "edit": (76, "Editing the scenes"), "render": (80, "Rendering video"),
+}
+
+
+def _run_story(job_id: str, video_path: str, p: dict, output_path: str, srt_path: str, t0: float):
+    """Story Recap (owner, 2026-12-06): a raw drama clip -> an edited Burmese narrated recap. The whole run is story_recap.StoryRun
+    (the command-line prototype), in this job's own work folder; Nara voice only, server render, no editor project."""
+    import json
+    import story_recap
+    work = os.path.join(OUTPUT_DIR, f"story_{job_id}")
+    def on_step(name):
+        pct, stage = STORY_STEPS.get(name, (None, None))
+        if pct is not None:
+            set_job(job_id, stage=stage, progress=pct)   # raises JobCancelled / JobTooSlow like every other step
+    try:
+        run = story_recap.StoryRun(video_path, work, minutes=float(p.get("story_minutes") or 2), voice=p.get("voice_type") or "su",
+                                   resolution=int(p.get("resolution") or 720), job_id=job_id, on_step=on_step,
+                                   log=lambda m: print(f"  {m}", flush=True))
+        summary = run.run()
+        r = summary["result"]
+        shutil.copyfile(r["video"], output_path)
+        shutil.copyfile(r["srt"], srt_path)
+        video_key, srt_key = storage.put_output(output_path), storage.put_output(srt_path)
+        lines = []
+        try:
+            with open(os.path.join(work, "fit.json"), encoding="utf-8") as f:
+                lines = [l.get("text", "") for l in json.load(f).get("lines", [])]
+        except Exception:
+            pass
+        warn = []
+        if p.get("trimmed_from"):
+            warn.append(f"This video was {round(p['trimmed_from'] / 60, 1):g} minutes long, so only the first "
+                        f"{round(p.get('trimmed_to', 0) / 60, 1):g} minutes were used.")
+        print(f"[job {job_id}] story recap finished in {time.time() - t0:.0f}s: {r['seconds']}s, {r['lines']} lines, "
+              f"{summary.get('requests')} text requests", flush=True)
+        set_job(job_id, status="done", stage="Done", progress=100, run_seconds=round(time.time() - t0, 1), result={
+            "source_duration": summary.get("result", {}).get("source_seconds") or p.get("video_seconds"),
+            "output_duration": r["seconds"], "target_language": p.get("target_language", "my"),
+            "warnings": warn, "transcript": " ".join(lines), "story": {"lines": lines, "doubtful": len(summary.get("doubtful_lines") or [])},
+            "project": None, "video_file": video_key, "subtitle_file": srt_key,
+        })
+    except JobCancelled:
+        print(f"[job {job_id}] cancelled by the user", flush=True)
+    except SystemExit as exc:   # the prototype stops with SystemExit (no Nara voice, clip too long): a normal failed video here
+        print(f"[job {job_id}] FAILED: {exc}", flush=True)
+        update_job(job_id, status="error", error=f"Story recap failed: {exc}")
+    except Exception as exc:
+        print(f"[job {job_id}] FAILED: {exc}", flush=True)
+        update_job(job_id, status="error", error=f"Story recap failed: {exc}", error_detail=traceback.format_exc()[-8000:])
+    finally:
+        _job_started.pop(job_id, None)
+        _job_limit.pop(job_id, None)
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def run_job_by_id(job_id: str):

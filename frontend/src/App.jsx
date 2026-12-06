@@ -122,6 +122,26 @@ function MovieIcon() {   // film reel on a base
   );
 }
 
+function StoryIcon() {   // open story book
+  return (
+    <svg viewBox="0 0 64 64" className="h-16 w-16 drop-shadow-[0_6px_6px_rgba(0,0,0,0.45)]" aria-hidden="true">
+      <defs>
+        <linearGradient id="st-l" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#c4b5fd" /><stop offset="1" stopColor="#6d28d9" /></linearGradient>
+        <linearGradient id="st-r" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fbcfe8" /><stop offset="1" stopColor="#db2777" /></linearGradient>
+        <linearGradient id="st-p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ffffff" /><stop offset="1" stopColor="#ede9fe" /></linearGradient>
+      </defs>
+      <ellipse cx="32" cy="57" rx="22" ry="3.5" fill="#000" opacity="0.3" />
+      <path d="M6 14 Q19 9 32 15 L32 53 Q19 47 6 52 Z" fill="url(#st-l)" />
+      <path d="M58 14 Q45 9 32 15 L32 53 Q45 47 58 52 Z" fill="url(#st-r)" />
+      <path d="M10 16 Q20 12 30 17 L30 49 Q20 44 10 48 Z" fill="url(#st-p)" />
+      <path d="M54 16 Q44 12 34 17 L34 49 Q44 44 54 48 Z" fill="url(#st-p)" />
+      <path d="M14 23 Q20 21 26 24 M14 29 Q20 27 26 30 M14 35 Q20 33 26 36" stroke="#a78bfa" strokeWidth="2" fill="none" strokeLinecap="round" />
+      <path d="M40 24 L40 38 L50 31 Z" fill="#db2777" opacity="0.85" />
+      <path d="M44 6 L46 11 L51 12 L46 14 L44 19 L42 14 L37 12 L42 11 Z" fill="#fde68a" />
+    </svg>
+  );
+}
+
 const STEP_NAMES = ['Video', 'Look', 'Voice', 'Finish'];   // phone steps of the Create form
 
 function AuthScreen({ onAuth, notice }) {
@@ -401,6 +421,16 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   const [gpuLooks, setGpuLooks] = useState([]);   // extra Voice set B character voices (Gemini looks cloned on the GPU)   // High-quality recap narrators voiced on our GPU (VoxCPM2); empty = the 30 Gemini voices
   const [separationOk, setSeparationOk] = useState(true);   // can the server remove the original speech (Demucs)? the small server cannot
   const standard = voiceQuality === 'standard' && standardOk;
+  // Story recap is voiced with our Nara voices only: offered when the server has them
+  const storyOk = standardOk && standardVoices.some((v) => String(v.id).startsWith('nara:'));
+  const chooseMode = (k) => {
+    setFilmMode(k);
+    if (k === 'story') {
+      setVoiceQuality('standard');
+      setOutputKindRaw('dub'); setFinish((f) => ({ ...f, enable_subtitles: true }));
+      if (!String(voiceType).startsWith('nara:')) setVoiceType(standardFor(voiceGender));
+    }
+  };
   const [playing, setPlaying] = useState(null);
   const audioRef = useRef(null);
   const audioUrlRef = useRef(null);
@@ -518,7 +548,8 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   };
   const [fitTranslation, setFitTranslation] = useState(true);
   const [keepBackground, setKeepBackground] = useState(false);
-  const [filmMode, setFilmMode] = useState('recap'); // 'recap' = one narrator voice | 'full' = characters with their own voices
+  const [filmMode, setFilmMode] = useState('recap'); // 'recap' = one narrator voice | 'full' = characters with their own voices | 'story' = Gemini watches and tells the story
+  const [storyMinutes, setStoryMinutes] = useState(2);   // Story recap: length of the narrated recap
   // Full movie + High quality: Voice set A = the 30 voices with emotion, set B = the GPU voices (characters cast from the narrators, no emotion).
   const [voiceSet, setVoiceSet] = useState('a');   // A is the recommended set; B (GPU voices) is beta
   // High quality + recap (or full movie with set B) = the GPU narrators. The chosen voice always matches the picker shown.
@@ -754,7 +785,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     setFinish({ blur_subtitles: true, enable_subtitles: true, remove_watermark: false, enable_flip: false, bg_volume: null });
     setCaptionStyle({ ...DEFAULT_CAPTION_STYLE });
     setVoiceQuality(standardOk ? 'standard' : 'premium'); setVoiceGender('female'); setVoiceType(standardOk ? standardFor('female') : 'Kore'); setVoiceSet('a');
-    setFilmMode('recap'); setOutputKindRaw('dub'); setBgMode('separate'); setEmotionOn(true); setSoftMusic(false); setBgMusic(''); setBgMusicVolume(null);
+    setFilmMode('recap'); setStoryMinutes(2); setOutputKindRaw('dub'); setBgMode('separate'); setEmotionOn(true); setSoftMusic(false); setBgMusic(''); setBgMusicVolume(null);
     setKeepBackground(false); setFitTranslation(true); setAllowVoiceSpeedup(true); setUseDevice(true); setTrimRange(null); setLongMode(false);
     setActivePreset('');
   };
@@ -1055,13 +1086,13 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     formData.append('manual_blurs', JSON.stringify(blurBoxes.map((b) => [b.x, b.y, b.w, b.h])));
     if (JSON.stringify(captionStyle) !== JSON.stringify(DEFAULT_CAPTION_STYLE)) formData.append('caption_style', JSON.stringify(captionStyle));
     formData.append('resolution', resolution);
-    formData.append('device_render', !!(useDevice && deviceCap?.ok));
+    formData.append('device_render', !!(useDevice && deviceCap?.ok && filmMode !== 'story'));   // a story recap is drawn by the server
     // Why the server renders (admin Video details): 'on', 'unticked' (the user turned it off), 'unsupported' (the device test failed, box hidden), 'checking' (test not finished yet)
     formData.append('device_check', JSON.stringify({
       state: !deviceCap ? 'checking' : !deviceCap.ok ? 'unsupported' : useDevice ? 'on' : 'unticked',
       reason: deviceCap?.reason || '', fps: deviceCap?.fps ?? null, cores: deviceCap?.cores ?? null, memory: deviceCap?.memory ?? null,
     }));
-    setDeviceJob(!!(useDevice && deviceCap?.ok));
+    setDeviceJob(!!(useDevice && deviceCap?.ok && filmMode !== 'story'));
     formData.append('aspect', aspect);
     formData.append('fit_mode', fitMode);
     formData.append('pan_x', pan.x);
@@ -1069,7 +1100,8 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     formData.append('fit_translation', fitTranslation);
     formData.append('keep_background', keepBackground);
     formData.append('mode', filmMode);
-    formData.append('output', outputKind === 'subtitles' ? 'subtitles' : 'dub');
+    formData.append('output', filmMode === 'story' ? 'dub' : (outputKind === 'subtitles' ? 'subtitles' : 'dub'));
+    if (filmMode === 'story') formData.append('story_minutes', storyMinutes);
     if (filmMode === 'full') formData.append('background', bgMode);
     formData.append('emotion', emotionOn && !gpuVoice);
     formData.append('soft_music', softMusic && !bgMusic);
@@ -1520,7 +1552,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
               { value: '1080', label: tr('1080p - sharper, slower') }]} />
           </div>
 
-          {deviceCap?.ok && (
+          {deviceCap?.ok && filmMode !== 'story' && (
             <div className={`rounded-2xl border-2 p-3 transition-all duration-300 ease-out ${useDevice
               ? 'border-emerald-400 bg-emerald-500/15 shadow-[0_0_0_3px_rgba(52,211,153,0.15)]'
               : 'border-violet-200 bg-violet-50/60 hover:border-violet-300'}`}>
@@ -1667,28 +1699,42 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
           <div className={stepCls(3)}>
           {/* What kind of video is this? */}
           <div className="rounded-2xl border border-violet-100 bg-violet-50/30 p-4 space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {[['recap', tr('Recap video'), tr('One narrator voice')], ['full', tr('Full movie / drama'), tr('A voice for each character')]].map(([k, title, sub]) => {
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {[['recap', tr('Recap video'), tr('One narrator voice')], ['full', tr('Full movie / drama'), tr('A voice for each character')],
+                ['story', tr('Story recap'), tr('AI watches the clip and tells its story')]].map(([k, title, sub]) => {
                 const on = filmMode === k;
+                const off = k === 'story' && !storyOk;
                 return (
                   <button
-                    key={k} type="button" onClick={() => setFilmMode(k)} aria-pressed={on}
+                    key={k} type="button" disabled={off} onClick={() => chooseMode(k)} aria-pressed={on}
                     className={`group flex sm:flex-col items-center sm:text-center gap-4 sm:gap-3 rounded-2xl px-4 py-5 sm:py-6 text-left border-2 transition-all duration-300 ease-out active:scale-[0.98] ${on
                       ? 'border-violet-400 bg-violet-500/25 shadow-[0_8px_30px_-8px_rgba(139,92,246,0.45)] sm:-translate-y-0.5'
                       : 'border-violet-200 bg-violet-50/50 hover:border-violet-300 hover:bg-violet-50'}`}
                   >
                     <span className={`shrink-0 transition-transform duration-300 ease-out ${on ? 'scale-110 -rotate-3' : 'group-hover:scale-105'}`}>
-                      {k === 'recap' ? <RecapIcon /> : <MovieIcon />}
+                      {k === 'recap' ? <RecapIcon /> : k === 'full' ? <MovieIcon /> : <StoryIcon />}
                     </span>
                     <span className="min-w-0">
-                      <span className="block text-base font-bold text-ink">{title}</span>
+                      <span className="flex items-center gap-1.5 sm:justify-center text-base font-bold text-ink">{title}
+                        {k === 'story' && <span className="rounded-full bg-pink-500 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">{tr('Beta')}</span>}</span>
                       <span className={`block text-xs mt-0.5 transition-colors duration-300 ${on ? 'text-violet-600' : 'text-ink-soft'}`}>{sub}</span>
                     </span>
                   </button>
                 );
               })}
             </div>
-            <div className="text-sm text-ink-soft">
+            {filmMode === 'story' && (
+              <div className="space-y-2 rounded-2xl bg-white/70 p-3 text-sm text-ink-soft" data-testid="story-options">
+                <p>{tr('For a raw drama or film clip: the AI watches the whole clip, picks the key moments and tells the story in Burmese with Burmese subtitles. The narrator is one of Hla Hla, Nwe Nwe, Zayar or Kaung.')}</p>
+                <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
+                  <span className="font-medium text-ink">{tr('Recap length')}</span>
+                  <Select size="sm" className="w-full sm:w-auto" value={String(storyMinutes)} onChange={(v) => setStoryMinutes(Number(v))}
+                    options={[1, 2, 3, 5].map((m) => ({ value: String(m), label: tr('About {m} min', { m }) }))} />
+                </label>
+                <p className="text-xs text-ink-faint">{tr('Made on our server (a few minutes). It cannot be changed in the editor afterwards.')}</p>
+              </div>
+            )}
+            <div className={`text-sm text-ink-soft ${filmMode === 'story' ? 'hidden' : ''}`}>
                 <div className="flex gap-4 flex-wrap">
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input type="radio" name="outputKind" checked={outputKind === 'dub'} onChange={() => setOutputKind('dub')} className="accent-violet-500" />
@@ -1723,13 +1769,13 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
                 )}
               </div>
             )}
-            <BgMusicPicker apiBase={API_BASE} value={bgMusic} onChange={setBgMusic} volume={bgMusicVolume} onVolume={setBgMusicVolume} />
-            {!bgMusic && (<label className="flex items-center gap-2 cursor-pointer text-sm text-ink-soft">
+            {filmMode !== 'story' && <BgMusicPicker apiBase={API_BASE} value={bgMusic} onChange={setBgMusic} volume={bgMusicVolume} onVolume={setBgMusicVolume} />}
+            {!bgMusic && filmMode !== 'story' && (<label className="flex items-center gap-2 cursor-pointer text-sm text-ink-soft">
               <input type="checkbox" checked={softMusic} onChange={(e) => setSoftMusic(e.target.checked)} className="w-4 h-4 accent-violet-500" />
               {tr('Add a soft background tone (optional)')}
             </label>)}
           </div>
-          {standardOk && (
+          {standardOk && filmMode !== 'story' && (
             <div className="rounded-2xl border border-violet-100 bg-violet-50/30 p-4 space-y-2">
               <label className="block text-sm font-medium text-ink-soft">{tr('Voice quality')}</label>
               <div className="grid gap-2 sm:grid-cols-2">
@@ -1766,7 +1812,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
             <div className="rounded-2xl border border-violet-400/30 bg-violet-100/30 p-4">
               <p className="text-sm text-violet-600 mb-3">{tr('The Standard voice reads everything in one clear Burmese voice. In a full movie, all female characters share the female voice and all male characters the male voice.')}</p>
               <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
-                {standardVoices.map((sv) => { const locked = azureLocked && isAzureStd(sv.id); return (
+                {standardVoices.filter((sv) => filmMode !== 'story' || String(sv.id).startsWith('nara:')).map((sv) => { const locked = azureLocked && isAzureStd(sv.id); return (
                   <div key={sv.id} className={`relative min-w-0 p-1.5 sm:p-2 rounded-xl sm:rounded-2xl border ${locked ? 'border-violet-100 bg-white opacity-70' : voiceType === sv.id ? 'border-violet-400 bg-violet-100/40' : 'border-violet-100 bg-violet-50/50 hover:bg-violet-50'}`}>
                     {locked && <span className="absolute right-1 top-1"><PlanLock need={azureNeeds} /></span>}
                     <button type="button" aria-pressed={voiceType === sv.id} disabled={locked} onClick={() => { if (locked) return; setVoiceGender(sv.gender); setVoiceType(sv.id); }} className="w-full text-left disabled:cursor-not-allowed">
@@ -1927,8 +1973,8 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
           </div>
 
           <div className={stepCls(4)}>
-          {/* Sync policy + editing tools */}
-          <div className="rounded-2xl border border-violet-100 bg-violet-50/30 p-4 space-y-4">
+          {/* Sync policy + editing tools (a story recap times itself) */}
+          <div className={`rounded-2xl border border-violet-100 bg-violet-50/30 p-4 space-y-4 ${filmMode === 'story' ? 'hidden' : ''}`}>
             <label className="flex items-center space-x-3 cursor-pointer">
               <input
                 type="checkbox"

@@ -980,6 +980,7 @@ def create_job(
     border_color: str = Form("#ffffff"),
     long_id: str = Form(""),              # a part of a Pro Long video (long_video.py): which one and where it sits
     long_index: int = Form(-1),
+    story_minutes: float = Form(2.0),     # Story Recap: how long the narrated recap should be (minutes)
 ):
     upload_id = _upload_id(request)   # phone app background upload (native plugin): the app finds its job by this id afterwards
     if upload_id:
@@ -993,7 +994,21 @@ def create_job(
         raise HTTPException(status_code=400, detail="The video from the link is no longer kept. Please paste the link again.")
     if not video_file and not linked:
         raise HTTPException(status_code=400, detail="No video file provided.")
-    if mode not in ("recap", "full") or output not in ("dub", "subtitles") or background not in ("", "original", "separate", "off"):
+    if mode == "story":   # Story Recap (owner, 2026-12-06): our Nara voices only, voice-over + subtitles, drawn by the server, never a Long video part
+        import nara_tts as _nt
+        import standard_voices as _sv
+        naras = _sv.nara_list()
+        if not naras:
+            raise HTTPException(status_code=503, detail="Story recap is not available right now. Please try again later.")
+        if long_id:
+            raise HTTPException(status_code=400, detail="Story recap takes videos up to the normal length.")
+        if not _nt.is_nara_voice(voice_type) or not any(v["id"] == voice_type for v in naras):
+            from voices import VOICES as _GV
+            want = next((v.get("gender") for v in _GV if v["name"] == voice_type), "female")   # keep the gender the user chose
+            voice_type = next((v["id"] for v in naras if v["gender"] == want), naras[0]["id"])
+        output, voice_quality, emotion, device_render, background = "dub", "standard", False, False, ""
+        story_minutes = min(max(float(story_minutes or 2.0), 1.0), 5.0)
+    if mode not in ("recap", "full", "story") or output not in ("dub", "subtitles") or background not in ("", "original", "separate", "off"):
         raise HTTPException(status_code=400, detail="Unknown mode, output or background option.")
     if voice_quality not in ("premium", "standard"):
         raise HTTPException(status_code=400, detail="Unknown voice quality.")
@@ -1055,7 +1070,8 @@ def create_job(
               "border_color": border_color if re.fullmatch(r"#[0-9a-fA-F]{6}", border_color or "") else "#ffffff",
               "filename": (os.path.basename(video_file.filename or "") if video_file else (link_title.strip() or "Video from a link"))[:120],
               "from_link": bool(linked and not video_file), "plan": plan, "gpu_voice": bool(use_gpu_voice),
-              "voice_clone": voxcpm_tts.is_clone(voice_type)}   # shown in "My videos"
+              "voice_clone": voxcpm_tts.is_clone(voice_type),   # shown in "My videos"
+              **({"story_minutes": round(story_minutes, 1)} if mode == "story" else {})}
     check = _clean_device_check(device_check)
     if check:
         params["device_check"] = check

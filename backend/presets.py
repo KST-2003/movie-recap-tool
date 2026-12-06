@@ -31,7 +31,7 @@ RULES = {
     "videoSpeed": _num(0.5, 2), "brightness": _num(-0.5, 0.5), "contrast": _num(0.5, 1.5), "saturation": _num(0, 2),
     "logoPosition": _in("top-left", "top-right", "bottom-left", "bottom-right", "center"), "logoSize": _num(0.05, 0.5), "logoOnTop": _bool,
     "blurSubtitles": _bool, "watermark": _bool, "flip": _bool,
-    "voiceQuality": _in("standard", "premium"), "filmMode": _in("recap", "full"), "outputKind": _in("dub", "voice", "subtitles"),
+    "voiceQuality": _in("standard", "premium"), "filmMode": _in("recap", "full", "story"), "outputKind": _in("dub", "voice", "subtitles"),
     "bgMode": _in("separate", "original", "off"), "emotionOn": _bool, "softMusic": _bool,
     "bgMusic": lambda v: isinstance(v, str) and len(v) <= 40 and all(c.isalnum() or c == "-" for c in v), "bgMusicVolume": _num(0, 1),
     "zoom": _num(1, 2), "autoZoom": _bool, "border": _num(0, 0.08), "borderColor": lambda v: isinstance(v, str) and bool(_HEX(v)),

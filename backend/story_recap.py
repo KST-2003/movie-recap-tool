@@ -554,7 +554,7 @@ class FakeLLM:
 class StoryRun:
     def __init__(self, clip: str, out_dir: str, minutes: float = 3.0, voice: str = "su",
                  names: dict | None = None, soft_tone: bool = False, dry_run: bool = False, redo: str | None = None,
-                 resolution: int = 720, log=print):
+                 resolution: int = 720, log=print, job_id: str | None = None, on_step=None):
         self.clip, self.out = os.path.abspath(clip), os.path.abspath(out_dir)
         self.minutes, self.quality, self.names = minutes, "standard", names or {}   # Nara voices only (owner, 2026-12-06)
         self.soft_tone, self.dry_run, self.resolution, self.log = soft_tone, dry_run, resolution, log
@@ -565,10 +565,14 @@ class StoryRun:
         self.llm = FakeLLM() if dry_run else RealLLM()
         self.voice = self._resolve_voice(voice)
         import pipeline
-        pipeline.check_cancelled = lambda *_a, **_k: None   # no job row: this run cannot be cancelled from the app
+        # In the app (job_id set: a video job, owner 2026-12-06) Cancel and the time limit work as for any video and the tokens are counted on
+        # the job; on the command line there is no job row, so the cancel check is switched off for this process only.
+        self.job_id, self.on_step = job_id, on_step
+        if not job_id:
+            pipeline.check_cancelled = lambda *_a, **_k: None
         self.tempo = min(VOICE_TEMPO, pipeline.MAX_SPEEDUP_CAP)
         self.times: dict[str, float] = {}
-        self.run_id = "story_" + hashlib.sha1(self.clip.encode()).hexdigest()[:10]
+        self.run_id = job_id or ("story_" + hashlib.sha1(self.clip.encode()).hexdigest()[:10])
 
     # -- voices --
     def _resolve_voice(self, voice: str) -> str:
@@ -618,6 +622,8 @@ class StoryRun:
             return got
         t0 = time.time()
         self.log(f"[{name}] ...")
+        if self.on_step:
+            self.on_step(name)   # the app: progress + stage text (raises when the video was cancelled / took too long)
         data = fn()
         self.times[name] = round(time.time() - t0, 1)
         self.log(f"[{name}] {self.times[name]}s")
@@ -740,7 +746,7 @@ class StoryRun:
         if todo:
             self.log(f"  voicing {len(todo)} of {len(texts)} lines ({tag}, voice {self.voice})")
             pipeline.voice_many([texts[i] for i in todo], [paths[i] for i in todo], self.voice,
-                                duration_model.default_for(self.quality, self.voice), None, chooser=chooser)
+                                duration_model.default_for(self.quality, self.voice), self.job_id, chooser=chooser)
         return [{"path": p, "seconds": round(media_duration(p), 3)} for p in paths]
 
     def voice_step(self, checked: dict) -> dict:
@@ -843,7 +849,8 @@ class StoryRun:
     def run(self) -> dict:
         import usage
         usage.install()
-        usage.start(self.run_id)
+        if not self.job_id:   # in the app the job's own usage record is already running
+            usage.start(self.run_id)
         t0 = time.time()
         prep = self.step("prepare", "prepare.json", self.prepare)
         analysis = self.step("watch", "analysis.json", lambda: self.watch(prep))
