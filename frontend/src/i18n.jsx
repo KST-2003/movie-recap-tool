@@ -492,6 +492,8 @@ const MY = {
   'Position in the video': 'ဗီဒီယိုအတွင်း တည်နေရာ',
   'Saved to your Photos.': 'သင့်ဖုန်းရဲ့ ဓာတ်ပုံထဲ သိမ်းပြီးပါပြီ။',
   'Make another video': 'ဗီဒီယိုအသစ် ထပ်လုပ်မည်',
+  'Done': 'ပြီးပါပြီ',
+  '"Make another video" keeps your settings. "Done" starts fresh.': '"ဗီဒီယိုအသစ် ထပ်လုပ်မည်" သည် ယခု setting များကို ဆက်သုံးပါသည်။ "ပြီးပါပြီ" သည် အစမှ ပြန်စပါသည်။',
   'The look is set while the video is being made.': 'ပုံစံကို ဗီဒီယိုပြုလုပ်နေစဉ်အတွင်း သတ်မှတ်ပါသည်။',
   'Add a short note (optional)': 'မှတ်ချက်တိုလေး ထည့်ပါ (မထည့်လည်းရ)',
   'Ask the admin to review': 'အက်မင်ကို စစ်ဆေးခိုင်းမည်',

@@ -745,6 +745,20 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     lastVideoFile.current = videoFile;
   }, [videoFile]);   // eslint-disable-line react-hooks/exhaustive-deps
   const startNewVideo = () => { clearVideo(); resetResult(); goStep(1); window.scrollTo?.({ top: 0, behavior: 'smooth' }); };
+  // "Done" under a finished video (owner, 2026-12-06): back to step 1 with EVERY setting back to its starting value ("Make another video"
+  // keeps the settings). Keep this list in step with the form's useState starting values.
+  const resetSettings = () => {
+    setAspect('original'); setFitMode('blur'); setPan({ x: 0.5, y: 0.5 }); setResolution('720');
+    setVideoSpeed(1); setBrightness(0); setContrast(1); setSaturation(1); setZoom(1); setAutoZoom(false); setBorder(0); setBorderColor('#ffffff');
+    setCustomLogo(null); setLogoInputKey((k) => k + 1); setLogoPosition('top-right'); setLogoSize(0.15); setLogoXY(null); setLogoOnTop(false); setBlurBoxes([]);
+    setFinish({ blur_subtitles: true, enable_subtitles: true, remove_watermark: false, enable_flip: false, bg_volume: null });
+    setCaptionStyle({ ...DEFAULT_CAPTION_STYLE });
+    setVoiceQuality(standardOk ? 'standard' : 'premium'); setVoiceGender('female'); setVoiceType(standardOk ? standardFor('female') : 'Kore'); setVoiceSet('a');
+    setFilmMode('recap'); setOutputKindRaw('dub'); setBgMode('separate'); setEmotionOn(true); setSoftMusic(false); setBgMusic(''); setBgMusicVolume(null);
+    setKeepBackground(false); setFitTranslation(true); setAllowVoiceSpeedup(true); setUseDevice(true); setTrimRange(null); setLongMode(false);
+    setActivePreset('');
+  };
+  const doneWithVideo = () => { resetSettings(); startNewVideo(); };
 
   // Presets: saved settings for a new video (Presets page); the Preset button on the Create form fills the form with one of them.
   const [presets, setPresets] = useState(null);       // { mine, shared }
@@ -2063,6 +2077,13 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
                   ))}
                 </ul>
               )}
+              {resultVideoUrl && !loading && (
+                <div className="flex w-full max-w-md flex-col gap-2 pt-2 sm:flex-row" data-testid="result-actions">
+                  <button type="button" onClick={startNewVideo} className="flex-1 rounded-2xl border border-violet-200 bg-white px-4 py-3 text-sm font-semibold text-violet-600 shadow-card hover:bg-violet-50">{tr('Make another video')}</button>
+                  <button type="button" onClick={doneWithVideo} className="flex-1 rounded-2xl bg-violet-500 px-4 py-3 text-sm font-semibold text-white shadow-pop hover:bg-violet-600" data-testid="result-done">{tr('Done')}</button>
+                </div>
+              )}
+              {resultVideoUrl && !loading && <p className="text-center text-[11px] text-ink-faint">{tr('"Make another video" keeps your settings. "Done" starts fresh.')}</p>}
             </div>
           </div>
         )}

@@ -263,6 +263,8 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
                       {p.voices.map((v) => <li key={v}>• {VOICE_TEXT[v][my ? 1 : 0]}</li>)}
                     </>)}
                     <li>• {p.editor ? L('Editor', 'Editor ပါ') : L('No editor', 'Editor မပါ')}</li>
+                    {(p.id === 'plus' || p.id === 'pro') && <li>• {L('Thumbnails', 'Thumbnail များ')}</li>}
+                    {p.id === 'pro' && <li>• {L('Voice clone', 'Voice Clone (ကိုယ်ပိုင်အသံ)')}</li>}
                   </ul>
                 </div>
               );
