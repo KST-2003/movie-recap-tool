@@ -168,13 +168,60 @@ c.post("/api/live-activity", headers=U2, json={"activity_id": "act-5", "token": 
 with Session() as s:
     ok(s.query(LiveActivity).filter_by(activity_id="act-5").one().user_id == ids["bo"], "the card moves to whoever is logged in now")
 
-# 9. nothing configured = nothing pushed, nothing breaks
+# 9. Android: Firebase data message with the state, title and language
+FCM = []
+la._fcm_ready = lambda: True
+la._send_fcm = lambda row, state: (FCM.append((row.token, row.title, row.lang, row.kind, state)) or (200, ""))
+ftok = "fcmTok:APA91b_x-y"
+r = c.post("/api/live-activity", headers=U1, json={"activity_id": "and-1", "token": ftok, "env": "fcm", "lang": "my", "title": "My film", "kind": "recap"})
+ok(r.status_code == 200, "Android card registered with its Firebase token")
+make_job("job4", "aye")
+c.post("/api/live-activity", headers=U1, json={"activity_id": "and-1", "job_id": "job4"})
+db.update_job("job4", status="running", progress=50)
+ok(FCM and FCM[-1][0] == ftok and FCM[-1][1] == "My film" and FCM[-1][2] == "my" and FCM[-1][4]["step"] == "voice", "Android gets the state + title + language")
+n = len(SENT)
+db.update_job("job4", status="done", progress=100, result={})
+ok(FCM[-1][4]["phase"] == "done" and len(SENT) == n, "Android ready goes through Firebase, not Apple")
+la._send_fcm = lambda row, state: (404, "NOT_FOUND UNREGISTERED")
+c.post("/api/live-activity", headers=U1, json={"activity_id": "and-2", "token": ftok, "env": "fcm"})
+make_job("job5", "aye")
+c.post("/api/live-activity", headers=U1, json={"activity_id": "and-2", "job_id": "job5"})
+with Session() as s:
+    ok(s.query(LiveActivity).filter_by(activity_id="and-2").one().ended_at is not None, "uninstalled Android app: card no longer followed")
+
+# 10. Long video: one card for the whole film
+from db import LongVideo  # noqa: E402
+with Session() as s:
+    s.add(LongVideo(id="long1", user_id=ids["aye"], title="Film", parts=3, part_seconds=600, seconds=1500, status="uploading"))
+    s.commit()
+ok(c.post("/api/live-activity", headers=U2, json={"activity_id": "act-x", "token": "12" * 32, "long_id": "long1"}).status_code == 404,
+   "following someone else's Long video is refused")
+c.post("/api/live-activity", headers=U1, json={"activity_id": "act-l", "token": "99" * 32, "long_id": "long1", "kind": "long"})
+x = last("99" * 32)["body"]["aps"]["content-state"]
+ok(x["phase"] == "uploading" and x["parts"] == 3, "Long video card starts while the parts upload")
+make_job("lp0", "aye", long_id="long1", long_index=0)
+make_job("lp1", "aye", long_id="long1", long_index=1)
+db.update_job("lp0", status="running", progress=50)
+x = last("99" * 32)["body"]["aps"]["content-state"]
+ok(x["step"] == "parts" and x["part"] == 1 and 0.1 < x["progress"] < 0.25, "part 1 of 3 running: one bar over the whole film")
+db.update_job("lp0", status="done", progress=100, result={})
+x = last("99" * 32)["body"]["aps"]["content-state"]
+ok(x["part"] == 2, "part 1 done: card says part 2 of 3")
+with Session() as s:
+    s.get(LongVideo, "long1").status = "done"
+    s.commit()
+la.follow_long("long1")
+x = last("99" * 32)["body"]["aps"]
+ok(x["event"] == "end" and x["content-state"]["phase"] == "done", "the whole film ready: card ended with an alert")
+
+# 11. nothing configured = nothing pushed, nothing breaks
 la.KEY_FILE = ""
 la.job_changed = main.live_activity.job_changed if False else la.__dict__["follow"]
 import importlib  # noqa: E402
 real = importlib.reload(la)
 real._send = fake_send
 real.KEY_FILE = ""
+real._fcm_ready = lambda: False
 n = len(SENT)
 real.job_changed("job3")
 ok(len(SENT) == n, "no key on the server: job_changed does nothing")

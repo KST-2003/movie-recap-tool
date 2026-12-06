@@ -193,8 +193,58 @@ def _send(token: str, env: str, body: dict, priority: int) -> tuple[int, str]:
     return 403, "ExpiredProviderToken"
 
 
+def _fcm_ready() -> bool:
+    try:
+        import push as fcm
+        return fcm.configured()
+    except Exception:
+        return False
+
+
+def _send_fcm(row: LiveActivity, state: dict) -> tuple[int, str]:
+    """Android: a high-priority Firebase DATA message; the app's messaging service (RecatMessagingService.java) draws / updates the progress
+    notification from it, also when the app is closed. -> (HTTP status, Google's error status). Tests replace this function."""
+    import push as fcm
+    import requests
+    final = state["phase"] in ("done", "failed", "cancelled")
+    msg = {"message": {"token": row.token,
+                       "data": {"type": "recat_progress", "state": json.dumps(state, separators=(",", ":")), "title": row.title or "",
+                                "lang": row.lang or "en", "kind": row.kind or "recap", "sent": str(int(time.time()))},
+                       "android": {"priority": "high", "ttl": "600s" if not final else "86400s",
+                                   "collapse_key": "recat_progress"}}}
+    try:
+        r = fcm._session_post(f"https://fcm.googleapis.com/v1/projects/{fcm.project_id()}/messages:send", msg, fcm._access_token())
+    except requests.RequestException as e:
+        return 0, str(e)[:100]
+    if r.status_code == 200:
+        return 200, ""
+    try:
+        err = r.json().get("error", {})
+        reason = err.get("status", "") + " " + " ".join(d.get("errorCode", "") for d in err.get("details", []) if isinstance(d, dict))
+    except Exception:
+        reason = r.text[:100]
+    return r.status_code, reason.strip()
+
+
 def push(row: LiveActivity, state: dict) -> str:
-    """Send one state to one card: 'ok' | 'gone' (card ended / token dead) | 'failed'. Wrong environment = tried on the other one once."""
+    """Send one state to one card: 'ok' | 'gone' (card ended / token dead) | 'failed'. iPhone: APNs (wrong environment = tried on the
+    other one once). Android (env "fcm"): Firebase data message."""
+    if (row.env or "") == "fcm":
+        if not _fcm_ready():
+            return "failed"
+        try:
+            status, reason = _send_fcm(row, state)
+        except Exception as exc:
+            print(f"[live activity] fcm error: {str(exc)[:150]}", flush=True)
+            return "failed"
+        if status == 200:
+            return "ok"
+        if "UNREGISTERED" in reason or (status == 400 and "INVALID_ARGUMENT" in reason and "token" in reason.lower()) or status == 404:
+            return "gone"
+        print(f"[live activity] FCM said {status} {reason[:80]}", flush=True)
+        return "failed"
+    if not configured() or _no_http2:
+        return "failed"
     body, prio = payload(state, row.lang or "en")
     env = row.env or "production"
     try:
@@ -215,35 +265,49 @@ def push(row: LiveActivity, state: dict) -> str:
     return "failed"
 
 
-# ---------- following jobs ----------
+# ---------- following jobs and Long videos ----------
 _queue: "queue.Queue[str]" = queue.Queue()
 _pending: set[str] = set()
 _pending_lock = threading.Lock()
 _worker = None
 
 
-def job_changed(job_id: str) -> None:
-    """Called by db.update_job after every change. Cheap: only queues the job id; one background thread does the work (newest state wins)."""
-    if not configured() or _no_http2:
+def _enabled() -> bool:
+    return (configured() and not _no_http2) or _fcm_ready()
+
+
+def _enqueue(key: str) -> None:
+    if not _enabled():
         return
     global _worker
     with _pending_lock:
-        if job_id in _pending:
+        if key in _pending:
             return
-        _pending.add(job_id)
+        _pending.add(key)
         if _worker is None or not _worker.is_alive():
             _worker = threading.Thread(target=_run, name="live-activity", daemon=True)
             _worker.start()
-    _queue.put(job_id)
+    _queue.put(key)
+
+
+def job_changed(job_id: str) -> None:
+    """Called by db.update_job after every change. Cheap: only queues the job id; one background thread does the work (newest state wins)."""
+    _enqueue("job:" + job_id)
+
+
+def long_changed(long_id: str) -> None:
+    """Called by long_video.py when a Long video starts joining, is ready, fails or is cancelled."""
+    _enqueue("long:" + long_id)
 
 
 def _run() -> None:
     while True:
-        job_id = _queue.get()
+        key = _queue.get()
         with _pending_lock:
-            _pending.discard(job_id)
+            _pending.discard(key)
         try:
-            follow(job_id)
+            kind, _, ident = key.partition(":")
+            follow_long(ident) if kind == "long" else follow(ident)
         except Exception as exc:
             print(f"[live activity] {str(exc)[:150]}", flush=True)
 
@@ -258,52 +322,115 @@ def _due(row: LiveActivity, state: dict) -> bool:
     if at is not None and at.tzinfo is None:   # SQLite gives naive times (stored as UTC)
         at = at.replace(tzinfo=timezone.utc)
     since = (utcnow() - at).total_seconds() if at else 1e9
-    if state.get("step") != last.get("step") or state.get("phase") != last.get("phase"):
+    if state.get("step") != last.get("step") or state.get("phase") != last.get("phase") or state.get("part") != last.get("part"):
         return since >= STEP_GAP
     return since >= MIN_GAP and abs(state.get("progress", 0) - last.get("progress", 0)) >= 0.02
 
 
+def _deliver(s, rows, state: dict, force: bool) -> tuple[int, bool]:
+    """Push one state to the given cards. -> (pushes sent, a change was held back by the gap)."""
+    sent, held = 0, False
+    for row in rows:
+        if not force and not _due(row, state):
+            held = held or state != {k: v for k, v in (row.last_state or {}).items() if k != "_"}
+            continue
+        result = push(row, state)
+        if result == "ok":
+            sent += 1
+            row.last_push_at, row.last_state = utcnow(), state
+            if state["phase"] in ("done", "failed", "cancelled"):
+                row.ended_at = utcnow()
+        elif result == "gone":
+            row.ended_at = utcnow()
+    s.commit()
+    return sent, held
+
+
+def _retry_later(fn, ident: str) -> None:
+    t = threading.Timer(MIN_GAP, fn, args=(ident,))
+    t.daemon = True
+    t.start()
+
+
+def _open_rows(s, **where):
+    q = select(LiveActivity).where(LiveActivity.ended_at.is_(None), LiveActivity.token.is_not(None))
+    for k, v in where.items():
+        q = q.where(getattr(LiveActivity, k) == v)
+    return s.execute(q).scalars().all()
+
+
 def follow(job_id: str, force: bool = False) -> int:
     """Push the job's current state to every open card that follows it. Returns how many pushes went out. Skipped progress pushes are not lost:
-    the next change (or the final one) carries the newest state; a skipped step is retried once after the gap."""
-    sent = 0
-    retry = False
+    the next change (or the final one) carries the newest state; a skipped step is retried once after the gap. A part of a Long video also
+    moves the card of the whole film."""
     with Session() as s:
         job = s.get(Job, job_id)
         if job is None:
             return 0
-        rows = s.execute(select(LiveActivity).where(LiveActivity.job_id == job_id, LiveActivity.ended_at.is_(None),
-                                                    LiveActivity.token.is_not(None))).scalars().all()
+        long_id = (job.params or {}).get("long_id")
+        rows = _open_rows(s, job_id=job_id)
+        sent, held, status = 0, False, job.status
+        if rows:
+            sent, held = _deliver(s, rows, state_for(s, job), force)
+    if held and status not in FINAL:   # a change that came inside the gap: try again when the gap is over
+        _retry_later(job_changed, job_id)
+    if long_id:
+        sent += follow_long(long_id, force)
+    return sent
+
+
+def long_state(s, lv) -> dict:
+    """The card for a whole Long video: one bar over all parts (weighted by length, like long_video.view), "Part n of N" while they are made,
+    then joining, then ready."""
+    import long_video
+    if lv.status == "done":
+        return {"phase": "done", "progress": 1.0, "step": "done", "parts": lv.parts}
+    if lv.status == "cancelled":
+        return {"phase": "cancelled", "progress": 0.0, "step": "failed", "parts": lv.parts}
+    if lv.status == "error":
+        return {"phase": "failed", "progress": 0.0, "step": "failed", "parts": lv.parts}
+    best = long_video._latest_per_index(long_video._parts(s, lv))
+    weights = [min(lv.part_seconds, max(0.0, lv.seconds - i * lv.part_seconds)) for i in range(lv.parts)]
+    done = 0
+    pct = 0.0
+    for i, w in enumerate(weights):
+        j = best.get(i)
+        if j is not None and j.status == "done":
+            done += 1
+            pct += w
+        elif j is not None and j.status == "running":
+            pct += w * (j.progress or 0) / 100
+    progress = round(min(0.97, max(0.03, 0.97 * pct / max(1.0, sum(weights)))), 3)
+    if lv.status == "joining":
+        return {"phase": "working", "progress": max(progress, 0.97), "step": "join", "parts": lv.parts}
+    if not best:
+        return {"phase": "uploading", "progress": 0.02, "step": "upload", "parts": lv.parts, "part": 1}
+    return {"phase": "working", "progress": progress, "step": "parts", "parts": lv.parts, "part": min(lv.parts, done + 1)}
+
+
+def follow_long(long_id: str, force: bool = False) -> int:
+    from db import LongVideo
+    with Session() as s:
+        lv = s.get(LongVideo, long_id)
+        if lv is None:
+            return 0
+        rows = _open_rows(s, long_id=long_id)
         if not rows:
             return 0
-        state = state_for(s, job)
-        status = job.status
-        for row in rows:
-            if not force and not _due(row, state):
-                retry = retry or state != {k: v for k, v in (row.last_state or {}).items() if k != "_"}
-                continue
-            result = push(row, state)
-            if result == "ok":
-                sent += 1
-                row.last_push_at, row.last_state = utcnow(), state
-                if state["phase"] in ("done", "failed", "cancelled"):
-                    row.ended_at = utcnow()
-            elif result == "gone":
-                row.ended_at = utcnow()
-        s.commit()
-    if retry and status not in FINAL:   # a change that came inside the gap: try again when the gap is over
-        t = threading.Timer(MIN_GAP, job_changed, args=(job_id,))
-        t.daemon = True
-        t.start()
+        status = lv.status
+        sent, held = _deliver(s, rows, long_state(s, lv), force)
+    if held and status not in ("done", "error", "cancelled"):
+        _retry_later(long_changed, long_id)
     return sent
 
 
 def link_upload(user_id: int, upload_id: str, job_id: str) -> None:
-    """A background upload arrived as a job: the card started for that upload now follows the job."""
+    """A background upload arrived as a job: the card started for that upload now follows the job (not for Long video parts: their card
+    follows the whole film)."""
     try:
         with Session() as s:
             rows = s.execute(select(LiveActivity).where(LiveActivity.user_id == user_id, LiveActivity.upload_id == upload_id,
-                                                        LiveActivity.ended_at.is_(None))).scalars().all()
+                                                        LiveActivity.long_id.is_(None), LiveActivity.ended_at.is_(None))).scalars().all()
             for row in rows:
                 row.job_id = job_id
             s.commit()
@@ -321,6 +448,9 @@ class Register(BaseModel):
     lang: str | None = None
     upload_id: str | None = None
     job_id: str | None = None
+    long_id: str | None = None
+    title: str | None = None
+    kind: str | None = None
 
 
 def _clean(v: str | None, n: int) -> str | None:
@@ -334,18 +464,25 @@ def register(body: Register, user: User = Depends(auth.current_user)):
     aid = _clean(body.activity_id, 100)
     if not aid:
         raise HTTPException(status_code=400, detail="Unknown activity.")
-    token = (body.token or "").strip().lower()
-    if token and (len(token) > 400 or any(c not in "0123456789abcdef" for c in token)):
+    fcm = body.env == "fcm"   # Android: the app's Firebase token (same one push.py uses); iPhone: the activity's APNs token (hex)
+    token = (body.token or "").strip() if fcm else (body.token or "").strip().lower()
+    allowed = "0123456789abcdefABCDEFGHIJKLMNOPQRSTUVWXYZghijklmnopqrstuvwxyz:_-" if fcm else "0123456789abcdef"
+    if token and (len(token) > 400 or any(c not in allowed for c in token)):
         raise HTTPException(status_code=400, detail="Bad token.")
-    upload_id, job_id = _clean(body.upload_id, 64), _clean(body.job_id, 32)
+    upload_id, job_id, long_id = _clean(body.upload_id, 64), _clean(body.job_id, 32), _clean(body.long_id, 32)
     with Session() as s:
         if job_id:
             job = s.get(Job, job_id)
             if job is None or job.user_id != user.id:
                 raise HTTPException(status_code=404, detail="Video not found.")
+        if long_id:
+            from db import LongVideo
+            lv = s.get(LongVideo, long_id)
+            if lv is None or lv.user_id != user.id:
+                raise HTTPException(status_code=404, detail="Video not found.")
         row = s.execute(select(LiveActivity).where(LiveActivity.activity_id == aid)).scalar_one_or_none()
         if row is not None and row.user_id != user.id:   # another account on this phone now: the card is theirs
-            row.user_id, row.job_id, row.upload_id, row.last_state, row.last_push_at = user.id, None, None, None, None
+            row.user_id, row.job_id, row.upload_id, row.long_id, row.last_state, row.last_push_at = user.id, None, None, None, None, None
         if row is None:
             # one card at a time per user: older cards the app did not end are not followed any more
             for old in s.execute(select(LiveActivity).where(LiveActivity.user_id == user.id, LiveActivity.ended_at.is_(None))).scalars().all():
@@ -354,11 +491,17 @@ def register(body: Register, user: User = Depends(auth.current_user)):
             s.add(row)
         if token:
             row.token = token
-        if body.env in ("production", "sandbox"):
+        if body.env in ("production", "sandbox", "fcm"):
             row.env = body.env
+        if body.title:
+            row.title = body.title.strip()[:80]
+        if body.kind in ("recap", "full", "story", "subtitles", "edit", "long"):
+            row.kind = body.kind
         if body.lang in ("en", "my"):
             row.lang = body.lang
-        if upload_id:
+        if long_id:
+            row.long_id, row.job_id = long_id, None
+        if upload_id and not row.long_id:
             row.upload_id = upload_id
             if not job_id:   # the upload may already have arrived
                 since = utcnow() - timedelta(days=2)
@@ -372,10 +515,12 @@ def register(body: Register, user: User = Depends(auth.current_user)):
         row.ended_at = None
         row.updated_at = utcnow()
         s.commit()
-        follows = row.job_id if row.token else None
-    if follows:
-        job_changed(follows)   # the app may go to the background right now: the card should already show the server's state
-    return {"ok": True, "pushing": configured()}
+        follows = (row.job_id, row.long_id) if row.token else (None, None)
+    if follows[0]:
+        job_changed(follows[0])   # the app may go to the background right now: the card should already show the server's state
+    if follows[1]:
+        long_changed(follows[1])
+    return {"ok": True, "pushing": configured() if not fcm else _fcm_ready()}
 
 
 class End(BaseModel):

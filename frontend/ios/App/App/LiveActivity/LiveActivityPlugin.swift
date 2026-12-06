@@ -54,6 +54,7 @@ public class RecatLiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             "queued": .init(phase: "queued", progress: 0.02, step: "queue", queuePos: 2),
             "working": .init(phase: "working", progress: 0.58, step: "voice", etaEnd: Date().addingTimeInterval(194).timeIntervalSince1970),
             "device": .init(phase: "device", progress: 0.7, step: "device"),
+            "long": .init(phase: "working", progress: 0.41, step: "parts", part: 2, parts: 5),
             "done": .init(phase: "done", progress: 1, step: "done"),
             "failed": .init(phase: "failed", progress: 0.4, step: "failed"),
         ]
@@ -74,7 +75,7 @@ public class RecatLiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             for lang in ["en", "my"] {
                 for (name, st) in states {
-                    let view = RecatLockScreenView(attributes: RecatActivityAttributes(title: "The Billionaire's Secret Sister", lang: lang, kind: "recap"), state: st)
+                    let view = RecatLockScreenView(attributes: RecatActivityAttributes(title: "The Billionaire's Secret Sister", lang: lang, kind: name == "long" ? "long" : "recap"), state: st)
                         .frame(width: 370).clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                         .padding(14).background(Color(white: 0.15))
                     let r = ImageRenderer(content: view)
@@ -106,7 +107,9 @@ public class RecatLiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             progress: min(1, max(0, (s["progress"] as? NSNumber)?.doubleValue ?? 0)),
             step: (s["step"] as? String) ?? "upload",
             etaEnd: (s["etaEnd"] as? NSNumber)?.doubleValue,
-            queuePos: (s["queuePos"] as? NSNumber)?.intValue)
+            queuePos: (s["queuePos"] as? NSNumber)?.intValue,
+            part: (s["part"] as? NSNumber)?.intValue,
+            parts: (s["parts"] as? NSNumber)?.intValue)
     }
 
     @available(iOS 16.2, *)

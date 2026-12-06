@@ -178,6 +178,15 @@ def release(long_id: str, job_id: str):
 _joining: set = set()
 
 
+def _card(long_id: str) -> None:
+    """The phone's lock-screen card / progress notification for the whole film (live_activity.py)."""
+    try:
+        import live_activity
+        live_activity.long_changed(long_id)
+    except Exception as exc:
+        print(f"[live activity] {str(exc)[:150]}", flush=True)
+
+
 def part_ended(long_id: str):
     """A part finished, failed or was cancelled (db.update_job). When every part is done, join them (in a thread)."""
     with Session() as s:
@@ -201,6 +210,7 @@ def part_ended(long_id: str):
         go = lv.status == "joining" and long_id not in _joining
         if go:
             _joining.add(long_id)
+    _card(long_id)
     if go:
         threading.Thread(target=_join_safe, args=(long_id,), daemon=True).start()
 
@@ -216,6 +226,7 @@ def _join_safe(long_id: str):
                 lv.status, lv.error = "error", f"Joining failed: {str(exc)[:1500]}"
                 lv.finished_at = utcnow()
                 s.commit()
+        _card(long_id)
     finally:
         _joining.discard(long_id)
 
@@ -298,6 +309,7 @@ def join(long_id: str):
             lv.status, lv.finished_at, lv.error = "done", utcnow(), None
             lv.data = {**(lv.data or {}), "video_file": video_key, "subtitle_file": srt_key, "duration": round(total, 2)}
             s.commit()
+        _card(long_id)
         print(f"[long video {long_id}] joined {len(files)} parts, {total:.0f}s", flush=True)
     finally:
         shutil.rmtree(work, ignore_errors=True)

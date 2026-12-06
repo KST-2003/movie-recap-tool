@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Live progress notification card: the Recat night (same colours as the iPhone Live Activity) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:angle="315" android:startColor="#1C0B38" android:centerColor="#2B1252" android:endColor="#3A1A6E" />
+    <corners android:radius="18dp" />
+</shape>

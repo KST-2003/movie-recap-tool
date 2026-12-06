@@ -246,6 +246,9 @@ class LiveActivity(Base):
     lang = Column(String(4), default="en")
     upload_id = Column(String(64), index=True)
     job_id = Column(String(32), index=True)
+    long_id = Column(String(32), index=True)          # a Pro Long video: the card follows the whole film, not one part
+    title = Column(String(80))                        # Android draws the notification from the push: title + kind travel with it
+    kind = Column(String(12))
     created_at = Column(DateTime(timezone=True), default=utcnow)
     updated_at = Column(DateTime(timezone=True), default=utcnow)
     ended_at = Column(DateTime(timezone=True))
@@ -442,6 +445,12 @@ if "credit_seconds" not in {c["name"] for c in inspect(engine).get_columns("user
 if "credit_seconds" not in {c["name"] for c in inspect(engine).get_columns("jobs")}:
     with engine.begin() as _conn:
         _conn.execute(text("ALTER TABLE jobs ADD COLUMN credit_seconds FLOAT DEFAULT 0"))
+
+_la_cols = {c["name"] for c in inspect(engine).get_columns("live_activities")}
+for _col, _ddl in (("long_id", "long_id VARCHAR(32)"), ("title", "title VARCHAR(80)"), ("kind", "kind VARCHAR(12)")):
+    if _col not in _la_cols:
+        with engine.begin() as _conn:
+            _conn.execute(text(f"ALTER TABLE live_activities ADD COLUMN {_ddl}"))
 
 _COLUMNS = {"status", "stage", "progress", "error"}
 

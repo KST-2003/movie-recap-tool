@@ -24,7 +24,9 @@ private struct L {
     init(_ lang: String) { my = lang == "my" }
     func t(_ en: String, _ mm: String) -> String { my ? mm : en }
 
-    func headline(_ s: RecatActivityAttributes.ContentState) -> String {
+    func headline(_ s: RecatActivityAttributes.ContentState, kind: String = "recap") -> String {
+        if s.phase == "working" && kind == "edit" { return t("Applying your edits", "ပြင်ဆင်ချက်များ ထည့်နေပါသည်") }
+        if s.phase == "working" && kind == "long" { return t("Making your long video", "ဗီဒီယိုရှည် ဖန်တီးနေပါသည်") }
         switch s.phase {
         case "uploading": return t("Uploading your video", "ဗီဒီယို တင်နေပါသည်")
         case "queued": return t("Waiting in line", "တန်းစီ စောင့်နေပါသည်")
@@ -47,6 +49,10 @@ private struct L {
         case "render": return t("Rendering the picture", "ရုပ်ထွက်ကို ပြုလုပ်နေသည်")
         case "sound": return t("Mixing the sound", "အသံကို ရောစပ်နေသည်")
         case "device": return t("Tap to finish on this phone", "ဤဖုန်းတွင် အပြီးသတ်ရန် နှိပ်ပါ")
+        case "parts":
+            if let p = s.part, let n = s.parts { return t("Part \(p) of \(n)", "အပိုင်း \(p) / \(n)") }
+            return t("Making the parts", "အပိုင်းများ ပြုလုပ်နေသည်")
+        case "join": return t("Joining the parts", "အပိုင်းများ ဆက်နေသည်")
         case "done": return t("Tap to watch it", "ကြည့်ရန် နှိပ်ပါ")
         case "failed": return t("Open Recat to see why", "အကြောင်းရင်းကို Recat တွင် ကြည့်ပါ")
         default: return t("Working on it", "လုပ်ဆောင်နေသည်")
@@ -63,7 +69,8 @@ private func milestone(_ s: RecatActivityAttributes.ContentState) -> Int {
     case "upload": return 0
     case "queue", "detect", "translate": return 1
     case "voice", "fit": return 2
-    case "render", "sound", "device": return 3
+    case "render", "sound", "device", "join": return 3
+    case "parts": return 2
     case "done": return 4
     default: return 1
     }
@@ -160,8 +167,29 @@ private struct Stages: View {
     let state: RecatActivityAttributes.ContentState
     let l: L
     var body: some View {
+        if let n = state.parts, n > 1 {
+            partDots(n)
+        } else {
+            stageDots
+        }
+    }
+
+    /// Long video: one pill per part (done = gradient, now = white, waiting = faint), "n/N" after them
+    private func partDots(_ n: Int) -> some View {
+        let now = state.phase == "done" ? n + 1 : (state.step == "join" ? n + 1 : (state.part ?? 1))
+        return HStack(spacing: 4) {
+            ForEach(1...min(n, 12), id: \.self) { i in
+                Capsule().fill(i < now ? AnyShapeStyle(accent(state)) : (i == now ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.white.opacity(0.22))))
+                    .frame(width: i == now ? 16 : 9, height: 6)
+            }
+            Text(state.step == "join" ? l.t("joining", "ဆက်နေ") : "\(min(state.part ?? n, n))/\(n)")
+                .font(.system(size: 10, weight: .bold, design: .rounded)).foregroundColor(.lavender)
+        }
+    }
+
+    private var stageDots: some View {
         let now = milestone(state)
-        HStack(spacing: 5) {
+        return HStack(spacing: 5) {
             ForEach(0..<l.stages.count, id: \.self) { i in
                 HStack(spacing: 3) {
                     Circle().fill(i < now ? AnyShapeStyle(accent(state)) : (i == now ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.white.opacity(0.22))))
@@ -236,7 +264,7 @@ struct RecatLockScreenView: View {
                         Text(attributes.title).font(.system(size: 10, weight: .medium, design: .rounded))
                             .foregroundColor(.white.opacity(0.5)).lineLimit(1)
                     }
-                    Text(l.headline(s)).font(.system(size: 16, weight: .bold, design: .rounded)).foregroundColor(.white).lineLimit(1)
+                    Text(l.headline(s, kind: attributes.kind)).font(.system(size: 16, weight: .bold, design: .rounded)).foregroundColor(.white).lineLimit(1)
                     Text(l.step(s)).font(.system(size: 12, weight: .medium, design: .rounded)).foregroundColor(.lavender).lineLimit(1)
                 }
                 Spacer(minLength: 4)
@@ -280,7 +308,7 @@ struct RecatLiveActivityWidget: Widget {
                 }
                 DynamicIslandExpandedRegion(.center) {
                     VStack(spacing: 2) {
-                        Text(l.headline(s)).font(.system(size: 15, weight: .bold, design: .rounded)).foregroundColor(.white).lineLimit(1)
+                        Text(l.headline(s, kind: context.attributes.kind)).font(.system(size: 15, weight: .bold, design: .rounded)).foregroundColor(.white).lineLimit(1)
                         Text(l.step(s)).font(.system(size: 12, weight: .medium, design: .rounded)).foregroundColor(.lavender).lineLimit(1)
                     }
                 }

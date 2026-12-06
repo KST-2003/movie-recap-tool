@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { bgUploadAvailable, cancelBgUpload, cleanLongPartWhenDone, cleanLongParts, clearPendingBgUpload, initBgUploads, rememberLongPart, isNative, nativeDeviceId, pendingBgUpload, removeBgUploadFiles, saveToDevice, saveVideoToPhotos, startBgUpload, waitBgUpload, newUploadId } from './native.js';
-import { initLiveActivity, laActive, laEnd, laFollowJob, laStart, laUpdate, stateFromProgress } from './liveActivity.js';
+import { initLiveActivity, laActive, laAndroid, laEnd, laFollowJob, laStart, laUpdate, stateFromProgress } from './liveActivity.js';
 import axios from 'axios';
 import Editor from './Editor.jsx';
 import Mascot from './Mascot.jsx';
@@ -659,7 +659,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   useEffect(() => {
     if (!loading || !laActive()) return;
     laUpdate(stateFromProgress({ uploadPct: upload, pct: progress.pct || 0, device: !!progress.device, deviceJob, queued: !!progress.queued,
-      queuePos: progress.queuePos, etaSeconds: progress.eta }));
+      queuePos: progress.queuePos, etaSeconds: progress.eta, long: progress.long || null }));
   }, [loading, upload, progress, deviceJob]);   // eslint-disable-line react-hooks/exhaustive-deps
   // High quality is full right now for a video this long (same rule as the upload's check) and Standard exists: that card is
   // disabled with a red "Busy" tag and the form moves to Standard. Without Standard nothing is disabled (the upload explains).
@@ -935,6 +935,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       mode: fields.mode, output: fields.output, voice_quality: fields.voice_quality, voice_type: fields.voice_type,
     });
     activeLong.current = lv.id;
+    await laStart({ title: videoFile.name, kind: 'long', longId: lv.id });   // one card / notification for the whole film
     const { prepareVideo } = await import('./prepareUpload.js');
     const bg = bgUploadAvailable();
     const token = String(axios.defaults.headers.common.Authorization || '').replace(/^Bearer\s+/, '');
@@ -947,7 +948,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       try {
         part = await prepareVideo(videoFile, {
           start, end, duration: srcSeconds, maxBytes: maxUploadMb * 1024 * 1024, cancelRef: prepareCancel,
-          onProgress: (stage, f) => setProgress({ pct: Math.round(((i + f) / lv.parts) * 20), stage: tr('Long video: preparing part {i} of {n}', label) }),
+          onProgress: (stage, f) => setProgress({ pct: Math.round(((i + f) / lv.parts) * 20), stage: tr('Long video: preparing part {i} of {n}', label), long: { parts: lv.parts, part: i + 1, uploading: true } }),
         });
       } catch (error) {
         if (error.cancelled || cancelled.current) throw stop();
@@ -988,7 +989,8 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       try { ({ data: v } = await axios.get(`${API_BASE}/api/long/${lv.id}`)); } catch (e) { continue; }
       const done = v.parts.filter((p) => p.status === 'done').length;
       const uploaded = v.parts.filter((p) => p.status !== 'waiting').length;
-      setProgress({ pct: Math.round(20 + v.progress * 0.8), stage: v.status === 'joining' ? tr('Long video: joining the parts')
+      setProgress({ pct: Math.round(20 + v.progress * 0.8), long: { parts: v.parts.length, part: done + 1, joining: v.status === 'joining' },
+        stage: v.status === 'joining' ? tr('Long video: joining the parts')
         : uploaded < v.parts.length ? tr('Long video: {u} of {n} parts uploaded, {d} done', { u: uploaded, n: v.parts.length, d: done })
           : tr('Long video: {d} of {n} parts done', { d: done, n: v.parts.length }) });
       if (v.status === 'done') {
@@ -1124,7 +1126,8 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       if (useLong) { await runLongVideo(formData); return; }
       const bgUpload = bgUploadAvailable() && formData.has('video_file');
       const uploadId = bgUpload ? newUploadId() : null;
-      await laStart({ title: uploadFile?.name || videoFile?.name, kind: filmMode, uploadId });   // iPhone lock screen card (liveActivity.js)
+      const laTitle = uploadFile?.name || videoFile?.name;
+      if (!(bgUpload && laAndroid())) await laStart({ title: laTitle, kind: filmMode, uploadId });   // lock screen card / progress notification (liveActivity.js)
       setUpload(0);
       setProgress({ pct: 0, stage: tr('Uploading') });
       const controller = new AbortController();
@@ -1148,6 +1151,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       }
       setUpload(null);
       setProgress({ pct: 0, stage: tr('Queued') });
+      if (!laActive()) await laStart({ title: laTitle, kind: filmMode, jobId: started.job_id });   // Android after a background upload
       await followJob(started.job_id);
     } catch (error) {
       laOutcome = error?.cancelled || cancelled.current ? 'cancelled' : 'failed';
@@ -1324,6 +1328,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   };
 
   const applyEdits = async (lines, speakerVoices, blurWindows, captionStyle, voiceType) => {
+    let laOutcome = 'done';
     cancelled.current = false;
     activeJob.current = '';
     setLoading(true);
@@ -1333,10 +1338,13 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     try {
       const { data } = await axios.post(`${API_BASE}/api/jobs/${jobId}/rerender`, { segments: lines, speaker_voices: speakerVoices || undefined, blur_windows: blurWindows || undefined, caption_style: captionStyle || undefined, voice_type: voiceType || undefined, ...finish, device_render: lastDevice.current && !!videoFile });
       setProgress({ pct: 0, stage: tr('Queued') });
+      await laStart({ title: videoFile?.name || tr('Your video'), kind: 'edit', jobId: data.job_id });
       await followJob(data.job_id);
     } catch (error) {
+      laOutcome = error?.cancelled || cancelled.current ? 'cancelled' : 'failed';
       showError(error);
     } finally {
+      if (laActive()) laEnd(laOutcome);
       setLoading(false);
     }
   };
