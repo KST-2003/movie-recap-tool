@@ -424,6 +424,8 @@ const MY = {
   "Your thumbnails are still being made. Please wait for them to finish.": "သင့် thumbnail များ ပြုလုပ်ဆဲဖြစ်သည်။ ပြီးသည်အထိ စောင့်ပါ။",
   "This video is too big for this device to make smaller. Please choose a smaller file.": "ဤဗီဒီယိုသည် ဤစက်ပေါ်တွင် သေးအောင်လုပ်ရန် ကြီးလွန်းသည်။ ဖိုင်ငယ်တစ်ခု ရွေးပါ။",
   "Coming soon": "မကြာမီ လာမည်",
+  "TikTok Live Studio": "TikTok Live Studio",
+  "Interactive gift games for your TikTok LIVE: viewers send gifts to power their team, and the game plays on your stream.": "သင့် TikTok LIVE အတွက် လက်ဆောင်ဂိမ်းများ - ကြည့်ရှုသူများက လက်ဆောင်ပို့ပြီး မိမိအသင်းကို အားဖြည့်ကြပြီး ဂိမ်းကို သင့် Live ပေါ်တွင် ပြသပါမည်။",
   "Thumbnails": "Thumbnail များ",
   "Voice Clone": "Voice Clone (ကိုယ်ပိုင်အသံ)",
   "Your own voice": "သင့်ကိုယ်ပိုင် အသံ",

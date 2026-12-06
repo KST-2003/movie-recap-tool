@@ -1493,7 +1493,7 @@ render time of a 10-min auto-zoom video.
 ## 8. Changelog
 
 - 2026-12-06: Pro Long video (up to 120 min cut into parts on the phone, parts made side by side, joined on the server, normal rate + 1 a minute) and video render on a RunPod GPU worker (Long video parts + overflow, Contabo fallback); GPU endpoint not created yet.
-
+- 2026-12-06: Tools page shows a "TikTok Live Studio · Coming soon" card (the gift game in live-game/ is not in the app yet).
 - 2026-12-06: phone app uploads in the background (native uploader plugin, X-Upload-Id + GET /api/uploads/<id>); My videos "Get my video" makes a never-drawn device video on the server, free. Needs a new native build.
 - 2026-12-06: Story Recap phase 1 (raw clip -> Burmese narrated recap) as a command-line prototype + voice bake-off, branch feature/story-recap; offline only so far.
 - 2026-12-06: Nara voices for Standard full movies (NARA_FULL_MOVIE=1 on the server), real voice engine in the stage label, "(est. N credits)" on the Generate button.
