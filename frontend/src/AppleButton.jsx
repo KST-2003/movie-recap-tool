@@ -3,17 +3,45 @@ import { Capacitor } from '@capacitor/core';
 import { useI18n } from './i18n.jsx';
 import { isNative } from './native.js';
 
-// "Continue with Apple" (owner, 2026-12-07). iPhone app only: App Store rule 4.8 asks for Sign in with Apple next to Google sign-in.
-// The native plugin (@capgo/capacitor-social-login, provider "apple" = Apple's AuthenticationServices) gives Apple's identity token, which
-// backend/apple_login.py checks against Apple's keys. Shown only when the server switched it on (APPLE_SIGNIN=1) AND this app build has the
-// plugin with Apple enabled (builds made before the "Sign in with Apple" capability lack it: the call fails and the button stays hidden).
+// "Continue with Apple" (owner, 2026-12-07). Two ways to get Apple's identity token, which backend/apple_login.py checks against Apple's keys:
+// - iPhone app: the native plugin (@capgo/capacitor-social-login, provider "apple" = AuthenticationServices). App Store rule 4.8 asks
+//   for it next to Google sign-in. Store builds before 5 have the plugin with Apple switched off: the button shows from build 5 on.
+// - Website: Apple's JS (appleid.auth.js) in a popup, with the web Services ID (server env APPLE_SERVICES_ID, served as
+//   apple_web_client_id by /api/auth/options). No Services ID = no website button. The return URL registered for that Services ID at
+//   developer.apple.com must be WEB_REDIRECT (the popup hands the token back to this page; the URL itself is not loaded).
+// Android app: no button (Apple's sign-in there would need a web redirect flow).
+export const WEB_REDIRECT = 'https://movie-recap.bronicon.co/apple-signin';
+
 let init = null;
-async function appleToken() {
+async function nativeToken() {
   const { SocialLogin } = await import('@capgo/capacitor-social-login');
   if (!init) init = SocialLogin.initialize({ apple: { clientId: 'co.bronicon.recat' } }).catch((e) => { init = null; throw e; });
   await init;
   const res = await SocialLogin.login({ provider: 'apple', options: { scopes: ['email', 'name'] } });
   return res?.result?.idToken || null;
+}
+
+let script = null;
+function loadAppleJs() {
+  if (window.AppleID?.auth) return Promise.resolve();
+  if (!script) {
+    script = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = `https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js`;
+      s.async = true;
+      s.onload = () => resolve();
+      s.onerror = () => { script = null; reject(new Error('apple script')); };
+      document.head.appendChild(s);
+    });
+  }
+  return script;
+}
+async function webToken(clientId) {
+  await loadAppleJs();
+  window.AppleID.auth.init({ clientId, scope: 'name email', redirectURI: WEB_REDIRECT, usePopup: true,
+    state: Math.random().toString(36).slice(2) });
+  const res = await window.AppleID.auth.signIn();
+  return res?.authorization?.id_token || null;
 }
 
 // Store builds before 5 have the plugin but its Apple part switched off: the button is shown only from build MIN_BUILD on.
@@ -27,14 +55,17 @@ async function checkBuild() {
   } catch { buildOk = false; }
   return buildOk;
 }
-const platformOk = () => isNative && Capacitor.getPlatform() === 'ios' && Capacitor.isPluginAvailable('SocialLogin');
-export const appleAvailable = (on) => !!on && platformOk() && buildOk === true;
-export function useAppleReady(on) {
+const nativeOk = () => isNative && Capacitor.getPlatform() === 'ios' && Capacitor.isPluginAvailable('SocialLogin');
+
+// on = /api/auth/options apple_signin; webClientId = apple_web_client_id (website only)
+export function useAppleReady(on, webClientId = null) {
   const [ok, setOk] = useState(buildOk === true);
-  useEffect(() => { if (on && platformOk() && buildOk === null) checkBuild().then(setOk); }, [on]);
-  return !!on && platformOk() && ok;
+  useEffect(() => { if (on && nativeOk() && buildOk === null) checkBuild().then(setOk); }, [on]);
+  if (!on) return false;
+  if (!isNative) return !!webClientId;
+  return nativeOk() && ok;
 }
-const cancelled = (e) => /cancel|1001/i.test(String(e?.message || e?.code || e || ''));
+const cancelled = (e) => /cancel|1001|popup_closed_by_user|user_cancelled/i.test(String(e?.error || e?.message || e?.code || e || ''));
 
 function AppleLogo() {
   return (
@@ -44,15 +75,15 @@ function AppleLogo() {
   );
 }
 
-export default function AppleButton({ on, onToken, onError, signup = false }) {
+export default function AppleButton({ on, webClientId = null, onToken, onError, signup = false }) {
   const { tr } = useI18n();
   const [busy, setBusy] = useState(false);
-  const ready = useAppleReady(on);
+  const ready = useAppleReady(on, webClientId);
   if (!ready) return null;
   const press = async () => {
     setBusy(true);
     try {
-      const tok = await appleToken();
+      const tok = isNative ? await nativeToken() : await webToken(webClientId);
       if (tok) await onToken(tok);
       else onError?.(tr('Apple sign-in did not work. Please try again.'));
     } catch (e) {

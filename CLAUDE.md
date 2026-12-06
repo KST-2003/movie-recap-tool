@@ -825,8 +825,9 @@ test users can sign in). Test: `test_google_login.py` (24 checks, Google faked),
   `has_password`, not only Google). 20 Apple logins / 15 min per IP. No Profile connect/disconnect for Apple (not built). `/api/auth/options apple_signin`.
 - **App** `frontend/src/AppleButton.jsx` (black "Continue with Apple" above Google on the login page): iPhone app only, via `@capgo/capacitor-social-login`
   provider apple (`capacitor.config.json providers.apple: true`), entitlement `com.apple.developer.applesignin` in `App.entitlements`. Needs a NEW iOS build
-  (5) and the "Sign in with Apple" capability on the App ID (Xcode automatic signing adds it; else developer.apple.com -> Identifiers). Website / Android: no
-  Apple button (would need a Services ID + return URL). On by default (`APPLE_SIGNIN=0` turns it off); the app shows the button only
+  (5) and the "Sign in with Apple" capability on the App ID (Xcode automatic signing adds it; else developer.apple.com -> Identifiers). Website (2026-12-07): Apple's JS popup (`appleid.auth.js`) with
+  the web Services ID `APPLE_SERVICES_ID` (served as `apple_web_client_id`; none = no website button), return URL `https://movie-recap.bronicon.co/apple-signin`
+  registered for it at developer.apple.com (domain verified there). Android app: no Apple button. On by default (`APPLE_SIGNIN=0` turns it off); the app shows the button only
   from native build 5 on (`AppleButton.useAppleReady` reads `App.getInfo().build`): build 4 has the plugin but its Apple provider is off.
 - **Contact admin** (`frontend/src/ContactAdmin.jsx`, blue Telegram button): link in admin Settings -> Pricing card "Contact link (Telegram)" (`contact_url`,
   https:// or tg:// or `@name` -> `https://t.me/name`, empty = no button; env fallback `CONTACT_URL`), served by `/api/auth/options` and `/api/plans`. Shown on
@@ -1555,6 +1556,7 @@ Owner: background upload means users leave the app, so the progress must be visi
 
 ## 8. Changelog
 
+- 2026-12-07: Sign in with Apple on the website (shown once APPLE_SERVICES_ID is set on the server).
 - 2026-12-07: Text to Audio (Nara reads text -> MP3 or story video), Tools page redesign, Apple sign-in on from build 5, beta tags removed.
 - 2026-12-07: Sign in with Apple (iPhone app, off until APPLE_SIGNIN=1), Telegram "Contact admin" button (link in admin Settings), Dynamic Island ring no longer clipped.
 - 2026-12-07: live progress on Android (ongoing / Android 16 Live Update notification moved by Firebase), plus cards for Pro Long videos (one for the whole film) and editor re-renders on both phones; branch feature/live-progress-android.

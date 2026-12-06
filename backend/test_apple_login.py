@@ -5,7 +5,7 @@ import tempfile
 
 tmp = tempfile.mkdtemp()
 os.environ.update(DATA_DIR=tmp, UPLOAD_DIR=tmp, OUTPUT_DIR=tmp, DATABASE_URL=f"sqlite:///{tmp}/t.db", GLOBAL_DAILY_MINUTES="0", GCP_PROJECT_ID="",
-                  APPLE_SIGNIN="1", FREE_SIGNUP="true", CONTACT_URL="")
+                  APPLE_SIGNIN="1", APPLE_SERVICES_ID="co.bronicon.recat.web", FREE_SIGNUP="true", CONTACT_URL="")
 from fastapi.testclient import TestClient  # noqa: E402
 
 import apple_login  # noqa: E402
@@ -45,6 +45,7 @@ A = lambda tok, **kw: c.post("/api/auth/apple", json={"id_token": tok, "device_i
 
 opts = c.get("/api/auth/options").json()
 ok(opts["apple_signin"] is True and opts["contact_url"] is None, "options: Apple on, no contact link yet")
+ok(opts["apple_web_client_id"] == "co.bronicon.recat.web", "the website gets the Services ID")
 
 r = A("tok:001.abc.111:Aye@PrivateRelay.AppleID.com")
 ok(r.status_code == 200 and r.json()["new_account"] is True and r.json()["email"] == "aye@privaterelay.appleid.com" and r.json()["plan"] == "free",
@@ -65,6 +66,8 @@ r = A("tok:004:kyaw@icloud.com")
 ok(r.status_code == 409 and "already has an account" in r.json()["detail"], "an existing login name is never taken over by email (409)")
 ok(A("tok:005:x@y.com:bad").status_code == 422, "a bad signature = 422")
 ok(A("tok:006:x@y.com:aud=com.someone.else").status_code == 422, "another app's token = 422")
+r = A("tok:010.web:web@icloud.com:aud=co.bronicon.recat.web")
+ok(r.status_code == 200 and r.json()["email"] == "web@icloud.com", "a website token (Services ID audience) works")
 ok(A("tok:999:-").status_code == 403, "admin accounts cannot use Apple")
 
 # delete an Apple-only account with the tick

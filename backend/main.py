@@ -252,7 +252,7 @@ def auth_options():
     """What the login page offers (no login needed)."""
     return {"free_signup": FREE_SIGNUP, "google_client_id": google_login.WEB_CLIENT_ID or None,   # no ID = no Google button
             "google_ios_client_id": (google_login.IOS_CLIENT_ID or None) if google_login.WEB_CLIENT_ID else None,
-            "apple_signin": apple_login.enabled(), "contact_url": runtime_settings.contact_url() or None}
+            "apple_signin": apple_login.enabled(), "apple_web_client_id": (apple_login.SERVICES_ID or None) if apple_login.enabled() else None, "contact_url": runtime_settings.contact_url() or None}
 
 
 @app.post("/api/auth/signup")

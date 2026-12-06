@@ -157,9 +157,10 @@ function AuthScreen({ onAuth, notice }) {
   const [password2, setPassword2] = useState('');
   const [googleId, setGoogleId] = useState(null);
   const [appleOn, setAppleOn] = useState(false);   // Sign in with Apple (iPhone app, backend/apple_login.py)
-  const appleReady = useAppleReady(appleOn);
+  const [appleWeb, setAppleWeb] = useState(null);   // the website's Apple Services ID (none = no website button)
+  const appleReady = useAppleReady(appleOn, appleWeb);
   const [googleIos, setGoogleIos] = useState(null);   // the iOS client ID (the iPhone app signs in with it)   // the Web client ID: no ID = no Google button (backend/google_login.py)
-  useEffect(() => { axios.get(`${API_BASE}/api/auth/options`).then((r) => { setCanSignup(!!r.data.free_signup); setGoogleId(r.data.google_client_id || null); setGoogleIos(r.data.google_ios_client_id || null); setAppleOn(!!r.data.apple_signin); }).catch(() => {}); }, []);
+  useEffect(() => { axios.get(`${API_BASE}/api/auth/options`).then((r) => { setCanSignup(!!r.data.free_signup); setGoogleId(r.data.google_client_id || null); setGoogleIos(r.data.google_ios_client_id || null); setAppleOn(!!r.data.apple_signin); setAppleWeb(r.data.apple_web_client_id || null); }).catch(() => {}); }, []);
   const social = (path) => async (idToken) => {
     setBusy(true); setError('');
     try {
@@ -214,7 +215,7 @@ function AuthScreen({ onAuth, notice }) {
         {error && <p className="rounded-2xl bg-rose-50 px-3 py-2 text-sm text-rose-600 animate-pop">{error}</p>}
         {(googleAvailable(googleId, googleIos) || appleReady) && (canSignup || !signup) && (
           <div className={`space-y-2.5 ${busy ? 'pointer-events-none opacity-50' : ''}`}>
-            <AppleButton on={appleOn} onToken={social('apple')} onError={setError} signup={signup} />
+            <AppleButton on={appleOn} webClientId={appleWeb} onToken={social('apple')} onError={setError} signup={signup} />
             <GoogleButton clientId={googleId} iosClientId={googleIos} onToken={social('google')} onError={setError} text={signup ? 'signup_with' : 'continue_with'} />
             <div className="mt-4 flex items-center gap-3 text-[11px] text-ink-faint" aria-hidden="true"><span className="h-px flex-1 bg-violet-100" />{tr('or')}<span className="h-px flex-1 bg-violet-100" /></div>
           </div>
