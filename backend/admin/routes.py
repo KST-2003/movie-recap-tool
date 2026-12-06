@@ -1101,6 +1101,7 @@ class SettingsPatch(BaseModel):
     topup_packs: list[int] | None = Field(None, min_length=1, max_length=8)   # pack sizes in credits
     topup_pack_prices: dict[str, float] | None = None   # THB per pack, keyed by its credits ("75": 150)
     payment_note: str | None = Field(None, max_length=500)           # shown next to the QR (account name, what to write on the slip...)
+    contact_url: str | None = Field(None, max_length=300)   # "Contact the admin" link in the user app (Telegram channel); "" = none
     thumbnail_credits: float | None = Field(None, ge=0, le=10_000)   # credits per Thumbnail Maker request (3 posters)
     free_entry_thb: int | None = Field(None, ge=0, le=1_000_000)   # Free plan: monthly payment, Thai baht (activation = one month)
     plus_price_thb: int | None = Field(None, ge=0, le=100_000_000)   # Plus plan, Thai baht per month (shown to users)
@@ -1142,6 +1143,13 @@ def put_settings(body: SettingsPatch, admin: User = Depends(require_admin)):
         if any(v <= 0 or v > 1_000_000 for v in prices.values()) or len(prices) > 8:
             raise HTTPException(status_code=400, detail="Pack prices must be between 0 and 1,000,000 THB.")
         wanted["topup_pack_prices"] = prices
+    if "contact_url" in wanted:
+        url = wanted["contact_url"].strip()
+        if url.startswith("@"):   # a Telegram @name
+            url = "https://t.me/" + url[1:]
+        if url and not re.match(r"^(https://|tg://)[^\s<>\"']+$", url):
+            raise HTTPException(status_code=400, detail="The contact link must start with https:// (for example https://t.me/yourchannel).")
+        wanted["contact_url"] = url
     if "prices" in wanted:
         _check_prices(wanted["prices"])
         wanted["prices"] = {**usage_log.prices(), **wanted["prices"]}   # edits are merged into the table

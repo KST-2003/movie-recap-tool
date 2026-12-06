@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import PlanEndNotice from './PlanEndNotice.jsx';
 import GeminiKeyCard from './GeminiKeyCard.jsx';
 import GoogleButton, { googleAvailable } from './GoogleButton.jsx';
+import ContactAdmin from './ContactAdmin.jsx';
 import axios from 'axios';
 import { LangSwitch, useI18n } from './i18n.jsx';
 import { isNative, nativeVersionLabel } from './native.js';
@@ -312,7 +313,10 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
               </div>
             </div>
           )}
-          <p className="mt-3 text-xs text-ink-soft">{L('Contact the admin to get or renew a plan.', 'Plan ယူရန် / သက်တမ်းတိုးရန် Admin ကို ဆက်သွယ်ပါ။')}</p>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <p className="text-xs text-ink-soft">{L('Contact the admin to get or renew a plan.', 'Plan ယူရန် / သက်တမ်းတိုးရန် Admin ကို ဆက်သွယ်ပါ။')}</p>
+            <ContactAdmin url={plans.contact_url} label={L('Contact admin', 'Admin ကို ဆက်သွယ်ရန်')} />
+          </div>
         </Card>
       )}
 
@@ -321,6 +325,12 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-3 text-sm"><span className="text-ink-soft">{L('Language', 'ဘာသာစကား')}</span><LangSwitch /></div>
           {children}
+          {plans?.contact_url && (
+            <div className="flex items-center justify-between gap-3 border-t border-violet-100 pt-3 text-sm">
+              <span className="text-ink-soft">{L('Need help? Message us on Telegram.', 'အကူအညီလိုပါသလား။ Telegram တွင် ဆက်သွယ်ပါ။')}</span>
+              <ContactAdmin url={plans.contact_url} label={L('Contact admin', 'Admin ကို ဆက်သွယ်ရန်')} />
+            </div>
+          )}
         </div>
       </Card>
 

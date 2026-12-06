@@ -91,6 +91,8 @@ class User(Base):
     # whether the user has a password of their own (False for accounts made with Google: they cannot disconnect Google).
     google_sub = Column(String(64))   # unique index uq_users_google_sub (made below, also on old databases)
     google_email = Column(String(255))
+    apple_sub = Column(String(64))     # Sign in with Apple (apple_login.py); unique index uq_users_apple_sub
+    apple_email = Column(String(255))
     password_login = Column(Boolean, default=True, nullable=False)
     created_at = Column(DateTime(timezone=True), default=utcnow)
 
@@ -418,6 +420,7 @@ for _col, _ddl in (("is_superadmin", "is_superadmin BOOLEAN NOT NULL DEFAULT 0" 
                    ("held_credit_seconds", "held_credit_seconds FLOAT NOT NULL DEFAULT 0"), ("plan_credit_seconds", "plan_credit_seconds FLOAT NOT NULL DEFAULT 0"),
                    ("plan_settled_end", "plan_settled_end TIMESTAMP"), ("users_seen_at", "users_seen_at TIMESTAMP"),
                    ("google_sub", "google_sub VARCHAR(64)"), ("google_email", "google_email VARCHAR(255)"),
+                   ("apple_sub", "apple_sub VARCHAR(64)"), ("apple_email", "apple_email VARCHAR(255)"),
                    ("password_login", "password_login BOOLEAN NOT NULL DEFAULT 1" if DATABASE_URL.startswith("sqlite") else "password_login BOOLEAN NOT NULL DEFAULT TRUE")):
     if _col not in _user_cols:
         with engine.begin() as _conn:
@@ -434,6 +437,7 @@ for _col, _ddl in (("is_superadmin", "is_superadmin BOOLEAN NOT NULL DEFAULT 0" 
 
 with engine.begin() as _conn:   # one Google account = one user (NULLs may repeat on SQLite and Postgres)
     _conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_users_google_sub ON users (google_sub)"))
+    _conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_users_apple_sub ON users (apple_sub)"))
 
 if "free_used_seconds" not in {c["name"] for c in inspect(engine).get_columns("user_devices")}:
     with engine.begin() as _conn:

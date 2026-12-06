@@ -797,6 +797,27 @@ Authorised JavaScript origins `https://movie-recap.bronicon.co` (+ `http://local
 -> put the client ID in the server `.env` as `GOOGLE_CLIENT_ID=...` and restart. Publish the consent screen (Testing mode = only listed
 test users can sign in). Test: `test_google_login.py` (24 checks, Google faked), `src/googleLogin.test.jsx`.
 
+### Sign in with Apple + "Contact admin" Telegram link (owner, 2026-12-07, BUILT; Apple OFF until APPLE_SIGNIN=1)
+- **Why Apple:** App Store rule 4.8: an iPhone app that offers Google sign-in must also offer Sign in with Apple (a review can reject build 5+ without it).
+- **Server** `backend/apple_login.py` + `POST /api/auth/apple` (same body / rules / answer as `/api/auth/google`): identity token checked with PyJWT against
+  Apple's keys (`appleid.apple.com/auth/keys`, cached a day), issuer `https://appleid.apple.com`, audience = bundle id `co.bronicon.recat` (`APPLE_BUNDLE_ID`)
+  or a web Services ID (`APPLE_SERVICES_ID`, none yet). Users found by `users.apple_sub` (new column, unique index `uq_users_apple_sub`, + `apple_email`),
+  never by email; new account = Free, login name = the (often private-relay) email, or `apple-<id>` when Apple sends no verified email; an existing login
+  name = 409. Admins refused. No password of its own (`password_login` False): deletes with the tick (`DeleteAccountDialog noPassword` now follows
+  `has_password`, not only Google). 20 Apple logins / 15 min per IP. No Profile connect/disconnect for Apple (not built). `/api/auth/options apple_signin`.
+- **App** `frontend/src/AppleButton.jsx` (black "Continue with Apple" above Google on the login page): iPhone app only, via `@capgo/capacitor-social-login`
+  provider apple (`capacitor.config.json providers.apple: true`), entitlement `com.apple.developer.applesignin` in `App.entitlements`. Needs a NEW iOS build
+  (5) and the "Sign in with Apple" capability on the App ID (Xcode automatic signing adds it; else developer.apple.com -> Identifiers). Website / Android: no
+  Apple button (would need a Services ID + return URL). Switch on: `APPLE_SIGNIN=1` in the server `.env` + restart, AFTER build 5 is live (older builds hide
+  the button anyway because the call fails? no: they show it only when the plugin answers; build 4's plugin has Apple disabled, so the login fails with
+  "Apple sign-in did not work": turn it on only when build 5 is in the store).
+- **Contact admin** (`frontend/src/ContactAdmin.jsx`, blue Telegram button): link in admin Settings -> Pricing card "Contact link (Telegram)" (`contact_url`,
+  https:// or tg:// or `@name` -> `https://t.me/name`, empty = no button; env fallback `CONTACT_URL`), served by `/api/auth/options` and `/api/plans`. Shown on
+  Profile (plans card + Settings card) and used by the Create page's "Contact the admin to activate your account" button (opens Telegram, else Profile).
+- **Live Activity ring** (Dynamic Island compact / minimal): the ring's stroke now sits inside its frame (`Circle().inset`), it was cut off on the left when
+  shown without the percent. Needs build 5.
+Tests: `test_apple_login.py` (Apple faked, contact link rules). NOT verified: a real Apple sign-in on a phone, Burmese texts (AI-written).
+
 ### Plan credits frozen at the plan's end, bought credits separate (owner, 2026-12-05, BUILT)
 `backend/plan_credits.py`. Three kinds of credits: **bought** (top-ups: never expire, never frozen, usable any time, also on a Free account
 that is not activated, on our key), **activation** (the Free month's 10, spent first, removed at the month end), **plan** (what a Plus / Pro
@@ -1517,6 +1538,7 @@ Owner: background upload means users leave the app, so the progress must be visi
 
 ## 8. Changelog
 
+- 2026-12-07: Sign in with Apple (iPhone app, off until APPLE_SIGNIN=1), Telegram "Contact admin" button (link in admin Settings), Dynamic Island ring no longer clipped.
 - 2026-12-07: live progress on Android (ongoing / Android 16 Live Update notification moved by Firebase), plus cards for Pro Long videos (one for the whole film) and editor re-renders on both phones; branch feature/live-progress-android.
 - 2026-12-06: iPhone Live Activity (lock screen + Dynamic Island card in the Recat look, moved by the app and by server APNs pushes while closed); branch feature/live-activities, needs iOS build 4 + APNS_* on the server.
 - 2026-12-06: **push notifications work on a real iPhone** (TestFlight build 3 + OTA `ota-202612061352`). Two causes found: (1) `push.js` returned the Capacitor plugin object from an async function, so `await` called a native `then` that never answers (hung at "load", no permission dialog on any phone); NEVER return / await a Capacitor plugin object itself (return the module, or destructure). (2) Firebase had the APNs key only in the Development slot: TestFlight / App Store builds use PRODUCTION APNs, so FCM answered 401 "Invalid APNs credential"; the same key (`G9N3B7VML2`, team `3TULJRMNLT`, Sandbox & Production) is now uploaded in both slots. Profile has a Notifications card (status, Turn on button, shows the failing step). Android push not yet tried.

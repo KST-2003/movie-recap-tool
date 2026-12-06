@@ -14,6 +14,7 @@ export default function PricingCard({ settings, onSaved }) {
   const [packs, setPacks] = useState('');
   const packList = () => packs.split(/[ ,]+/).filter(Boolean).map((t) => { const [c, p] = t.split('='); return { c: Number(c), price: p === undefined ? 0 : Number(p) }; });
   const [note, setNote] = useState('');
+  const [contact, setContact] = useState('');   // "Contact admin" link in the user app (Telegram channel)
   const [plusThb, setPlusThb] = useState('');
   const [proThb, setProThb] = useState('');
   const MULTI = ['plus_price_2m_thb', 'plus_price_3m_thb', 'pro_price_2m_thb', 'pro_price_3m_thb'];   // several months at once (0 = not offered)
@@ -21,12 +22,12 @@ export default function PricingCard({ settings, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const fileRef = useRef(null);
-  useEffect(() => { if (settings) { setPrice(String(settings.price_per_minute_thb)); setPacks(settings.topup_packs.map((c) => { const p = (settings.topup_pack_prices || {})[String(c)]; return p ? `${c}=${p}` : String(c); }).join(', ')); setNote(settings.payment_note || ''); setPlusThb(String(settings.plus_price_thb ?? 250000)); setProThb(String(settings.pro_price_thb ?? 350000)); setMulti(Object.fromEntries(MULTI.map((k) => [k, String(settings[k] ?? 0)]))); } }, [settings]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (settings) { setPrice(String(settings.price_per_minute_thb)); setPacks(settings.topup_packs.map((c) => { const p = (settings.topup_pack_prices || {})[String(c)]; return p ? `${c}=${p}` : String(c); }).join(', ')); setNote(settings.payment_note || ''); setContact(settings.contact_url || ''); setPlusThb(String(settings.plus_price_thb ?? 250000)); setProThb(String(settings.pro_price_thb ?? 350000)); setMulti(Object.fromEntries(MULTI.map((k) => [k, String(settings[k] ?? 0)]))); } }, [settings]);   // eslint-disable-line react-hooks/exhaustive-deps
   if (!data) return null;
 
   const run = async (fn, ok) => { setBusy(true); setMsg(''); try { await fn(); await reload(); onSaved?.(); setMsg(ok); } catch (e) { setMsg(trs(errText(e))); } finally { setBusy(false); } };
   const save = () => run(() => axios.put('/api/admin/settings', {
-    price_per_minute_thb: Number(price), topup_packs: packList().map((p) => p.c), topup_pack_prices: Object.fromEntries(packList().filter((p) => p.price > 0).map((p) => [String(p.c), p.price])), payment_note: note,
+    price_per_minute_thb: Number(price), topup_packs: packList().map((p) => p.c), topup_pack_prices: Object.fromEntries(packList().filter((p) => p.price > 0).map((p) => [String(p.c), p.price])), payment_note: note, contact_url: contact.trim(),
     plus_price_thb: Math.round(Number(plusThb) || 0), pro_price_thb: Math.round(Number(proThb) || 0),
     ...Object.fromEntries(MULTI.map((k) => [k, Math.round(Number(multi[k]) || 0)])),
   }), tr('Pricing saved.'));
@@ -63,6 +64,8 @@ export default function PricingCard({ settings, onSaved }) {
       <p className="mt-1 text-[11px] text-ink-faint">{tr('Shown to users on their Profile page (website and phone app). Payment stays manual: set the plan and months in Users -> Manage. The marketing website has its own copy of these prices (site.config.js).')}</p>
       <label className="mt-3 block text-xs text-ink-soft">{tr('Note shown next to the QR (account name, what to write on the transfer...)')}
         <textarea className={`${field} mt-1`} rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+      <label className="mt-3 block text-xs text-ink-soft">{tr('Contact link (Telegram): where "Contact admin" in the app goes')}
+        <input className={`${field} mt-1`} maxLength={300} placeholder="https://t.me/yourchannel" value={contact} onChange={(e) => setContact(e.target.value)} /></label>
 
       <div className="mt-3 overflow-x-auto rounded-2xl border border-violet-100">
         <table className="w-full text-sm">

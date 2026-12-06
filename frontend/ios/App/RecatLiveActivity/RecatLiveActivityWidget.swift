@@ -148,9 +148,10 @@ private struct Ring: View {
     let state: RecatActivityAttributes.ContentState
     var size: CGFloat = 20
     var body: some View {
+        // the stroke is drawn INSIDE the frame (inset by half its width): a plain stroke spills half outside and the Dynamic Island cut it off
         ZStack {
-            Circle().stroke(Color.white.opacity(0.18), lineWidth: size * 0.16)
-            Circle().trim(from: 0, to: state.phase == "done" ? 1 : max(0.04, state.progress))
+            Circle().inset(by: size * 0.08).stroke(Color.white.opacity(0.18), lineWidth: size * 0.16)
+            Circle().inset(by: size * 0.08).trim(from: 0, to: state.phase == "done" ? 1 : max(0.04, state.progress))
                 .stroke(AngularGradient(colors: state.phase == "done" ? [.blush, .popcorn, .blush] : [.violet, .lavender, .blush, .violet], center: .center),
                         style: StrokeStyle(lineWidth: size * 0.16, lineCap: .round))
                 .rotationEffect(.degrees(-90))
@@ -334,7 +335,7 @@ struct RecatLiveActivityWidget: Widget {
                         Ring(state: s, size: 16)
                     }
                 } else {
-                    Ring(state: s, size: 18)
+                    Ring(state: s, size: 18).padding(.leading, 2)
                 }
             } minimal: {
                 Ring(state: s, size: 18)

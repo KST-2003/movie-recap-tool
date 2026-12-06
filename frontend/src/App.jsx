@@ -25,6 +25,7 @@ import FaqPage from './FaqPage.jsx';
 import DeleteAccountDialog from './DeleteAccountDialog.jsx';
 import { dropPush, initPush } from './push.js';
 import GoogleButton, { googleAvailable } from './GoogleButton.jsx';
+import AppleButton, { appleAvailable } from './AppleButton.jsx';
 import PresetPicker from './PresetPicker.jsx';
 import PostBanner from './PostBanner.jsx';
 import { LangSwitch, useI18n } from './i18n.jsx';
@@ -155,13 +156,14 @@ function AuthScreen({ onAuth, notice }) {
   const [canSignup, setCanSignup] = useState(false);
   const [password2, setPassword2] = useState('');
   const [googleId, setGoogleId] = useState(null);
+  const [appleOn, setAppleOn] = useState(false);   // Sign in with Apple (iPhone app, backend/apple_login.py)
   const [googleIos, setGoogleIos] = useState(null);   // the iOS client ID (the iPhone app signs in with it)   // the Web client ID: no ID = no Google button (backend/google_login.py)
-  useEffect(() => { axios.get(`${API_BASE}/api/auth/options`).then((r) => { setCanSignup(!!r.data.free_signup); setGoogleId(r.data.google_client_id || null); setGoogleIos(r.data.google_ios_client_id || null); }).catch(() => {}); }, []);
-  const google = async (idToken) => {
+  useEffect(() => { axios.get(`${API_BASE}/api/auth/options`).then((r) => { setCanSignup(!!r.data.free_signup); setGoogleId(r.data.google_client_id || null); setGoogleIos(r.data.google_ios_client_id || null); setAppleOn(!!r.data.apple_signin); }).catch(() => {}); }, []);
+  const social = (path) => async (idToken) => {
     setBusy(true); setError('');
     try {
       const device = (await nativeDeviceId()) || deviceId();
-      const { data } = await axios.post(`${API_BASE}/api/auth/google`, { id_token: idToken, device_id: device, referral_code: referral.trim() || null });
+      const { data } = await axios.post(`${API_BASE}/api/auth/${path}`, { id_token: idToken, device_id: device, referral_code: referral.trim() || null });
       onAuth(data);
     } catch (err) {
       setError(trs(err.response?.data?.detail) || tr('Could not reach the server.'));
@@ -209,9 +211,10 @@ function AuthScreen({ onAuth, notice }) {
         <input className={`${input} font-mono uppercase placeholder:font-sans placeholder:normal-case`} type="text" autoCapitalize="characters" spellCheck={false} maxLength={40}
           placeholder={tr('Referral code (optional)')} value={referral} onChange={(e) => setReferral(e.target.value)} />
         {error && <p className="rounded-2xl bg-rose-50 px-3 py-2 text-sm text-rose-600 animate-pop">{error}</p>}
-        {googleAvailable(googleId, googleIos) && (canSignup || !signup) && (
-          <div className={busy ? 'pointer-events-none opacity-50' : ''}>
-            <GoogleButton clientId={googleId} iosClientId={googleIos} onToken={google} onError={setError} text={signup ? 'signup_with' : 'continue_with'} />
+        {(googleAvailable(googleId, googleIos) || appleAvailable(appleOn)) && (canSignup || !signup) && (
+          <div className={`space-y-2.5 ${busy ? 'pointer-events-none opacity-50' : ''}`}>
+            <AppleButton on={appleOn} onToken={social('apple')} onError={setError} signup={signup} />
+            <GoogleButton clientId={googleId} iosClientId={googleIos} onToken={social('google')} onError={setError} text={signup ? 'signup_with' : 'continue_with'} />
             <div className="mt-4 flex items-center gap-3 text-[11px] text-ink-faint" aria-hidden="true"><span className="h-px flex-1 bg-violet-100" />{tr('or')}<span className="h-px flex-1 bg-violet-100" /></div>
           </div>
         )}
@@ -303,6 +306,8 @@ const AZURE_STANDARD = [   // Standard voices when the server does not list them
 function AppSession({ notice, setNotice, onSessionEnd }) {
   const { tr, trs, lang } = useI18n();
   const [token, setToken] = useState(() => localStorage.getItem('token') || '');
+  const [contactUrl, setContactUrl] = useState(null);   // "Contact admin" = our Telegram channel (admin Settings -> Contact link)
+  useEffect(() => { axios.get(`${API_BASE}/api/auth/options`).then((r) => setContactUrl(r.data.contact_url || null)).catch(() => {}); }, []);
   const [view, setView] = useState('create');   // sidebar page: create | usage
   const [visitedPages, setVisitedPages] = useState({});
   const createPageRef = useRef(null);
@@ -1421,7 +1426,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   return (
     <Shell view={view} setView={setView} menuOpen={menuOpen} onMenuChange={setMenuOpen} account={account} onLogout={() => logout()} onDeleteAccount={() => setShowDelete(true)}
       onInvite={makeInvite}>
-      {showDelete && <DeleteAccountDialog apiBase={API_BASE} noPassword={account?.google?.connected && account?.google?.has_password === false} onClose={() => setShowDelete(false)} onDeleted={() => { setShowDelete(false); logout(tr('Your account was deleted. Thank you for using Recat.')); }} />}
+      {showDelete && <DeleteAccountDialog apiBase={API_BASE} noPassword={account?.google?.has_password === false} onClose={() => setShowDelete(false)} onDeleted={() => { setShowDelete(false); logout(tr('Your account was deleted. Thank you for using Recat.')); }} />}
       {splash && <Splash onDone={() => setSplash(false)} />}
       {dragOver && view === 'create' && (
         <div className="fixed inset-0 z-50 pointer-events-none flex items-center justify-center bg-ink/80 p-6 text-white">
@@ -2044,7 +2049,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
           {/* Submit Button (Free plan without a working own Gemini key: sends the user to Profile instead) */}
           {needKey && !loading ? (
             <div className="space-y-2" data-testid="need-key">
-              <button type="button" onClick={() => setView('profile')}
+              <button type="button" onClick={() => (notActivated && contactUrl ? window.open(contactUrl, '_blank', 'noopener') : setView('profile'))}
                 className="btn-candy animate-shimmer w-full py-4 font-bold rounded-2xl shadow-pop hover:-translate-y-0.5 cursor-pointer text-white">
                 {notActivated ? tr('Contact the admin to activate your account') : <>🔑 {tr('Insert your own Gemini API Key')}</>}
               </button>

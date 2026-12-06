@@ -462,6 +462,8 @@ export const ADMIN_MY = {
   "Users buy video minutes. They pay by the QR code below and send you the slip; you check it on the Top-ups page and the minutes are added. Bought minutes are used only after a user's daily or monthly allowance is used up.": "အသုံးပြုသူများသည် ဗီဒီယိုမိနစ်များ ဝယ်ယူသည်။ အောက်ပါ QR ဖြင့် ငွေပေးချေပြီး စလစ်ပို့ကြမည်၊ သင်က ငွေဖြည့်မှုစာမျက်နှာတွင် စစ်ပြီး မိနစ်များ ထည့်ပေးမည်။ ဝယ်ယူထားသောမိနစ်ကို နေ့စဉ်/လစဉ်ခွင့်ပြုချက်ကုန်ပြီးမှသာ သုံးမည်။",
   'Price per credit (THB)': 'ခရက်ဒစ် တစ်ခုဈေး (ဘတ်)',
   'Credit packs: credits=THB, comma separated (no price = credits x price per credit)': 'ခရက်ဒစ်အထုပ်များ: ခရက်ဒစ်=ဘတ် (ကော်မာခြား၊ ဈေးမပါလျှင် ခရက်ဒစ် x တစ်ခရက်ဒစ်ဈေး)',
+  'Contact link (Telegram): where "Contact admin" in the app goes': 'ဆက်သွယ်ရန် လင့်ခ် (Telegram): app ထဲရှိ "Admin ကို ဆက်သွယ်ရန်" နှိပ်လျှင် သွားမည့်နေရာ',
+  "The contact link must start with https:// (for example https://t.me/yourchannel).": "ဆက်သွယ်ရန် လင့်ခ်သည် https:// ဖြင့် စရပါမည် (ဥပမာ https://t.me/yourchannel)။",
   "Note shown next to the QR (account name, what to write on the transfer...)": "QR ဘေးတွင်ပြမည့်မှတ်ချက် (အကောင့်အမည်၊ ငွေလွှဲတွင် ရေးရန်...)",
   "Pack": "အထုပ်",
   "Users pay": "အသုံးပြုသူ ပေးရန်",

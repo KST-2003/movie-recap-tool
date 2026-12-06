@@ -25,6 +25,7 @@ import plans
 import plan_credits
 import ratelimit
 import google_login
+import apple_login
 from admin import router as admin_router, settings as runtime_settings
 import capacity
 import eta
@@ -247,7 +248,8 @@ USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._@+-]{2,63}$")   # same rule as admi
 def auth_options():
     """What the login page offers (no login needed)."""
     return {"free_signup": FREE_SIGNUP, "google_client_id": google_login.WEB_CLIENT_ID or None,   # no ID = no Google button
-            "google_ios_client_id": (google_login.IOS_CLIENT_ID or None) if google_login.WEB_CLIENT_ID else None}
+            "google_ios_client_id": (google_login.IOS_CLIENT_ID or None) if google_login.WEB_CLIENT_ID else None,
+            "apple_signin": apple_login.enabled(), "contact_url": runtime_settings.contact_url() or None}
 
 
 @app.post("/api/auth/signup")
@@ -339,6 +341,59 @@ def google_auth(body: GoogleBody, request: Request):
             if (body.referral_code or "").strip() and not user.referral_code_id:
                 referrals.use_on_login(s, user, body.referral_code)
             user.google_email = g["email"]
+        device_id = auth.clean_device_id(body.device_id)
+        auth.register_device(s, user, device_id, request)
+        s.commit()
+    return {"token": auth.make_token(user, device_id), "device_id": device_id, "email": user.email, "is_admin": False, "is_superadmin": False,
+            "role": "user", "is_trial": bool(user.is_trial), "new_account": created,
+            **_quota(user), **_plan_view(user, device_id, auth.client_ip(request))}
+
+
+@app.post("/api/auth/apple")
+def apple_auth(body: GoogleBody, request: Request):
+    """Sign up or log in with Apple (apple_login.py). Same rules and answer as /api/auth/google: found by apple_sub, never by email."""
+    ip = auth.client_ip(request)
+    wait = ratelimit._store.take(f"apple:ip:{ip}", *apple_login.PER_IP)
+    if wait:
+        raise HTTPException(status_code=429, detail="Too many attempts. Please wait a few minutes and try again.", headers={"Retry-After": str(wait)})
+    a = apple_login.verify(body.id_token)
+    created = False
+    with Session() as s:
+        user = s.execute(select(User).where(User.apple_sub == a["sub"])).scalar_one_or_none()
+        if user is None:
+            name = apple_login.login_name(a["sub"], a["email"])
+            if s.execute(select(User).where(User.email == name)).scalar_one_or_none():   # never linked by email (takeover)
+                raise HTTPException(status_code=409, detail=apple_login.EMAIL_EXISTS)
+            ratelimit.register_attempt(ip)
+            if not FREE_SIGNUP:
+                raise HTTPException(status_code=403, detail="Sign-ups are closed.")
+            if runtime_settings.maintenance():
+                raise HTTPException(status_code=503, detail="We're temporarily not accepting new work. Please try again later.")
+            ref = None
+            if (body.referral_code or "").strip():
+                ref = referrals.find_active(s, body.referral_code)
+                if ref is None:
+                    raise HTTPException(status_code=400, detail=referrals.INVALID)
+            daily, monthly, devices = plans.limits_for("free")
+            user = User(email=name, password_hash=google_login.random_password_hash(), daily_minutes=daily, monthly_minutes=monthly,
+                        device_limit=devices, plan="free", apple_sub=a["sub"], apple_email=a["email"] or None, password_login=False)
+            if ref is not None:
+                referrals.attach(user, ref)
+            s.add(user)
+            s.flush()
+            created = True
+            print(f"[signup] new Free account {user.email} with Apple (user {user.id})", flush=True)
+        else:
+            if user.is_admin:
+                raise HTTPException(status_code=403, detail="Admin accounts sign in with their username and password.")
+            if user.status != "active":
+                raise HTTPException(status_code=403, detail=auth.STATUS_MESSAGES.get(user.status, "Account unavailable."))
+            if auth.expired(user):
+                raise HTTPException(status_code=403, detail=auth.EXPIRED_MESSAGE)
+            if (body.referral_code or "").strip() and not user.referral_code_id:
+                referrals.use_on_login(s, user, body.referral_code)
+            if a["email"]:
+                user.apple_email = a["email"]
         device_id = auth.clean_device_id(body.device_id)
         auth.register_device(s, user, device_id, request)
         s.commit()
@@ -532,7 +587,7 @@ def gemini_key_remove(user: User = Depends(auth.current_user)):
 def plan_list(user: User = Depends(auth.current_user)):
     """The plans + credit packs the profile page shows (prices in Thai baht; payment is manual: the admin sets the plan)."""
     import topup
-    return {"current": plans.plan_of(user), "plans": plans.public_plans(), "packs": topup.packs()}
+    return {"current": plans.plan_of(user), "plans": plans.public_plans(), "packs": topup.packs(), "contact_url": runtime_settings.contact_url() or None}
 
 
 

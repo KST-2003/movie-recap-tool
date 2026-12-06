@@ -198,6 +198,12 @@ def payment_note() -> str:
     return str(_load().get("payment_note") or "")
 
 
+def contact_url() -> str:
+    """Where "Contact the admin" in the user app goes (owner, 2026-12-07: our Telegram channel). Admin Settings, else CONTACT_URL."""
+    value = _load().get("contact_url")
+    return str(os.getenv("CONTACT_URL", "") if value is None else value).strip()
+
+
 def payment_qr_file() -> str | None:
     return _load().get("payment_qr_file") or None
 
@@ -244,6 +250,6 @@ def view() -> dict:
             "keep_result_days": keep_result_days(), "keep_source_days": keep_source_days(), "video_crf": video_crf(),
             "free_daily_minutes": free_daily_minutes(), "user_key_daily_requests": user_key_daily_requests(), "free_activation_credits": free_activation_credits(), "thumbnail_credits": thumbnail_credits(),
             "free_nokey_daily_minutes": free_nokey_daily_minutes(), "free_nokey_monthly_minutes": free_nokey_monthly_minutes(),
-            "price_per_minute_thb": price_per_minute_thb(), "topup_packs": topup_packs(), "topup_pack_prices": {str(k): v for k, v in topup_pack_prices().items()}, "payment_note": payment_note(), "payment_qr_file": payment_qr_file(),
+            "price_per_minute_thb": price_per_minute_thb(), "topup_packs": topup_packs(), "topup_pack_prices": {str(k): v for k, v in topup_pack_prices().items()}, "payment_note": payment_note(), "payment_qr_file": payment_qr_file(), "contact_url": contact_url(),
             "free_entry_thb": free_entry_thb(), "plus_price_thb": plan_price_thb("plus"), "pro_price_thb": plan_price_thb("pro"),
             **{f"{p}_price_{n}m_ks": plan_price_months_thb(p, n) for p in ("plus", "pro") for n in (2, 3)}}
