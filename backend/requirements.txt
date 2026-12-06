@@ -1,7 +1,7 @@
 fastapi==0.110.0
 uvicorn==0.28.0
 python-multipart==0.0.9
-requests==2.31.0
+requests>=2.32.2,<3   # yt-dlp[default] needs >= 2.32.2 (the old ==2.31.0 pin made "pip install -r" fail; server runs 2.34.2)
 Pillow==10.2.0
 pydantic>=2.12.5
 rapidocr-onnxruntime>=1.4.4   # subtitle / watermark detection
