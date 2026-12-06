@@ -9,7 +9,7 @@ import App from './App.jsx';
 import { App as CapApp } from '@capacitor/app';
 vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: () => 'android' } }));
 vi.mock('@capacitor/app', () => ({ App: { addListener: vi.fn(async () => ({ remove: vi.fn() })), minimizeApp: vi.fn(async () => {}) } }));
-vi.mock('./native.js', () => ({ isNative: true, saveToDevice: vi.fn(), nativeVersionLabel: async () => null }));
+vi.mock('./native.js', () => ({ isNative: true, saveToDevice: vi.fn(), nativeVersionLabel: async () => null, bgUploadAvailable: () => false, initBgUploads: vi.fn(), pendingBgUpload: () => null }));
 vi.mock('axios', () => ({ default: { get: vi.fn(), post: vi.fn(), defaults: { headers: { common: {} } }, interceptors: { response: { use: vi.fn(), eject: vi.fn() } } } }));
 vi.mock('./deviceRenderPlan.js', () => ({ deviceCapability: async () => ({ ok: false }), renderFromPlan: vi.fn() }));
 vi.mock('./deviceStore.js', () => ({ loadVideo: vi.fn(), markUploaded: vi.fn(), saveVideo: vi.fn(), removeVideo: vi.fn(), storedIds: async () => new Set() }));

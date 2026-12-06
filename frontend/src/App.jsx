@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
-import { isNative, nativeDeviceId, saveToDevice, saveVideoToPhotos } from './native.js';
+import { bgUploadAvailable, cancelBgUpload, clearPendingBgUpload, initBgUploads, isNative, nativeDeviceId, pendingBgUpload, removeBgUploadFiles, saveToDevice, saveVideoToPhotos, startBgUpload, waitBgUpload } from './native.js';
 import axios from 'axios';
 import Editor from './Editor.jsx';
 import Mascot from './Mascot.jsx';
@@ -797,6 +797,65 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     axios.get(`${API_BASE}/api/jobs/${jobId}/edit-price`).then((r) => setEditPrice(r.data)).catch(() => {});
   }, [jobId, project]);
 
+  // ---------- background upload (phone app, native plugin; owner 2026-12-06) ----------
+  // Waits for a started background upload and returns { job_id }. Cancel (uploadAbort) removes the native upload.
+  const finishBgUpload = async ({ uploadId, pluginId, paths }) => {
+    let stop;
+    const stopped = new Promise((_, reject) => { stop = () => reject(Object.assign(new Error('Cancelled'), { cancelled: true })); });
+    uploadAbort.current = { abort: () => { cancelBgUpload(pluginId); stop(); } };
+    try {
+      let failed = null;
+      try { await Promise.race([waitBgUpload(pluginId, (pct) => setUpload(Math.round(pct))), stopped]); } catch (e) { if (e.cancelled) throw e; failed = e; }
+      // the plugin knows only the status: the server says which job the upload became, or why it was refused
+      for (let i = 0; i < 6; i += 1) {
+        const { data } = await axios.get(`${API_BASE}/api/uploads/${uploadId}`);
+        if (data.job_id) return { job_id: data.job_id };
+        if (data.status) throw Object.assign(new Error(data.detail || 'Refused'), { response: { status: data.status, data: { detail: data.detail } } });
+        if (failed && !failed.status) throw failed;   // never reached the server (no network)
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+      throw failed || new Error('Upload result unknown');
+    } finally {
+      uploadAbort.current = null;
+      clearPendingBgUpload();
+      removeBgUploadFiles(paths);
+    }
+  };
+  const sendInBackground = async (formData) => {
+    const fields = {};
+    const files = [];
+    for (const [k, v] of formData.entries()) {
+      if (v instanceof Blob) files.push({ field: k, blob: v, name: v.name || (k === 'custom_logo' ? 'logo.png' : 'video.mp4') });
+      else fields[k] = v;
+    }
+    setProgress({ pct: 0, stage: tr('Preparing the upload') });
+    const token = String(axios.defaults.headers.common.Authorization || '').replace(/^Bearer\s+/, '');
+    const started = await startBgUpload({ url: `${API_BASE}/api/jobs`, token, fields, files });
+    if (cancelled.current) { cancelBgUpload(started.pluginId); clearPendingBgUpload(); removeBgUploadFiles(started.paths); throw Object.assign(new Error('Cancelled'), { cancelled: true }); }
+    setProgress({ pct: 0, stage: tr('Uploading: you can leave the app, it keeps going') });
+    return finishBgUpload(started);
+  };
+  // App opened again while (or after) a background upload ran: pick up its video. The original file is not in the page any more, so a
+  // video meant for this device is drawn by the server instead (finishOnDevice falls back by itself).
+  const resumedUpload = useRef(false);
+  useEffect(() => {
+    if (!token || !bgUploadAvailable()) return;
+    initBgUploads();
+    const pending = pendingBgUpload();
+    if (!pending || resumedUpload.current || loading) return;
+    resumedUpload.current = true;
+    (async () => {
+      cancelled.current = false; activeJob.current = '';
+      setLoading(true); setErrorMessage(''); setView('create');
+      setUpload(0); setProgress({ pct: 0, stage: tr('Uploading: you can leave the app, it keeps going') });
+      try {
+        const started = await finishBgUpload(pending);
+        setUpload(null); setProgress({ pct: 0, stage: tr('Queued') });
+        await followJob(started.job_id);
+      } catch (e) { showError(e); } finally { setLoading(false); setUpload(null); refreshAccount(); setUsageKey((k) => k + 1); }
+    })();
+  }, [token]);   // eslint-disable-line react-hooks/exhaustive-deps
+
   // Handle Form Submission
   const handleGenerateRecap = async (e) => {
     e.preventDefault();
@@ -912,10 +971,15 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       uploadAbort.current = controller;
       let started;
       try {
+        if (bgUploadAvailable() && formData.has('video_file')) {
+          // phone app: the native uploader keeps sending when the app goes to the background or is closed
+          started = await sendInBackground(formData);
+        } else {
         ({ data: started } = await axios.post(`${API_BASE}/api/jobs`, formData, {
           signal: controller.signal,
           onUploadProgress: (e) => e.total && setUpload(Math.round((100 * e.loaded) / e.total)),
         }));
+        }
       } catch (error) {
         if (cancelled.current || error.name === 'CanceledError' || error.code === 'ERR_CANCELED') throw Object.assign(new Error('Cancelled'), { cancelled: true });
         throw error;
@@ -1028,10 +1092,15 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     axios.post(`${API_BASE}/api/jobs/${job.id}/device-log`, { ok: false, error, fell_back: true, seconds: (Date.now() - t0) / 1000, info: { cores: deviceCap?.cores, memory: deviceCap?.memory, fps: deviceCap?.fps, ua: deviceCap?.ua } }).catch(() => {});
     setDeviceJob(false);
     setProgress({ pct: 0, stage: tr('Your device could not make it, so the server is doing it') });
-    const lines = (result.project?.segments || []).map((g) => ({ id: g.id, start: g.start, text: g.text, source_text: g.source_text || '', tempo: g.tempo || null, speaker: g.speaker || null }));
-    const { data } = await axios.post(`${API_BASE}/api/jobs/${job.id}/rerender`, { segments: lines, device_render: false, fallback: true });
-    await followJob(data.job_id);
+    await followJob(await renderOnServer(job.id, result));
     return null;
+  };
+
+  // The same video drawn by the server instead of a device (free, once per video: backend main.rerender `fallback`): voice clips are cached.
+  const renderOnServer = async (id, result) => {
+    const lines = (result.project?.segments || []).map((g) => ({ id: g.id, start: g.start, text: g.text, source_text: g.source_text || '', tempo: g.tempo || null, speaker: g.speaker || null }));
+    const { data } = await axios.post(`${API_BASE}/api/jobs/${id}/rerender`, { segments: lines, device_render: false, fallback: true });
+    return data.job_id;
   };
 
   // Poll a job until it finishes, then show its result (used for new videos and for editor re-renders).
@@ -1112,7 +1181,17 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       setDeviceJob(false);
       setCopyNote('');
       const local = result?.device_plan ? await loadVideo(id) : null;   // made on this device: its copy is in this browser
-      if (result?.device_plan && !local && !result.video_url) { setErrorMessage(tr('This video was made on another device and its copy did not reach the server. Upload the video again to make it again.')); setView('create'); return; }
+      if (result?.device_plan && !local && !result.video_url) {
+        // made for a device that never drew the picture (the app was closed while the server worked): the server draws it now, free
+        if (!result.project?.segments?.length) { setErrorMessage(tr('This video was made on another device and its copy did not reach the server. Upload the video again to make it again.')); setView('create'); return; }
+        setView('create'); setErrorMessage(''); setNotes('');
+        cancelled.current = false; activeJob.current = '';
+        setLoading(true); setResultVideoUrl(''); setTimeline([]); setProject(null);
+        setProgress({ pct: 0, stage: tr('The server is finishing your video') });
+        window.scrollTo?.({ top: 0 });
+        try { await followJob(await renderOnServer(id, result)); } catch (e) { showError(e); } finally { setLoading(false); refreshAccount(); setUsageKey((k) => k + 1); }
+        return;
+      }
       if (!result || (result.expired && !local)) { setErrorMessage(tr('This result has expired. Please generate it again.')); setView('create'); return; }
       setErrorMessage('');
       if (local) {

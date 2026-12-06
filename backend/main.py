@@ -869,6 +869,56 @@ def link_file(link_id: str, user: User = Depends(auth.current_user)):
     return FileResponse(path, media_type="video/mp4")
 
 
+# ---------- background uploads from the phone app (owner, 2026-12-06) ----------
+# The native uploader plugin (@capgo/capacitor-uploader) keeps sending the video while the app is in the background or closed, but it only
+# reports the HTTP status, not the answer. So the app sends a random id in the header X-Upload-Id; the job stores it (params.client_upload_id)
+# and GET /api/uploads/<id> tells the app which job it became, or the refusal text (kept in memory: one API process).
+_UPLOAD_ID_OK = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+_upload_refusals: dict[str, tuple[float, int, str]] = {}   # upload id -> (time, status, detail)
+
+
+def _upload_id(request: Request) -> str:
+    v = (request.headers.get("x-upload-id") or "").strip()
+    return v if _UPLOAD_ID_OK.match(v) else ""
+
+
+def _job_for_upload(user_id: int, upload_id: str) -> str | None:
+    since = utcnow() - timedelta(days=2)
+    with Session() as s:
+        rows = s.execute(select(Job.id, Job.params).where(Job.user_id == user_id, Job.created_at >= since)
+                         .order_by(Job.created_at.desc()).limit(50)).all()
+    return next((jid for jid, p in rows if (p or {}).get("client_upload_id") == upload_id), None)
+
+
+@app.exception_handler(HTTPException)
+async def _remember_upload_refusal(request: Request, exc: HTTPException):
+    """A refused background upload: keep the user text for GET /api/uploads/<id>, then answer as FastAPI always does."""
+    from fastapi.exception_handlers import http_exception_handler
+    if request.method == "POST" and request.url.path == "/api/jobs":
+        uid = _upload_id(request)
+        if uid:
+            now = time.time()
+            for k in [k for k, v in _upload_refusals.items() if now - v[0] > 86400]:
+                _upload_refusals.pop(k, None)
+            if len(_upload_refusals) < 20000:
+                _upload_refusals[uid] = (now, exc.status_code, exc.detail if isinstance(exc.detail, str) else "")
+    return await http_exception_handler(request, exc)
+
+
+@app.get("/api/uploads/{upload_id}")
+def upload_result(upload_id: str, user: User = Depends(auth.current_user)):
+    """What became of a background upload: {"job_id"} | {"status", "detail"} (refused) | {"pending": true} (not arrived yet / unknown)."""
+    if not _UPLOAD_ID_OK.match(upload_id):
+        raise HTTPException(status_code=400, detail="Unknown upload.")
+    jid = _job_for_upload(user.id, upload_id)
+    if jid:
+        return {"job_id": jid}
+    hit = _upload_refusals.get(upload_id)
+    if hit:
+        return {"status": hit[1], "detail": hit[2]}
+    return {"pending": True}
+
+
 @app.post("/api/jobs")
 def create_job(
     request: Request,
@@ -923,6 +973,11 @@ def create_job(
     border: float = Form(0.0),            # coloured frame: thickness as a share of the frame's short side (0..0.08)
     border_color: str = Form("#ffffff"),
 ):
+    upload_id = _upload_id(request)   # phone app background upload (native plugin): the app finds its job by this id afterwards
+    if upload_id:
+        known = _job_for_upload(user.id, upload_id)
+        if known:   # the plugin sent the same upload again (retry after a dropped connection): same video, not a second one
+            return {"job_id": known}
     if runtime_settings.maintenance():
         raise HTTPException(status_code=503, detail="We're temporarily not accepting new videos. Please try again later.")
     linked = link_fetch.path_of(UPLOAD_DIR, user.id, link_id) if link_id else None
@@ -1101,6 +1156,8 @@ def create_job(
                                   .values(**plan_credits.take_values(credit_part))).rowcount
                 if not taken:
                     raise HTTPException(status_code=402, detail="Your available credits are not enough for this video. Please top up credits to make it.")
+            if upload_id:
+                params = {**params, "client_upload_id": upload_id}
             s.add(Job(id=job_id, user_id=user.id, status="queued", params=params, data={},
                       input_key=input_key, logo_key=logo_key, charged_seconds=cost - credit_part, credit_seconds=credit_part))
     except Exception:

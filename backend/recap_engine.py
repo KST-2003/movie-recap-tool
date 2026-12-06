@@ -140,6 +140,7 @@ class EffectOptions:
     auto_zoom: bool = False           # slow gentle zoom in and out over the whole video (zoom_at)
     border_frac: float = 0.0          # coloured frame over the picture's edges, thickness as a share of the frame's short side (0..0.08)
     border_color: str = "#ffffff"
+    caption_phrases: bool = False     # story mode: short captions, one phrase (~1-2.5 s) at a time instead of one sentence
 
 
 @dataclass
@@ -367,15 +368,93 @@ def _split_sentences(text: str, min_chars: int = 12) -> list[str]:
     return merged or [text.strip()]
 
 
-def caption_cues(scenes: list[Scene], speed: float) -> list[tuple[float, float, str]]:
-    """One cue per sentence; each scene's speech time is shared out by sentence length."""
+# ---------- short phrase captions (story mode) ----------
+
+_MM_STOPS = "။၊"
+
+
+def _mm_syllable_start(text: str, j: int) -> bool:
+    """True when a Burmese syllable starts at text[j], so a caption may break before it: a consonant / independent vowel that is not
+    the lower half of a stack (after virama U+1039) and not a killed final (before asat U+103A or virama)."""
+    c = text[j]
+    if not (0x1000 <= ord(c) <= 0x1021 or 0x1023 <= ord(c) <= 0x102A):
+        return False
+    if j > 0 and text[j - 1] == "\u1039":
+        return False
+    return not (j + 1 < len(text) and text[j + 1] in "\u103a\u1039")
+
+
+def _cut_long_piece(piece: str, max_chars: int, fits=None) -> list[str]:
+    """Split a piece with no spaces at syllable starts (never inside a stacked or killed consonant), about max_chars each
+    (and, with `fits`, never wider than one caption line)."""
+    out, cur = [], ""
+    for j, ch in enumerate(piece):
+        if cur and _mm_syllable_start(piece, j) and (len(cur) >= max_chars or (fits and not fits(cur + piece[j:j + 3]))):
+            out.append(cur)
+            cur = ""
+        cur += ch
+    if cur:
+        out.append(cur)
+    if len(out) > 1 and len(out[-1]) < max_chars // 3:   # no tiny last piece
+        out[-2] += out.pop()
+    return out
+
+
+def split_phrases(text: str, seconds: float, min_s: float = 1.0, max_s: float = 2.5, fits=None) -> list[str]:
+    """Cut one spoken line into caption phrases of about min_s..max_s seconds of speech (time shared by characters). Breaks prefer
+    Burmese punctuation (။ ၊), then spaces, then syllable starts; text is never changed or reordered. `fits(phrase)` (optional) = the
+    phrase fits on ONE caption line: phrases are then also cut by width, even when that makes them shorter than min_s."""
+    text = " ".join(text.split())
+    if not text or (seconds <= max_s and (fits is None or fits(text))):
+        return [text] if text else []
+    cps = len(text) / seconds
+    max_chars = max(4, int(cps * max_s))
+    min_chars = max(2, int(cps * min_s))
+    words = []   # space-separated words, a word ending with ။ / ၊ marks a strong break
+    for w in text.split(" "):
+        words += _cut_long_piece(w, max_chars, fits) if (len(w) > max_chars or (fits and not fits(w))) else [w]
+    out, cur = [], ""
+    for w in words:
+        joined = f"{cur} {w}" if cur else w
+        if cur and (len(joined) > max_chars or (fits and not fits(joined))):
+            out.append(cur)
+            cur = w
+        else:
+            cur = joined
+        if cur and cur[-1] in _MM_STOPS and len(cur) >= min_chars:
+            out.append(cur)
+            cur = ""
+    if cur:
+        if out and len(cur) < min_chars // 2 and len(out[-1]) + len(cur) + 1 <= max_chars * 1.15 and (fits is None or fits(f"{out[-1]} {cur}")):
+            out[-1] = f"{out[-1]} {cur}"
+        else:
+            out.append(cur)
+    return out
+
+
+def phrase_fit(fx: "EffectOptions", W: int, SW: int, SH: int, H: int):
+    """Story mode: a test 'does this phrase fit on ONE caption line' with the font and size the render will use (same maths as
+    render_caption: usable width 88 % of the frame)."""
+    from PIL import Image, ImageDraw
+    st = caption_style(fx.caption_style)
+    cap_px = fx.caption_px
+    if cap_px and (W, H) != (SW, SH):
+        cap_px = max(12, int(cap_px * (max if fx.fit_mode == "crop" else min)(W / SW, H / SH)))
+    fonts = Fonts(caption_font_px(W, cap_px, st), st["font"])
+    draw = ImageDraw.Draw(Image.new("RGB", (8, 8)))
+    limit = W * 0.88 - fonts.size * 0.6   # room for the box padding / outline
+    return lambda text: fonts.width(draw, text) <= limit
+
+
+def caption_cues(scenes: list[Scene], speed: float, phrases: bool = False, fits=None) -> list[tuple[float, float, str]]:
+    """One cue per sentence (phrases=True: one per short phrase, story mode); each scene's speech time is shared out by length."""
     cues = []
     for sc in scenes:
         if sc.audio_index is None or not sc.text.strip():
             continue
         start = sc.out_start / speed
         end = (sc.out_start + sc.audio_len + BREATH / 2) / speed
-        sentences = _split_sentences(sc.text)
+        sentences = split_phrases(sc.text, end - start, fits=fits) if phrases else _split_sentences(sc.text)
         total = sum(len(x) for x in sentences) or 1
         t = start
         for n, sentence in enumerate(sentences):
@@ -710,7 +789,8 @@ def _render_single(video_path: str, segments: list[dict], scenes: list[Scene], f
         bg_idx = nxt
         nxt += 1
 
-    cue_list = caption_cues(scenes, speed)
+    fits = phrase_fit(fx, W, SW, SH, H) if fx.caption_phrases else None
+    cue_list = caption_cues(scenes, speed, fx.caption_phrases, fits)
     cap_idx, cap_files = None, []
     if fx.captions and cue_list and not audio_only:
         cap_h, cap_top, cap_valign = caption_box(fx, W, H, reframed)
@@ -750,7 +830,7 @@ def _render_single(video_path: str, segments: list[dict], scenes: list[Scene], f
         labels.append(f"[a{n}]")
         if bg_idx is not None:
             b = (f"[{bg_idx}:a]atrim=start={sc.src_start:.3f}:end={sc.src_end:.3f},asetpts=PTS-STARTPTS")
-            if sc.video_speed < 0.999:
+            if abs(sc.video_speed - 1.0) > 0.001:   # slowed (< 1) or, in story mode, sped up (> 1): the background follows the picture
                 b += f",atempo={sc.video_speed:.4f}"
             b += (f",aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,"
                   f"apad=whole_dur={sc.out_len:.3f},atrim=end={sc.out_len:.3f},asetpts=PTS-STARTPTS[b{n}]")
@@ -996,7 +1076,17 @@ def render_audio(video_path: str, segments: list[dict], scenes: list[Scene], fx:
         for p in parts + [playlist] + ([track[0]] if track else []):
             if os.path.exists(p):
                 os.remove(p)
-    return {"duration": total_len, "cues": caption_cues(scenes, speed)}
+    return {"duration": total_len, "cues": _all_cues(video_path, scenes, speed, fx)}
+
+
+def _all_cues(video_path: str, scenes: list[Scene], speed: float, fx: "EffectOptions") -> list:
+    """The whole video's caption cues (for the .srt), split the same way the render drew them."""
+    fits = None
+    if fx.caption_phrases:
+        info = probe_video(video_path)
+        W, H = fx.out_size or (info["width"], info["height"])
+        fits = phrase_fit(fx, W, info["width"], info["height"], H)
+    return caption_cues(scenes, speed, fx.caption_phrases, fits)
 
 
 def _ticker(on_progress, total: int):
@@ -1054,4 +1144,4 @@ def render(video_path: str, segments: list[dict], scenes: list[Scene], fx: Effec
         for p in chunk_paths + [playlist] + ([track[0]] if track else []):
             if os.path.exists(p):
                 os.remove(p)
-    return {"duration": total_len, "cues": caption_cues(scenes, speed)}
+    return {"duration": total_len, "cues": _all_cues(video_path, scenes, speed, fx)}

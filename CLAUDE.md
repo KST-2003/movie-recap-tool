@@ -853,6 +853,90 @@ NOT verified: a real VoxCPM2 clone of a real voice by ear (the research clone te
 (6-15 s guessed), recording in Safari / the iOS and Android web views, Burmese texts (AI-written). Open: Google / store policy on voice cloning
 (consent tick only, no voice verification), whether the reference text must match the speech (mode A ignores it), admin view of clones.
 
+### Story Recap mode, phase 1: command-line prototype (2026-12-06, branch `feature/story-recap`, NOT merged / deployed)
+A raw drama / film clip (characters talking, no narrator) -> an edited Burmese NARRATED recap. Recap / Full modes, `main.py`, the apps
+are unchanged. `cd backend && python story_cli.py clip.mp4 --minutes 3 --voice-quality standard --voice su --out ../story_out/`
+(`--dry-run` = fake Gemini + fake voice, no network; `--redo <step>` redoes that step and every later one; `--names names.json` maps
+character ids from analysis.json to names; `--soft-tone`; `--resolution 720|1080`). Everything a run writes (clips, a throw-away database
+for the voice-model counters) stays in `<out>/_work` (the CLI points DATA_DIR / OUTPUT_DIR / UPLOAD_DIR there before importing the app).
+`backend/story_recap.py`, one JSON per step in the output folder, finished steps are kept on a re-run:
+prepare (probe, `MAX_VIDEO_MINUTES`, scene cuts, 480p / 12 fps proxy with mono audio) -> watch (`analysis.json`: the proxy uploaded with the
+Files API and sent as VIDEO, 1 fps, `MEDIA_RESOLUTION_LOW`, JSON schema, `gemini_dub._safety_settings`, times asked as MM:SS, clamped +
+snapped to cuts; clips over ~5 min (`STORY_PART_SECONDS`) are cut into parts that share one character list) -> plan (`plan.json`: beats
+hook / setup / escalation / twist / ending, one 2-8 s source range each, `normalize_beats` forces time order, no overlap, inside the clip)
+-> script (`script.json` + `script.md`: Burmese line + English gloss per beat; style note `DEFAULT_STYLE`, override `STORY_STYLE_NOTE`)
+-> check (`check.json`: a second request lists unsupported claims, those lines are rewritten, max 2 rounds, what is still doubtful is kept)
+-> voice (`pipeline.voice_many` + `tts_pool.Chooser`, clip cache) -> fit (voice / tempo vs the beat's range, > 20 % off = `fit_text.rewrite_many`
+with the evidence as `source`, only those re-voiced) -> edit (`plan_story_timeline`: the voice sets the length; trim / extend the range
+into unused footage (never into a neighbour), then picture speed 0.85-1.20, then freeze <= 1 s, then a faster voice for that line (up to
+`MAX_SPEEDUP_CAP`); the narration is NEVER cut: if nothing else fits the frame is held longer with a warning) -> render
+(`recap_engine.render`, server path, source subtitles detected + blurred, original sound off, `--soft-tone` optional, `recap.mp4`, `recap.srt`,
+`summary.json` with run time, step times, requests, token usage, cost from `usage.py`, characters per second vs the ~22 of the reference recap).
+Voice tempo `STORY_VOICE_TEMPO` 1.5 (capped by `MAX_SPEEDUP_CAP`), gap after each line `STORY_LINE_GAP` 0.25 s.
+**Owner's rules (2026-12-06):** story mode is voiced ONLY with the 4 Nara voices (our CPU, no voice cost; no Azure, no Gemini voice; `--voice`
+Hla Hla / Nwe Nwe / Zayar / Kaung, su = Hla Hla; the CLI finds the models in `backend/data/models` or `research/models` unless `NARA_MODEL_DIR`
+is set), on our Gemini key, cheap settings: video watched at 0.5 frames a second (`STORY_WATCH_FPS`), one fix round after the fact check
+(`STORY_CHECK_ROUNDS`). `voice_bakeoff.py` is Nara only (free).
+**First real run (2026-12-06, `samples/fullmovie.mp4`, 2:49, target 1.5 min, Hla Hla):** 80 s on the M2, 4 Flash-Lite requests, **0.25 THB**.
+Story understood correctly; spoken style good; 21.4 chars/s of speech (reference ~22); gaps 0.25 s. Problems: only 7 coarse scenes (one 59 s)
+and the planner returned 5 beats instead of 15 (21.6 s video instead of ~90 s); the script SPOKE internal ids ("C5", "C1"), the fact check
+missed it. Fixed after it (not yet re-run): the watch prompt asks for 3-12 s moments (~1 per 6 s), the plan prompt for an exact beat
+count (asked again once when < 60 % come back), `id_leaks` turns a spoken C<n> into a fact-check issue, the style note forbids ids.
+Nara bake-off (free): Hla Hla 14.7, Nwe Nwe 14.3, Zayar 17.3, Kaung 14.6 chars/s at 1.0x (x1.5 = 21-26).
+**Second real run (same clip, Zayar, from the watch step):** 135 s, 7 Flash-Lite requests (25k tokens in, 6.9k out), **0.58 THB**; 28 scenes,
+15 beats, 59 s video (target 90), 25.5 chars/s of speech, no slow-down / freeze needed, gaps 0.25 s. Script followed the story correctly;
+Gemini again wrote C1-C5 in 9 lines, all caught by `id_leaks` and fixed. Weak spots: the fixes replaced ids by vague words ("the woman",
+"another woman") in the second half (needs a Burmese label per character); one English word ("etiquette") in a line; lines are shorter
+than the target (more beats, or longer lines, needed for 90 s); captions are still 2 lines on a 720x1280 picture (phrases should fit ONE
+line); the source's own channel logo / watermark stays (watermark blur off); the LLM fact check itself flagged nothing.
+**Fixed after the second run (offline, 87 checks):** (1) every character gets ONE Burmese label: the watch step asks `label_my`, the script
+step returns a `cast` (id -> label; `--names` wins, then the script's cast, then label_my) and must use it every time; a spoken C<n> is
+replaced by its label without a request (`replace_ids`), an unknown one is still a fact-check issue; (2) beats = target / `STORY_BEAT_SECONDS`
+(4 s, was 6) and each line's `target_chars` uses the chosen Nara voice's measured speed x tempo (`NARA_CPS`; Zayar 17.3 x 1.5 = 26 / s; was
+a flat 14), so lines fill their footage; (3) story captions are cut to fit ONE line, measured with the render's font and size
+(`recap_engine.phrase_fit`, `split_phrases(fits=)`); `render.json` reports `captions_one_line`; (4) Burmese only: style rule + `latin_words`
+flags English words for the fix round.
+**Third real run (same clip, Zayar, from the watch step, 2026-12-06):** 152 s, 5 Flash-Lite requests, **0.63 THB**; 28 scenes, 22 beats,
+**96.6 s video (target 90)**, 24.5 chars/s, gaps 0.25 s, no slow-down / freeze, 92 captions all on ONE line (longest 1.6 s), the 5 characters
+kept one Burmese label each (ညီမလေး, အစ်မဖြစ်သူ, သူဌေးသား, လက်ထောက်, မွေးစားညီမ), no ids, no English, fact check clean. Still weak: Gemini
+still writes ~70 characters where ~130 were asked, so the fit step lengthened 20 of 22 lines (some padding / repetition, e.g. two lines in a
+row about the heir watching); the opening line has no hook (no reason-to-keep-watching); the offer differs between runs (run 2: 20 million
+for six months of etiquette lessons, run 3: money and business help: which is right is NOT checked; Flash-Lite at 0.5 frames a second);
+the source's channel logo / watermark stays.
+**Hook + cheaper fit (2026-12-06, 91 offline checks):** the script request also returns `hook` (one teaser sentence written after reading the
+whole story, facts from the notes only), said before the first line; a style rule says every line adds something new; beats = one per 3 s
+(`STORY_BEAT_SECONDS`, Gemini writes ~3 s lines anyway) and the fit step only SHORTENS a line the edit cannot hold (`fit_room`: free footage
+to the neighbours at 0.85x + 1 s freeze); short lines are fine (the edit trims their footage), so no padding and usually no fit request;
+detected text watermarks are blurred (`watermark_rects` from the same detection, no cost).
+**Fourth real run (from the plan step, scene notes kept):** 94 s, 5 Flash-Lite requests, **0.40 THB** (run 3: 0.63), 94.6 s video, 30 lines,
+no fit request, all captions one line. Hook: "is their arrival at this mansion fate, or a trick?". The fact check caught two invented lines
+(the son falling in love, winning his heart) and they were rewritten. Still weak: the last 4 lines all say the son watches her (the clip's
+ending is thin for 30 beats), the source's logo / "SAIMYANMAR" tag were not detected as watermarks (0 blurred: an image logo and a tiny tag).
+**Introductions + spoken အစ်မ (owner, 2026-12-06, 96 offline checks):** style rule: introduce people by label / group word (ညီအစ်မနှစ်ယောက်)
+before any pronoun, then mix pronouns and labels; `intro_issues` (no request) flags a first line that says သူတို့ / သူမ before any label and
+the 3rd line in a row starting with the same word (fixed in the check's rewrite round). The VOICE says အစ်မ as အမ (`SPOKEN`, story mode only,
+captions keep the spelling; Nara read it letter by letter). Same fix would help recap / full Nara videos: not applied there (phase rule).
+**Hook as its own line + beats capped by scenes (2026-12-06, 97 offline checks):** the hook is fact-checked and fixed as a separate line
+(`HOOK_BEAT`) and joined to line 1 only after the check (a fix of line 1 no longer rewrites the hook); beats <= the clip's non-skip scenes and
+the plan prompt forbids beats with the same point. Fifth real run (from the plan step): 0.42 THB, 5 requests, 101 s, 27 lines; hook
+"what love story hides behind the secrets of this mansion?"; people introduced first (ညီမလေးနဲ့ အစ်မဖြစ်သူ, then ညီအစ်မနှစ်ယောက်, then
+သူတို့). STILL WEAK: the last 5 lines are all the son watching her cook (the cap did nothing: 28 scenes vs 28-30 beats; the clip's last ~25 s
+are that one moment) and 101 s > 90 s target; idea: cap beats per scene by its length, or let the last beat run long instead. Text model = `gemini_dub.MODEL`
+(Flash-Lite first) or `STORY_MODEL`; the planning / script quality of Flash-Lite on video is UNKNOWN.
+**recap_engine changes (default off / no effect on other modes):** `EffectOptions.caption_phrases` + `split_phrases` = short captions,
+one phrase (~1-2.5 s) at a time, broken at ။ ၊, spaces, else only where a Burmese syllable starts (story mode only); the background track
+now follows a picture played FASTER than 1x too (`atempo` for any speed != 1; before only < 1, and other modes never go above 1).
+`backend/voice_bakeoff.py`: one original ~20 s Burmese paragraph in Azure Nilar / Thiha, 4 Gemini narrator voices (plain + a lively
+director's-notes direction), free Nara voices, each at tempo 1.0 / 1.4 / 1.7 (ffmpeg), `bakeoff.md` table of characters per second, read-aloud
+check by length (+ `--listen`: Gemini writes down what it hears); `--list-voices` = Google's extended library (`client.voices.list`, v1beta).
+Docs (2026-12, aistudio.google.com/docs): Burmese is supported by `gemini-3.8-flash-tts` only (not the lite TTS); style directions belong in
+`speech_metadata.style` of the newer Interactions API (we keep the director's-notes text layout, measured not to be read aloud).
+Tests: `test_story_recap.py` (offline, 79 checks: time parsing / clamping / snapping, beats ordered + non-overlapping + 2-8 s, timeline lengths,
+speed / freeze limits, whole voice always played, dead air < 0.4 s, phrase captions at syllable boundaries, a real render with a 1.2x scene
+(picture + background sound in sync, dropped footage not shown), dry run + resume + redo). Existing editor / modes / fit / retime / caption /
+many-scenes / layer / blur tests pass. NOT done: any real Gemini run (needs the owner's OK), listening, phase 2 (API mode, review screen,
+editor, billing, > 10 min, several clips, device render, teaser, keeping original dialogue).
+
 ### Recat Live: "Kick or Fall" TikTok LIVE gift game prototype (2026-12-06, merged into main; a local prototype, nothing to deploy)
 Separate folder `live-game/` (Vite + plain JS + Phaser 4.2.1 pinned + Vitest; nothing in backend / frontend / admin / website). Driven only by an
 HTML test panel; no TikTok connection, accounts or payments yet. A viewer may switch team at any time (owner; energy already given stays). Rules are pure JS in `live-game/src/logic/game.js` (to move to a Node server
@@ -1352,9 +1436,31 @@ render time of a 10-min auto-zoom video.
   (`main._credit_rates`: this user's rates incl. admin Credit prices, Free rates only on the own key / trial, `separation` = what speech removal adds).
   An estimate only: the server charges the real length.
 
+### Background upload in the phone app; server finishes device videos the phone never drew (owner, 2026-12-06; NEEDS A NEW NATIVE BUILD)
+- **Background upload:** plugin `@capgo/capacitor-uploader` 8.3.34 (pinned: 9.x needs Capacitor 9; MPL-2.0; iOS background `URLSession`, Android
+  `net.gotev` upload service = foreground service type dataSync with a notification). `native.js`: `startBgUpload` copies the video (+ logo) into the
+  app cache (`writeCacheFile`, 3 MB pieces: a 200 MB file takes a while in the foreground, NOT measured), hands them to the plugin as one multipart
+  `POST /api/jobs` with every form field + `Authorization` + header **`X-Upload-Id`** (random), remembers it in localStorage `recat_bg_upload` (2 days);
+  ONE app-wide listener (`initBgUploads`) catches events (also those the plugin re-delivers after the app was closed). The plugin reports only the
+  HTTP status, so the app asks **`GET /api/uploads/<id>`** (`main.upload_result`): `{job_id}` | `{status, detail}` (refusal text kept in memory for 24 h
+  by an `HTTPException` handler on POST /api/jobs: one API process) | `{pending}`. The job stores `params.client_upload_id`; the same id sent again
+  (plugin retry) answers the SAME job (no second charge). Cancel removes the native upload. When the app is opened again with a pending upload
+  it picks the job up (`resumedUpload` in `App.jsx`); the original file is gone then, so a device-render video falls back to the server render.
+  Used only when `Capacitor.isPluginAvailable('Uploader')` (old store builds with this bundle by OTA keep the in-page upload) and for a FILE upload
+  (a link video is not uploaded). Native: iOS `UIBackgroundModes` + `fetch`; Android `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_DATA_SYNC`
+  (Google Play asks for a foreground-service declaration for dataSync in the Play Console). The cut / shrink step before the upload still runs in the page.
+- **Device video never drawn** (app closed while the server worked): My videos shows "Get my video" (source still kept, within the keeping time)
+  and `openJob` asks the server to draw it (`renderOnServer` = the free once-per-video `fallback` re-render) instead of "made on another device".
+- Owner asked to render these on the RunPod GPU when it is running ("no extra cost"): NOT built: RunPod bills every second a worker runs and the idle
+  time after it, and the render (Pillow captions, blur, overlays) would need its own GPU image; Contabo it is.
+- Tests: `test_background_upload.py` (14 checks), `src/bgUpload.test.js`. NOT verified on a real iPhone / Android (upload surviving background / app
+  kill, the Android notification, a 200 MB copy into the cache), Burmese texts AI-written.
+
 ## 8. Changelog
 
 - 2026-12-06: Tools page shows a "TikTok Live Studio · Coming soon" card (the gift game in live-game/ is not in the app yet).
+- 2026-12-06: phone app uploads in the background (native uploader plugin, X-Upload-Id + GET /api/uploads/<id>); My videos "Get my video" makes a never-drawn device video on the server, free. Needs a new native build.
+- 2026-12-06: Story Recap phase 1 (raw clip -> Burmese narrated recap) as a command-line prototype + voice bake-off, branch feature/story-recap; offline only so far.
 - 2026-12-06: Nara voices for Standard full movies (NARA_FULL_MOVIE=1 on the server), real voice engine in the stage label, "(est. N credits)" on the Generate button.
 - 2026-12-06: voice clone: users record their own voice in Tools and narrate High-quality recaps with it on the GPU (no fallback voice); branch feature/voice-clone.
 - 2026-12-06: Recat Live "Kick or Fall" gift game prototype in live-game/ (test panel only, branch feature/live-game).

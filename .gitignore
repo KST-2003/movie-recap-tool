@@ -38,3 +38,6 @@ backend/bg_music/*.mp3
 # Firebase / Google service-account keys: never commit
 docs/*adminsdk*.json
 *-firebase-adminsdk-*.json
+
+# Story Recap prototype output (story_cli.py, voice_bakeoff.py)
+story_out/

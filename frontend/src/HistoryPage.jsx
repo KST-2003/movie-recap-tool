@@ -79,7 +79,15 @@ export default function HistoryPage({ apiBase, refreshKey, onOpen, active = true
                         </span>
                       </>
                     ) : (
-                      <span className="text-xs text-ink-soft">{j.device && left === null && Date.now() - new Date(j.created_at).getTime() < data.keep_result_days * 86400000
+                      j.device && j.editable && left === null && Date.now() - new Date(j.created_at).getTime() < data.keep_result_days * 86400000 ? (
+                        // made for a phone that never drew it (app closed while the server worked): the server makes it now, free
+                        <>
+                          <button type="button" onClick={() => onOpen(j.id)} className="rounded-lg bg-violet-500 px-3 py-1.5 text-xs font-semibold hover:bg-violet-600 text-white">
+                            {tr('Get my video')}
+                          </button>
+                          <span className="text-xs text-ink-soft">{tr('The server will finish it for you, at no extra charge.')}</span>
+                        </>
+                      ) : <span className="text-xs text-ink-soft">{j.device && left === null && Date.now() - new Date(j.created_at).getTime() < data.keep_result_days * 86400000
                         ? tr('This video was made on another device and its copy did not reach the server.')
                         : tr('The video was removed after its keeping time. Upload the original again to make a new one.')}</span>
                     )}
