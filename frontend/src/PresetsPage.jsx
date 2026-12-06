@@ -81,9 +81,9 @@ export default function PresetsPage({ apiBase, onUse, active = true, onThumbs })
   const SECTIONS = [['tools-presets', 'Presets'], ['tools-thumbnails', 'Thumbnails'], ['tools-voice', 'Voice Clone'], ['tools-sounds', 'Sound library'], ['tools-live', 'TikTok Live Studio']];
   return (
     <div className="max-w-3xl mx-auto stagger space-y-6">
-      <div className="sticky top-[calc(max(0.625rem,var(--safe-top))_+_3.5rem)] z-20 -mx-4 bg-page/95 px-4 pb-2 pt-1 backdrop-blur sm:-mx-6 sm:px-6 lg:top-0 lg:-mt-6 lg:pt-6" data-testid="tools-header">
+      <div className="sticky top-[var(--topbar-h,calc(max(0.625rem,var(--safe-top))_+_3.5rem))] z-20 -mx-4 bg-page/95 px-4 pb-2 pt-1 backdrop-blur sm:-mx-6 sm:px-6 lg:top-0 lg:-mt-6 lg:pt-6" data-testid="tools-header">
         <h1 className="text-2xl font-bold text-ink">{tr('Tools')}</h1>
-        <div className="mt-3 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-testid="tools-nav">
+        <div className="mt-2 -mx-1 flex gap-2 overflow-x-auto px-1 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-testid="tools-nav">
           {SECTIONS.map(([id, label]) => (
             <button key={id} type="button" onClick={() => jump(id)}
               className="shrink-0 rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-violet-600 ring-1 ring-violet-200 hover:bg-violet-50">{tr(label)}</button>

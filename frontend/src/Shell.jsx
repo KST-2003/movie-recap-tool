@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { LangSwitch, useI18n } from './i18n.jsx';
 import Mascot, { Brand } from './Mascot.jsx';
 import { isNative, nativeVersionLabel } from './native.js';
@@ -170,6 +170,19 @@ export default function Shell({ view, setView, account, onLogout, onDeleteAccoun
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
+  // The phone top bar's real height (status bar + content + border) as --topbar-h, so sticky page headers
+  // (Tools) sit exactly under it on every phone instead of at a guessed offset.
+  const barRef = useRef(null);
+  useEffect(() => {
+    const el = barRef.current;
+    if (!el) return undefined;
+    const set = () => document.documentElement.style.setProperty('--topbar-h', `${el.getBoundingClientRect().height}px`);
+    set();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(set) : null;
+    ro?.observe(el);
+    window.addEventListener('resize', set);
+    return () => { ro?.disconnect(); window.removeEventListener('resize', set); };
+  }, []);
   const trial = !!account?.is_trial;
   const left = account && !trial ? Math.floor(account.remaining_seconds / 60) : null;   // trial: time per device instead
   const navOn = (key) => view === key || (key === 'profile' && (view === 'usage' || view === 'thumbs'));   // the usage details belong to the profile
@@ -195,7 +208,7 @@ export default function Shell({ view, setView, account, onLogout, onDeleteAccoun
       </aside>
 
       {/* Phones: top bar */}
-      <header className="lg:hidden sticky top-0 z-30 flex items-center gap-3 px-4 pb-2.5 pt-[max(0.625rem,var(--safe-top))] bg-page/75 backdrop-blur border-b border-violet-100/60">
+      <header ref={barRef} className="lg:hidden sticky top-0 z-30 flex items-center gap-3 px-4 pb-2.5 pt-[max(0.625rem,var(--safe-top))] bg-page/75 backdrop-blur border-b border-violet-100/60">
         <Brand size="text-lg" icon="h-9 w-9" />
         {left != null && !trial && <span className="ml-auto min-w-0 truncate rounded-full bg-violet-50 px-3 py-1 text-xs font-medium text-violet-600">{tr('{n} credits left', { n: left })}</span>}
         {trial && <span className="ml-auto min-w-0 truncate rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">{tr('Trial · {t} left', { t: freeClock(account.free?.left) })}</span>}
