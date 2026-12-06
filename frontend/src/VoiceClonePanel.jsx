@@ -149,7 +149,7 @@ export default function VoiceClonePanel({ apiBase, active = true }) {
     <div className="space-y-3" data-testid="voice-clone">
       <p className="text-sm text-ink-soft">{tr('Record a short sample of your voice, and your recaps will be narrated in your own voice.')}</p>
       {items.map((v) => (
-        <div key={v.id} className="flex items-center gap-3 rounded-2xl border border-violet-100 bg-white p-3 shadow-card" data-testid="clone-item">
+        <div key={v.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-violet-100 bg-white p-3 shadow-card" data-testid="clone-item">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-violet-50 text-violet-500">
             <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7" /></svg>
           </span>
@@ -161,7 +161,7 @@ export default function VoiceClonePanel({ apiBase, active = true }) {
                   : <span className="text-rose-600">{tr('Could not be made. Delete it and try again.')}</span>}
             </p>
           </div>
-          <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
+          <div className="flex w-full flex-wrap gap-1.5 sm:w-auto sm:shrink-0 sm:justify-end">
             {v.has_sample && <button type="button" onClick={() => play(v.id)} className="rounded-full border border-violet-200 px-2.5 py-1 text-xs text-violet-600 hover:bg-violet-50">{playing === `${v.id}:sample` ? tr('■ Stop') : tr('▶ Sample')}</button>}
             <button type="button" onClick={() => play(v.id, 'ref')} className="rounded-full border border-violet-200 px-2.5 py-1 text-xs text-violet-600 hover:bg-violet-50">{playing === `${v.id}:ref` ? tr('■ Stop') : tr('▶ My recording')}</button>
             <button type="button" onClick={() => remove(v)} className="rounded-full border border-rose-200 px-2.5 py-1 text-xs text-rose-600 hover:bg-rose-50">{tr('Delete')}</button>

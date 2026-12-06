@@ -32,6 +32,9 @@ button, [role="button"], a { transition: transform 0.15s ease, background-color 
 button:not(:disabled):active { transform: scale(0.96); }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid #8B5CF6; outline-offset: 2px; }
 input[type="range"], input[type="checkbox"], input[type="radio"] { accent-color: #8B5CF6; }
+/* every visible checkbox the same, easy-to-see size (owner, 2026-12-06: some were tiny / squeezed by long labels) */
+input[type="checkbox"]:not(.sr-only) { width: 1.25rem; height: 1.25rem; min-width: 1.25rem; flex-shrink: 0; cursor: pointer; }
+input[type="checkbox"]:not(.sr-only):disabled { cursor: not-allowed; }
 ::selection { background: #C4A6FF; color: #2B2440; }
 * { scrollbar-color: #C4A6FF transparent; scrollbar-width: thin; }
 /* phones / tablets: no scroll bars drawn over the page (swiping is enough); the purple bar looked odd inside the app */
