@@ -1055,8 +1055,8 @@ Not built: music in the preset builder / editor, ducking under the voice, more t
   recorded as `runpod/render` gpu_s (RTX 4090 rate 372 per 1M s). Test: `test_gpu_render.py` (real worker code behind a fake RunPod: same
   picture as the local render, fallbacks, policy, cancel, the image's imports). **To switch on:** the server's RunPod key can only run jobs
   (account / endpoint API answered nothing), so the endpoint must be made in the RunPod console: steps in `gpu/render/README.md` (branch
-  `gpu-render`, Dockerfile `gpu/render/Dockerfile`, 4090, 0 active / max 3, idle 60 s), then `RENDER_GPU_ENDPOINT_ID` in the server `.env`.
-  Push `main` to `gpu-render` again whenever `recap_engine.py`, `common.py` or `backend/fonts/` change. NOT verified: NVENC quality / speed on a
+  `main`, Dockerfile `gpu/render/Dockerfile`, 4090 or any NVENC card (not A100 / H100), 0 active / max 3, idle 60 s), then `RENDER_GPU_ENDPOINT_ID`
+  in the server `.env`. Builds from `main` (owner, 2026-12-06): every push to `main` rebuilds it, so the GPU and Contabo run the same render code. NOT verified: NVENC quality / speed on a
   real card, the bundle upload time for a 10-minute part (~100-200 MB each way through our server).
 - **No native build needed:** the web bundle only uses plugins through `Capacitor.isPluginAvailable` checks; store builds without the
   uploader plugin upload the parts in the page.

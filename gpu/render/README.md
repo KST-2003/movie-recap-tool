@@ -4,11 +4,10 @@ libx264 on the worker's CPU if NVENC is missing. Called by `backend/gpu_render.p
 renders when Contabo already has `RENDER_GPU_BUSY` renders running. Any failure = the server renders it itself.
 
 ## Create the endpoint (RunPod console; the API key on our server can only run jobs)
-1. Push this repo's `main` to the branch `gpu-render` (`git push origin main:gpu-render`). The endpoint builds from that branch only, so normal
-   pushes to `main` never rebuild it. **Push again whenever `backend/recap_engine.py`, `backend/common.py` or `backend/fonts/` change**, or the GPU
-   draws videos with the old code.
-2. RunPod -> Serverless -> New Endpoint -> GitHub repo -> this repo, branch `gpu-render`, Dockerfile path `gpu/render/Dockerfile`.
-3. GPU: 24 GB (RTX 4090) or any card with NVENC; active workers 0, max workers 3, idle timeout 60 s, FlashBoot on, execution timeout 3600 s,
+1. The endpoint builds from `main` (owner's choice, 2026-12-06): every push to `main` rebuilds it, so the GPU always runs the same
+   `recap_engine.py` as Contabo (no branch to keep in sync). A failed build only affects GPU renders: the server then renders on Contabo.
+2. RunPod -> Serverless -> New Endpoint -> Deploy from a GitHub repository -> this repo, branch `main`, Dockerfile path `gpu/render/Dockerfile`.
+3. GPU: RTX 4090, L4, A4000 / A5000 or any card with NVENC (NOT A100 / H100: no NVENC); active workers 0, max workers 3, idle timeout 60 s, FlashBoot on, execution timeout 3600 s,
    container disk 20 GB.
 4. Server: `RENDER_GPU_ENDPOINT_ID=<endpoint id>` in `/opt/movie-recap/app/.env` (same `RUNPOD_API_KEY`, needs `PUBLIC_API_BASE`), restart.
 
