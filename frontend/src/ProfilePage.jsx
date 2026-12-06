@@ -115,11 +115,12 @@ function NotificationsCard({ apiBase, L }) {
   const [perm, setPerm] = useState(null);
   const [res, setRes] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState('');
   useEffect(() => { pushPermission().then(setPerm); }, []);
   if (!isNative) return null;
   const turnOn = async () => {
     setBusy(true); setRes(null);
-    const r = await initPush(apiBase, { force: true });
+    const r = await initPush(apiBase, { force: true, onStep: setStep });
     setRes(r); setPerm(await pushPermission()); setBusy(false);
   };
   const state = res?.state || (perm === 'granted' ? 'granted' : perm);
@@ -137,6 +138,7 @@ function NotificationsCard({ apiBase, L }) {
           {busy ? '…' : L('Turn on notifications', 'အကြောင်းကြားချက်များ ဖွင့်ရန်')}
         </button>
       )}
+      {busy && step && <p className="mt-2 text-xs text-ink-faint">{L('Step', 'အဆင့်')}: {step}…</p>}
     </Card>
   );
 }

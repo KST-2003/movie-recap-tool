@@ -25,28 +25,30 @@ async function save(apiBase, token) {
 
 // Called when a logged-in account is shown, and by the Profile "Turn on notifications" button (force = ask again, report errors).
 // Returns { state: 'on' | 'denied' | 'unsupported' | 'error', error?, step? }. Never throws (push must never break the app).
-export async function initPush(apiBase, { force = false } = {}) {
+export async function initPush(apiBase, { force = false, onStep } = {}) {
   if (!pushAvailable()) return { state: 'unsupported' };
   if (started && !force) return { state: 'started' };
   started = true;
   let step = 'load';
+  const at = (x) => { step = x; onStep?.(x); };
   try {
-    const FM = await plugin();
+    at('load');
+    const FM = await within(plugin(), step, 15000);
     if (Capacitor.getPlatform() === 'android') {
-      step = 'channel';
+      at('channel');
       await FM.createChannel({ id: 'recat', name: 'Recat Studio', description: 'News and updates', importance: 4, visibility: 1 }).catch(() => {});
     }
-    step = 'check permission';
-    let { receive } = await within(FM.checkPermissions(), step);
-    if (receive === 'prompt' || receive === 'prompt-with-rationale') { step = 'ask permission'; ({ receive } = await within(FM.requestPermissions(), step, 120000)); }
+    at('check permission');
+    let { receive } = await within(FM.checkPermissions(), step, 15000);
+    if (receive === 'prompt' || receive === 'prompt-with-rationale') { at('ask permission'); ({ receive } = await within(FM.requestPermissions(), step, 45000)); }
     if (receive !== 'granted') return { state: 'denied' };
-    step = 'listen';
-    if (!listening) { listening = true; await FM.addListener('tokenReceived', (e) => { save(apiBase, e?.token).catch(() => {}); }); }
-    step = 'get token';
+    at('listen');
+    if (!listening) { listening = true; await within(FM.addListener('tokenReceived', (e) => { save(apiBase, e?.token).catch(() => {}); }), step, 15000); }
+    at('get token');
     const { token } = await within(FM.getToken(), step, 30000);
     if (!token) return { state: 'error', step, error: 'No token from the phone' };
-    step = 'save on server';
-    await save(apiBase, token);
+    at('save on server');
+    await within(save(apiBase, token), step, 20000);
     return { state: 'on' };
   } catch (e) {
     console.warn('[push] not available:', e?.message || e);
