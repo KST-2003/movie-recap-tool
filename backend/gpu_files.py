@@ -17,7 +17,7 @@ from config import OUTPUT_DIR
 router = APIRouter()
 DIR = os.path.join(OUTPUT_DIR, "gpu")
 LINK_SECONDS = int(os.getenv("GPU_LINK_SECONDS", "1800"))
-UPLOAD_MAX = int(os.getenv("GPU_UPLOAD_MAX_MB", "80")) * 1024 * 1024
+UPLOAD_MAX = int(os.getenv("GPU_UPLOAD_MAX_MB", "1500")) * 1024 * 1024   # Demucs results and rendered videos (gpu_render.py)
 
 
 def new_token() -> str:
@@ -34,9 +34,9 @@ def path_for(token: str, kind: str) -> str:
     return os.path.join(DIR, f"{token}.{kind}")
 
 
-def url(token: str, kind: str) -> str:
+def url(token: str, kind: str, seconds: int | None = None) -> str:
     name = f"{token}.{kind}"
-    exp, sig = auth.sign_file("gpu:" + name, LINK_SECONDS)
+    exp, sig = auth.sign_file("gpu:" + name, seconds or LINK_SECONDS)
     return f"{os.getenv('PUBLIC_API_BASE', '').rstrip('/')}/api/gpu/{name}?exp={exp}&sig={sig}"
 
 
@@ -52,7 +52,7 @@ def download(name: str, exp: int, sig: str):
     path = _check(name, "in", exp, sig)
     if not os.path.isfile(path):
         raise HTTPException(status_code=404, detail="Not found.")
-    return FileResponse(path, media_type="audio/ogg")
+    return FileResponse(path, media_type="application/octet-stream")   # a sound for Demucs, a render bundle (tar) for gpu_render
 
 
 @router.put("/api/gpu/{name}")

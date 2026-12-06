@@ -268,6 +268,23 @@ class PushMessage(Base):
     created_at = Column(DateTime(timezone=True), default=utcnow, index=True)
 
 
+class LongVideo(Base):
+    """A Pro "Long video" (long_video.py): a film longer than the 10-minute limit, cut into parts on the phone. Each part is a normal
+    Job (params.long_id / long_index, charged on its own); when every part is done they are joined into one video stored here."""
+    __tablename__ = "long_videos"
+    id = Column(String(32), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), index=True, nullable=False)
+    title = Column(String(200), default="")
+    parts = Column(Integer, nullable=False)
+    part_seconds = Column(Float, nullable=False)   # length of every part but the last, as the app cut them
+    seconds = Column(Float, nullable=False)        # the whole film's length
+    status = Column(String(16), default="uploading", index=True)   # uploading | processing | joining | done | error | cancelled
+    data = Column(JSON, default=dict)              # settings summary, result files, failed parts, join time
+    error = Column(String(2000))
+    created_at = Column(DateTime(timezone=True), default=utcnow, index=True)
+    finished_at = Column(DateTime(timezone=True))
+
+
 class Thumbnail(Base):
     """A Thumbnail Maker request (thumbnails.py): 3 movie-poster thumbnails from one video. Its credits count in the same daily /
     monthly totals as videos (used_seconds_today / _month), so the allowance and bought credits work the same way."""
@@ -449,6 +466,12 @@ def update_job(job_id: str, **fields) -> bool:
             job.charged_seconds = 0.0
             refund_credit(s, job)
         s.commit()
+        if fields.get("status") in ("done", "error", "cancelled") and (job.params or {}).get("long_id"):   # a part of a Long video ended
+            try:
+                import long_video
+                long_video.part_ended((job.params or {})["long_id"])
+            except Exception as exc:
+                print(f"[long video] could not check the parts: {exc}", flush=True)
         if fields.get("status") in ("error", "cancelled") and failure_wait_seconds(s, job.user_id) > 0:   # this failure completed the run: tell the owner
             owner = s.get(User, job.user_id)
             try:
@@ -579,5 +602,7 @@ def failure_wait_seconds(s, user_id: int) -> float:
 
 
 def active_jobs(s, user_id: int) -> int:
-    return int(s.execute(select(func.count()).select_from(Job).where(
-        Job.user_id == user_id, Job.status.in_(("queued", "running")))).scalar_one())
+    """Videos queued / running for this user. The parts of a Pro Long video count as ONE video together (they run side by side)."""
+    rows = s.execute(select(Job.params).where(Job.user_id == user_id, Job.status.in_(("queued", "running")))).scalars().all()
+    longs = {(p or {}).get("long_id") for p in rows if (p or {}).get("long_id")}
+    return sum(1 for p in rows if not (p or {}).get("long_id")) + len(longs)

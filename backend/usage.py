@@ -57,13 +57,14 @@ DEFAULT_PRICES = {
     "voxcpm/voxcpm2": {"gpu_s": 372.0},
     "voxcpm/demucs": {"gpu_s": 372.0},
     "runpod/thumbs": {"gpu_s": 372.0},   # FLUX.2 klein on the RTX 4090 thumbnail endpoint (same serverless rate)
+    "runpod/render": {"gpu_s": 372.0},   # video render on the GPU (gpu_render.py), same serverless rate
     # Nara Mini voices run on OUR server CPU (nara_tts.py): no bill per use. Rows exist so the admin table shows them as priced (0 THB).
     "nara/shoon": {"chars": 0.0},
     "nara/thazin": {"chars": 0.0},
     "nara/ko-banyar": {"chars": 0.0},
     "nara/htet-myat": {"chars": 0.0},
 }
-ASSUMED = {"gemini-3.7-flash", "gemini-3.5-flash", "cloud/gemini-2.5-flash-tts", "cloud/gemini-2.5-pro-tts", "voxcpm/voxcpm2", "voxcpm/demucs", "runpod/thumbs"}
+ASSUMED = {"gemini-3.7-flash", "gemini-3.5-flash", "cloud/gemini-2.5-flash-tts", "cloud/gemini-2.5-pro-tts", "voxcpm/voxcpm2", "voxcpm/demucs", "runpod/thumbs", "runpod/render"}
 
 
 # ---------- recording ----------

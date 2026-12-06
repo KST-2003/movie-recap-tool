@@ -23,6 +23,7 @@ import casting
 import looks
 import pitch
 import gemini_dub
+import gpu_render
 import gemini_tts
 import local_dub
 import storage
@@ -1248,7 +1249,18 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
                 result = render_audio(video_path, segments, scenes, effects, audio_path, OUTPUT_DIR, job_id, on_progress=render_progress)
                 device_plan_data = device_plan(info, scenes, effects, result["cues"], result["duration"])
             else:
-                result = render(video_path, segments, scenes, effects, output_path, OUTPUT_DIR, job_id, on_progress=render_progress)
+                result = None
+                if gpu_render.wanted(long_part=bool(p.get("long_id"))):   # Long video parts, or overflow when this server is busy
+                    set_job(job_id, stage=render_stage, progress=76)
+                    try:
+                        result = gpu_render.render(video_path, segments, scenes, effects, output_path, OUTPUT_DIR, job_id,
+                                                   check=lambda: check_cancelled(job_id))
+                    except gpu_render.Unavailable as exc:
+                        print(f"  GPU render not used ({exc}); rendering on this server", flush=True)
+                        set_job(job_id, stage=render_stage, progress=76)
+                if result is None:
+                    with gpu_render.local_render():
+                        result = render(video_path, segments, scenes, effects, output_path, OUTPUT_DIR, job_id, on_progress=render_progress)
             music_file = bg_music.path_of(p.get("bg_music"))
             if music_file:   # the user's background music (CC0 library), under the finished sound: server and device renders alike
                 try:
@@ -1368,6 +1380,24 @@ def run_job_by_id(job_id: str):
         if job is None:
             return
         params, input_key, logo_key, status = dict(job.params or {}), job.input_key, job.logo_key, job.status
+    long_id = params.get("long_id")   # parts of a Long video: at most LONG_VIDEO_PARALLEL of one film at a time
+    if long_id:
+        import long_video
+        if status != "queued":
+            return
+        if not long_video.try_slot(long_id, job_id):
+            threading.Timer(NARA_RETRY_SECONDS, _requeue, (job_id,)).start()
+            return
+        if long_video.PARALLEL and params.get("long_index") == 0:
+            gpu_render.wake()   # the GPU's start-up runs while the first parts are translated
+    try:
+        _run_with_slots(job_id, params, input_key, logo_key, status)
+    finally:
+        if long_id:
+            long_video.release(long_id, job_id)
+
+
+def _run_with_slots(job_id: str, params: dict, input_key, logo_key, status):
     nara_slot = nara_tts.job_uses_nara(params)
     if nara_slot:
         if status != "queued":   # cancelled (or already started by another try) while waiting for a Nara slot

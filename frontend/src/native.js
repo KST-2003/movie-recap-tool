@@ -214,7 +214,7 @@ export async function waitBgUpload(pluginId, onProgress) {
 
 // Starts the upload: the video (and logo) are copied into the app's cache folder first (the plugin needs a file path), then handed to the
 // native uploader. Returns { uploadId, pluginId, files } and remembers it in localStorage, so a relaunched app can pick up the job.
-export async function startBgUpload({ url, token, fields, files, onPrepare }) {
+export async function startBgUpload({ url, token, fields, files, onPrepare, remember = true }) {
   const uploadId = newUploadId();
   const written = [];
   try {
@@ -232,7 +232,7 @@ export async function startBgUpload({ url, token, fields, files, onPrepare }) {
       files: written.map((w) => ({ filePath: w.uri, fieldName: w.field, mimeType: w.type })),
       parameters, maxRetries: 2,
     });
-    try { localStorage.setItem(PENDING_KEY, JSON.stringify({ uploadId, pluginId: id, at: Date.now(), paths: written.map((w) => w.path) })); } catch { /* ignore */ }
+    if (remember) { try { localStorage.setItem(PENDING_KEY, JSON.stringify({ uploadId, pluginId: id, at: Date.now(), paths: written.map((w) => w.path) })); } catch { /* ignore */ } }
     return { uploadId, pluginId: id, paths: written.map((w) => w.path) };
   } catch (e) {
     written.forEach((w) => removeCacheFile(w.path));
@@ -241,3 +241,23 @@ export async function startBgUpload({ url, token, fields, files, onPrepare }) {
 }
 export async function cancelBgUpload(pluginId) { try { await Uploader.removeUpload({ id: pluginId }); } catch { /* finished or unknown */ } }
 export function removeBgUploadFiles(paths) { (paths || []).forEach((p) => removeCacheFile(p)); }
+
+// Parts of a Pro Long video uploading in the background (long_video.py): their cache files are removed once each upload has ended,
+// also after the app was closed and opened again (the plugin delivers the final event again).
+const LONG_KEY = 'recat_long_parts';
+export function rememberLongPart(entry) {
+  try { const all = JSON.parse(localStorage.getItem(LONG_KEY) || '[]'); all.push({ ...entry, at: Date.now() }); localStorage.setItem(LONG_KEY, JSON.stringify(all)); } catch { /* ignore */ }
+}
+function forgetLongPart(pluginId) {
+  try { const all = JSON.parse(localStorage.getItem(LONG_KEY) || '[]').filter((e) => e.pluginId !== pluginId); localStorage.setItem(LONG_KEY, JSON.stringify(all)); } catch { /* ignore */ }
+}
+export function cleanLongPartWhenDone(entry) {
+  waitBgUpload(entry.pluginId).catch(() => null).finally(() => { removeBgUploadFiles(entry.paths); forgetLongPart(entry.pluginId); });
+}
+export function cleanLongParts() {
+  let all = [];
+  try { all = JSON.parse(localStorage.getItem(LONG_KEY) || '[]'); } catch { /* ignore */ }
+  all.forEach((e) => {
+    if (Date.now() - (e.at || 0) > 2 * 86400000) { removeBgUploadFiles(e.paths); forgetLongPart(e.pluginId); } else cleanLongPartWhenDone(e);
+  });
+}

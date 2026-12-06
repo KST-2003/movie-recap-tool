@@ -49,12 +49,16 @@ def rates_for(plan: str | None) -> dict:
     return {k: price(("free_" if free else "") + k) for k in RATES}
 
 
+LONG_EXTRA = float(__import__("os").getenv("LONG_VIDEO_EXTRA_CREDITS", "1"))
+
+
 def rate(params: dict | None) -> float:
     """Credits per minute of video for a job with these params. The Free rates (Nara 0) apply only to videos on the user's OWN key
     (params.user_key) and to trial logins (params.trial_device); a Free account that is not active pays the normal rates (owner, 2026-12-04)."""
     p = params or {}
     free = p.get("plan") == "free" and (p.get("user_key") or p.get("trial_device"))
-    return rates_for("free" if free else None)[kind_of(p)]
+    extra = LONG_EXTRA if p.get("long_id") else 0.0   # Pro Long video part (long_video.py): the normal rate + 1 a minute (owner, 2026-12-06)
+    return rates_for("free" if free else None)[kind_of(p)] + extra
 
 
 def units(seconds: float, params: dict | None) -> float:

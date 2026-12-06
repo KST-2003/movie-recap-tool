@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
-import { bgUploadAvailable, cancelBgUpload, clearPendingBgUpload, initBgUploads, isNative, nativeDeviceId, pendingBgUpload, removeBgUploadFiles, saveToDevice, saveVideoToPhotos, startBgUpload, waitBgUpload } from './native.js';
+import { bgUploadAvailable, cancelBgUpload, cleanLongPartWhenDone, cleanLongParts, clearPendingBgUpload, initBgUploads, rememberLongPart, isNative, nativeDeviceId, pendingBgUpload, removeBgUploadFiles, saveToDevice, saveVideoToPhotos, startBgUpload, waitBgUpload } from './native.js';
 import axios from 'axios';
 import Editor from './Editor.jsx';
 import Mascot from './Mascot.jsx';
@@ -629,6 +629,17 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   // Plans (2026-12-03): free = Standard only, plus = Standard + the natural (GPU) voices, pro = everything. Locked choices stay visible
   // with a Plus / Pro tag; the server refuses them anyway (plans.py).
   const userPlan = account?.plan || 'pro';
+  // Pro "Long video" (backend/long_video.py): a film longer than the 10-minute limit is cut into parts on this device and made side by side
+  const LONG_MAX_SECONDS = 120 * 60;
+  const longOk = !!(videoFile && srcSeconds && account && (userPlan === 'pro' || account.is_admin)
+    && srcSeconds > (account.max_video_seconds || 600) + 1 && srcSeconds <= LONG_MAX_SECONDS + 1);
+  const longVoiceOk = voiceKind !== 'high' && !(filmMode === 'full' && voiceKind === 'gpu');
+  const [longMode, setLongMode] = useState(false);
+  useEffect(() => { setLongMode(false); }, [videoFile]);
+  const useLong = longMode && longOk && longVoiceOk;
+  const longParts = longOk ? Math.ceil(srcSeconds / (account.max_video_seconds || 600)) : 0;
+  const longCredits = longOk ? Math.round((srcSeconds / 60) * (voiceRate + 1) * 10) / 10 : 0;
+  const activeLong = useRef('');
   // Free plan (owner, 2026-12-04): everything that costs us money (Moe Moe / Ko Ko, natural, High quality) needs credits: locked with no credits.
   // A trial (shared) login keeps the old rule: Nara voices only.
   const freeTrial = userPlan === 'free' && !!account?.is_trial;
@@ -856,6 +867,95 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     })();
   }, [token]);   // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Pro Long video: ask the server how to cut it, cut every part on this device, upload them (in the background in the phone app: the
+  // app may be closed afterwards; the result then waits in My videos), then follow the parts until the server has joined them.
+  const runLongVideo = async (formData) => {
+    const stop = () => Object.assign(new Error('Cancelled'), { cancelled: true });
+    const fields = {};
+    let logo = null;
+    for (const [k, v] of formData.entries()) {
+      if (v instanceof Blob) { if (k === 'custom_logo') logo = v; } else fields[k] = v;
+    }
+    setProgress({ pct: 0, stage: tr('Long video: getting ready') });
+    const { data: lv } = await axios.post(`${API_BASE}/api/long`, {
+      title: (videoFile.name || 'Long video').replace(/\.[^.]+$/, ''), seconds: srcSeconds,
+      mode: fields.mode, output: fields.output, voice_quality: fields.voice_quality, voice_type: fields.voice_type,
+    });
+    activeLong.current = lv.id;
+    const { prepareVideo } = await import('./prepareUpload.js');
+    const bg = bgUploadAvailable();
+    const token = String(axios.defaults.headers.common.Authorization || '').replace(/^Bearer\s+/, '');
+    for (let i = 0; i < lv.parts; i += 1) {
+      if (cancelled.current) throw stop();
+      const start = i * lv.part_seconds;
+      const end = Math.min(srcSeconds, start + lv.part_seconds);
+      const label = { i: i + 1, n: lv.parts };
+      let part;
+      try {
+        part = await prepareVideo(videoFile, {
+          start, end, duration: srcSeconds, maxBytes: maxUploadMb * 1024 * 1024, cancelRef: prepareCancel,
+          onProgress: (stage, f) => setProgress({ pct: Math.round(((i + f) / lv.parts) * 20), stage: tr('Long video: preparing part {i} of {n}', label) }),
+        });
+      } catch (error) {
+        if (error.cancelled || cancelled.current) throw stop();
+        throw Object.assign(new Error('prepare'), { response: { status: 400, data: { detail: error.tooBig
+          ? 'This video is too large for this device to cut into parts. Please choose a smaller video.'
+          : 'This device could not cut the video. Please cut it in your gallery first, then choose it again.' } } });
+      }
+      const name = `part${i + 1}.mp4`;
+      const partFields = { ...fields, long_id: lv.id, long_index: i };
+      if (bg) {
+        setProgress({ pct: Math.round(((i + 1) / lv.parts) * 20), stage: tr('Long video: handing part {i} of {n} to the uploader', label) });
+        const files = [{ field: 'video_file', blob: part, name }];
+        if (logo) files.push({ field: 'custom_logo', blob: logo, name: logo.name || 'logo.png' });
+        const started = await startBgUpload({ url: `${API_BASE}/api/jobs`, token, fields: partFields, files, remember: false });
+        rememberLongPart({ pluginId: started.pluginId, paths: started.paths, uploadId: started.uploadId });
+        cleanLongPartWhenDone(started);
+      } else {
+        const fd = new FormData();
+        Object.entries(partFields).forEach(([k, v]) => fd.append(k, v));
+        fd.append('video_file', new File([part], name, { type: 'video/mp4' }));
+        if (logo) fd.append('custom_logo', logo);
+        const controller = new AbortController();
+        uploadAbort.current = controller;
+        try {
+          setProgress({ pct: Math.round((i / lv.parts) * 20), stage: tr('Long video: uploading part {i} of {n}', label) });
+          await axios.post(`${API_BASE}/api/jobs`, fd, { signal: controller.signal, onUploadProgress: (e) => e.total && setUpload(Math.round((100 * e.loaded) / e.total)) });
+        } catch (error) {
+          if (cancelled.current || error.code === 'ERR_CANCELED') throw stop();
+          throw error;
+        } finally { uploadAbort.current = null; setUpload(null); }
+      }
+    }
+    setProgress({ pct: 20, stage: bg ? tr('Long video: uploading. You can leave the app; the video will be in My videos.') : tr('Long video: making the parts') });
+    for (;;) {
+      if (cancelled.current) throw stop();
+      await new Promise((r) => setTimeout(r, 4000));
+      let v;
+      try { ({ data: v } = await axios.get(`${API_BASE}/api/long/${lv.id}`)); } catch (e) { continue; }
+      const done = v.parts.filter((p) => p.status === 'done').length;
+      const uploaded = v.parts.filter((p) => p.status !== 'waiting').length;
+      setProgress({ pct: Math.round(20 + v.progress * 0.8), stage: v.status === 'joining' ? tr('Long video: joining the parts')
+        : uploaded < v.parts.length ? tr('Long video: {u} of {n} parts uploaded, {d} done', { u: uploaded, n: v.parts.length, d: done })
+          : tr('Long video: {d} of {n} parts done', { d: done, n: v.parts.length }) });
+      if (v.status === 'done') {
+        setResultVideoUrl(absUrl(v.video_url));
+        setResultDownloadUrl(absUrl(v.download_url));
+        if (v.subtitle_url) setSubtitleUrl(absUrl(v.subtitle_url));
+        setNotes(tr('Your long video is ready. Each part is also in My videos.'));
+        activeLong.current = '';
+        return;
+      }
+      if (v.status === 'error' || v.status === 'cancelled') {
+        activeLong.current = '';
+        if (v.status === 'cancelled') throw stop();
+        throw Object.assign(new Error('part'), { response: { status: 400, data: { detail:
+          `Part ${(v.failed_parts[0] ?? 0) + 1} of your long video could not be made. The other parts are in My videos.` } } });
+      }
+    }
+  };
+  useEffect(() => { if (token && bgUploadAvailable()) cleanLongParts(); }, [token]);   // eslint-disable-line react-hooks/exhaustive-deps
+
   // Handle Form Submission
   const handleGenerateRecap = async (e) => {
     e.preventDefault();
@@ -881,7 +981,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
 
     // cut to the chosen part / shrink below the upload limit on this device first (nothing changes when the file already fits)
     let uploadFile = videoFile;
-    if ((trimRange && needsTrim) || tooBigFile) {
+    if (!useLong && ((trimRange && needsTrim) || tooBigFile)) {
       try {
         setUpload(null);
         setProgress({ pct: 0, stage: tr('Preparing the video on this device') });
@@ -965,6 +1065,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     }
 
     try {
+      if (useLong) { await runLongVideo(formData); return; }
       setUpload(0);
       setProgress({ pct: 0, stage: tr('Uploading') });
       const controller = new AbortController();
@@ -1005,6 +1106,10 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     try { prepareCancel.current?.(); } catch (e) { /* not running */ }
     pollAbort.current?.abort();
     if (activeRenderSignal.current) activeRenderSignal.current.aborted = true;
+    if (activeLong.current) {
+      try { await axios.post(`${API_BASE}/api/long/${activeLong.current}/cancel`); } catch (e) { /* the loop stops anyway */ }
+      activeLong.current = '';
+    }
     if (activeJob.current) {
       try { await axios.post(`${API_BASE}/api/jobs/${activeJob.current}/cancel`); } catch (e) { /* the loop below stops anyway */ }
     }
@@ -1465,7 +1570,19 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
               {videoFile && srcSeconds && allowedSeconds < 1 && (
                 <p className="mt-3 rounded-2xl bg-rose-50 px-3 py-2 text-xs text-rose-700">{tr('You have no credits left for a new video.')}</p>
               )}
-              {needsTrim && trimRange && (
+              {longOk && (
+                <div className="mt-3 rounded-2xl bg-violet-50 border border-violet-200 px-3 py-3 text-sm" data-testid="long-video-option">
+                  <label className="flex items-start gap-2">
+                    <input type="checkbox" className="mt-1" checked={longMode} disabled={!longVoiceOk} onChange={(e) => setLongMode(e.target.checked)} />
+                    <span>
+                      <span className="font-semibold text-ink">{tr('Make the whole video (Long video, Pro)')}</span>
+                      <span className="block text-xs text-ink-soft">{tr('{n} parts made at the same time, then joined into one video. About {c} credits (normal rate + 1 a minute).', { n: longParts, c: longCredits })}</span>
+                      {!longVoiceOk && <span className="block text-xs text-amber-700">{tr('Long videos use the Standard or Natural voices (a full movie: Standard). Choose one of them in step 3.')}</span>}
+                    </span>
+                  </label>
+                </div>
+              )}
+              {needsTrim && trimRange && !useLong && (
                 <TrimPanel sourceUrl={sourceUrl} duration={srcSeconds} allowed={Math.floor(allowedSeconds) - 0.5} byMinutes={trimByMinutes} range={trimRange} onRange={setTrimRange}
                   sizeNote={tooBigFile ? tr('Only this part is uploaded. If it is still larger than {mb} MB, this device makes it smaller first.', { mb: maxUploadMb }) : ''} />
               )}
@@ -1850,7 +1967,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
             {loading ? tr('⚡ Processing…') : tr('✨ Generate video')}
             {!loading && estCredits != null && (
               <span data-testid="est-credits" className="ml-1.5 font-semibold opacity-90">
-                ({estCredits > 0 ? tr('est. {n} credits').replace('{n}', estCredits.toLocaleString(undefined, { maximumFractionDigits: 1 })) : tr('free')})
+                ({(useLong ? longCredits : estCredits) > 0 ? tr('est. {n} credits').replace('{n}', (useLong ? longCredits : estCredits).toLocaleString(undefined, { maximumFractionDigits: 1 })) : tr('free')})
               </span>
             )}
           </button>

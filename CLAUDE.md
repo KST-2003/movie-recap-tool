@@ -1027,6 +1027,40 @@ Not built: music in the preset builder / editor, ducking under the voice, more t
   phone top bar is sticky again too. Thumbnail Maker: the "Describe your poster" box is removed (the backend still accepts `prompt`, the app
   no longer sends it). Profile Gemini key card shortened to 3 short points + status, key, requests left, "Get a free key".
 
+### Long video (Pro) + video render on the RunPod GPU (2026-12-06, owner; BUILT, NOT deployed, GPU endpoint NOT created)
+- **Long video** (`backend/long_video.py`, table `long_videos` = `db.LongVideo`, made by `create_all`): a Pro (or admin) user choosing a video longer
+  than the 10-minute limit (up to `LONG_VIDEO_MAX_MINUTES` 120) gets "Make the whole video (Long video, Pro)" on the Create page. `POST /api/long`
+  answers how to cut it (parts of `MAX_VIDEO_MINUTES`, evened out when the last part would be < 60 s) after checking the WHOLE length against the
+  credits; the app cuts every part ON THE DEVICE (`prepareUpload.prepareVideo`, key-frame copy: a second or two can be lost / repeated at a join)
+  and uploads each as a normal `POST /api/jobs` with `long_id` + `long_index` (phone app with the uploader plugin: all parts handed to the native
+  uploader, the app may be closed, the cache files are removed when each upload ends, `native.rememberLongPart` / `cleanLongParts`; website /
+  older app builds: uploaded one after another in the page). Each part is a normal video (My videos, editable; an edit of a part is its own
+  video, `params.long_part_of`), charged at the **normal rate + 1 credit a minute** (`credits.LONG_EXTRA`, env `LONG_VIDEO_EXTRA_CREDITS`),
+  never rendered on the device, at most `LONG_VIDEO_PARALLEL` (3) parts of one film at once (`long_video.try_slot`, per process), and all
+  the parts of one film count as ONE active video (`db.active_jobs`). Voices: Standard (Nara, Moe Moe / Ko Ko) or the Natural GPU voices for a
+  recap; a full movie Standard only (characters are cast per part: only gender-based voices stay the same); High quality refused (403). When
+  the last part ends (`db.update_job` -> `long_video.part_ended`) the parts are joined in a thread: MPEG-TS copies (Annex B, so a GPU-encoded and
+  a CPU-encoded part join) -> one stream-copy mp4 `long_<id>.mp4` + `.srt` shifted by each part's real length. A failed part = film `error`
+  with `failed_parts` (uploading that part again re-opens it); a restart re-checks open films (`after_restart`). `GET /api/long`,
+  `GET /api/long/{id}`, `POST /api/long/{id}/cancel`, `DELETE /api/long/{id}`. My videos shows "Long videos" (`LongVideos.jsx`). Burmese AI-written.
+  Test: `test_long_video.py` (rules, credits, parallel limit, failed part + re-upload, join: length, each part's picture in place, subtitles
+  shifted, edit, cancel). NOT verified: a real 2-hour phone video (cutting time, memory: each part is held in memory while cut), the joins by
+  eye / ear, a phone with the app closed during the uploads, re-uploading a failed part from the app (only by choosing the file again: no UI yet).
+- **GPU render** (`backend/gpu_render.py`, worker `gpu/render/` = Dockerfile + `handler.py` + stand-ins): the server packs the source, the
+  finished voice track, background / logo and the render settings into a tar, the worker (Ubuntu 24.04: same ffmpeg 6.1 + Pillow raqm as
+  Contabo) runs OUR `recap_engine.render` with the card's encoder (`VIDEO_ENCODER=nvenc` -> `recap_engine.video_codec_args`; libx264 when NVENC
+  is missing) and PUTs the mp4 back through the signed `gpu_files` links (`GPU_UPLOAD_MAX_MB` now 1500, guard too). Used for every Long video part
+  and, as OVERFLOW, for normal server renders when this process already runs `RENDER_GPU_BUSY` (2) renders (`RENDER_GPU=auto|always|long|off`).
+  Any failure / wrong length / timeout (`RENDER_GPU_TIMEOUT` 2400 s) -> rendered on Contabo as before; Cancel cancels the RunPod job. Cost
+  recorded as `runpod/render` gpu_s (RTX 4090 rate 372 per 1M s). Test: `test_gpu_render.py` (real worker code behind a fake RunPod: same
+  picture as the local render, fallbacks, policy, cancel, the image's imports). **To switch on:** the server's RunPod key can only run jobs
+  (account / endpoint API answered nothing), so the endpoint must be made in the RunPod console: steps in `gpu/render/README.md` (branch
+  `gpu-render`, Dockerfile `gpu/render/Dockerfile`, 4090, 0 active / max 3, idle 60 s), then `RENDER_GPU_ENDPOINT_ID` in the server `.env`.
+  Push `main` to `gpu-render` again whenever `recap_engine.py`, `common.py` or `backend/fonts/` change. NOT verified: NVENC quality / speed on a
+  real card, the bundle upload time for a 10-minute part (~100-200 MB each way through our server).
+- **No native build needed:** the web bundle only uses plugins through `Capacitor.isPluginAvailable` checks; store builds without the
+  uploader plugin upload the parts in the page.
+
 ## 7. Conventions
 - Work on feature branches; commit messages end with the Co-Authored-By line.
 - Backend changes need a uvicorn restart (we do not run `--reload`).
@@ -1457,6 +1491,8 @@ render time of a 10-min auto-zoom video.
   kill, the Android notification, a 200 MB copy into the cache), Burmese texts AI-written.
 
 ## 8. Changelog
+
+- 2026-12-06: Pro Long video (up to 120 min cut into parts on the phone, parts made side by side, joined on the server, normal rate + 1 a minute) and video render on a RunPod GPU worker (Long video parts + overflow, Contabo fallback); GPU endpoint not created yet.
 
 - 2026-12-06: phone app uploads in the background (native uploader plugin, X-Upload-Id + GET /api/uploads/<id>); My videos "Get my video" makes a never-drawn device video on the server, free. Needs a new native build.
 - 2026-12-06: Story Recap phase 1 (raw clip -> Burmese narrated recap) as a command-line prototype + voice bake-off, branch feature/story-recap; offline only so far.

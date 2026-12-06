@@ -46,7 +46,7 @@ import credits
 from common import media_duration, real_media_duration, tts_provider
 from guard import RequestGuard
 from db import ended as db_ended
-from db import AuditLog, Job, PreviewRequest, Session, User, admission_session, active_jobs, failure_wait_seconds, keeps_minutes, month_start, refund_credit, user_role, used_seconds_month, used_seconds_today, utcnow
+from db import AuditLog, Job, LongVideo, PreviewRequest, Session, User, admission_session, active_jobs, failure_wait_seconds, keeps_minutes, month_start, refund_credit, user_role, used_seconds_month, used_seconds_today, utcnow
 from voices import VOICES, VOICE_NAMES
 
 import logging
@@ -76,6 +76,8 @@ app.include_router(admin_router)
 app.include_router(topup.router)
 import gpu_files  # noqa: E402  (signed links the GPU endpoint uses for speech removal)
 app.include_router(gpu_files.router)
+import long_video  # noqa: E402  (Pro Long video: parts made side by side, then joined)
+app.include_router(long_video.router)
 import voxcpm_tts  # noqa: E402  (VoxCPM2 narrator voice on the GPU endpoint)
 import push  # noqa: E402  (push notifications sent from the admin dashboard)
 app.include_router(push.admin_router)
@@ -137,6 +139,10 @@ def _fail_orphaned_jobs():
 @app.on_event("startup")
 def _startup():
     _fail_orphaned_jobs()
+    try:
+        long_video.after_restart()
+    except Exception as exc:   # noqa: BLE001
+        print(f"[startup] long videos: {exc}", flush=True)
     try:
         thumbnails.cleanup_orphans()
     except Exception as exc:   # noqa: BLE001
@@ -972,6 +978,8 @@ def create_job(
     auto_zoom: bool = Form(False),        # gentle slow zoom in / out over the whole video
     border: float = Form(0.0),            # coloured frame: thickness as a share of the frame's short side (0..0.08)
     border_color: str = Form("#ffffff"),
+    long_id: str = Form(""),              # a part of a Pro Long video (long_video.py): which one and where it sits
+    long_index: int = Form(-1),
 ):
     upload_id = _upload_id(request)   # phone app background upload (native plugin): the app finds its job by this id afterwards
     if upload_id:
@@ -1051,6 +1059,13 @@ def create_job(
     check = _clean_device_check(device_check)
     if check:
         params["device_check"] = check
+    long_title = None
+    if long_id:   # a part of a Long video: Pro only, Standard / Natural voices, drawn by the server (GPU when set up), normal rate + 1
+        long_video.check_part(user, params)
+        with Session() as s:
+            lv = long_video.claim_index(s, user, long_id, long_index)
+            long_title = f"{lv.title} · {long_index + 1}/{lv.parts}"[:120]
+        params = {**params, "long_id": long_id, "long_index": long_index, "device_render": False, "filename": long_title}
     if plan == "free" and mode == "full" and voice_quality == "standard" and output == "dub":
         params["nara_full"] = True   # Free plan: a full movie is voiced on our CPU (Nara) too, never with Moe Moe / Ko Ko
     device_id, ip = getattr(request.state, "device_id", None), auth.client_ip(request)
@@ -1063,7 +1078,7 @@ def create_job(
                 raise HTTPException(status_code=402, detail=plans.device_used_message(user))
             if left["ip_left"] < 1:
                 raise HTTPException(status_code=402, detail=plans.IP_USED)
-        if active_jobs(s, user.id) >= MAX_ACTIVE_JOBS_PER_USER:
+        if not long_id and active_jobs(s, user.id) >= MAX_ACTIVE_JOBS_PER_USER:
             raise HTTPException(status_code=429, detail="You already have videos processing. Wait for one to finish.")
         fresh = s.get(User, user.id)
         if user_keys.in_use(fresh):   # active Free plan: a working own key (no daily minute cap since 2026-12-04)
@@ -1095,7 +1110,9 @@ def create_job(
             params = {**params, "length_mismatch": mismatch}
         job_id = uuid.uuid4().hex[:12]
         with admission_session() as s:
-            if active_jobs(s, user.id) >= MAX_ACTIVE_JOBS_PER_USER:
+            if long_id:
+                long_video.claim_index(s, user, long_id, long_index)   # again inside the lock: two uploads of the same part
+            elif active_jobs(s, user.id) >= MAX_ACTIVE_JOBS_PER_USER:
                 raise HTTPException(status_code=429, detail="You already have videos processing. Wait for one to finish.")
             user = s.get(User, user.id)
             if plans.is_shared(user):   # trial: per-device lifetime seconds + per-IP day cap, charged in this same locked step (plans.py)
@@ -1160,6 +1177,11 @@ def create_job(
                 params = {**params, "client_upload_id": upload_id}
             s.add(Job(id=job_id, user_id=user.id, status="queued", params=params, data={},
                       input_key=input_key, logo_key=logo_key, charged_seconds=cost - credit_part, credit_seconds=credit_part))
+            if long_id:
+                lv = s.get(LongVideo, long_id)
+                if lv.status == "error":   # a failed part uploaded again
+                    lv.status, lv.error = "processing", None
+                    lv.data = {k: v for k, v in (lv.data or {}).items() if k != "failed_parts"}
     except Exception:
         for p in (video_path, logo_path):
             if p and os.path.exists(p):
@@ -1664,6 +1686,9 @@ def rerender(job_id: str, body: RerenderBody, user: User = Depends(auth.current_
             else:
                 merged.append([round(a, 2), round(b, 2)])
         fx["subtitle_windows"] = [[round(a, 2), round(b, 2)] for a, b in merged]
+    if params.get("long_id"):   # an edit of one part of a Long video is its own video (the joined film is not changed)
+        params["long_part_of"] = params.pop("long_id")
+        params.pop("long_index", None)
     params["edit"] = {"segments": edit_lines, "speakers": speakers or None, "fx": fx,
                       "source_language": project.get("source_language"),
                       "cuts": project.get("cuts", []), "voice_model": project.get("voice_model"),

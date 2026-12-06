@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { useI18n } from './i18n.jsx';
 import { removeVideo, storedIds } from './deviceStore.js';
+import LongVideos from './LongVideos.jsx';
 
 // "My videos": every video the user made. The list is kept; the video file only for the keeping time (the owner sets the days).
 const KIND = { recap: 'Recap voice-over', full: 'Full movie voice-over', subtitles: 'Subtitles only', edit: 'Edit / re-render' };
@@ -44,6 +45,7 @@ export default function HistoryPage({ apiBase, refreshKey, onOpen, active = true
         </p>
       </div>
       {error && <div className="p-3 rounded-2xl bg-rose-50/50 border border-rose-200 text-rose-600 text-sm">{error}</div>}
+      <LongVideos apiBase={apiBase} refreshKey={refreshKey} active={active} />
       {data.items.length === 0 ? (
         <div className="rounded-2xl border border-violet-100 bg-white p-6 text-sm text-ink-soft">{tr('No videos yet.')}</div>
       ) : (

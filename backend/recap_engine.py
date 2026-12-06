@@ -750,6 +750,15 @@ def _retime_chain(src: str, scenes: list, fps: float) -> str:
             f"tpad=stop_mode=clone:stop_duration={tail:.3f}[vcat]")
 
 
+def video_codec_args(crf: int) -> list[str]:
+    """H.264 encoder: libx264 on our CPU servers; the GPU render worker (gpu/render) sets VIDEO_ENCODER=nvenc and uses the card's encoder
+    at about the same quality (constant quality = our CRF). Both make yuv420p H.264, so parts of a Long video join with a stream copy."""
+    if os.getenv("VIDEO_ENCODER", "").lower() == "nvenc":
+        return ["-c:v", "h264_nvenc", "-preset", "p4", "-tune", "hq", "-rc", "vbr", "-cq", str(int(crf)), "-b:v", "0",
+                "-profile:v", "high", "-pix_fmt", "yuv420p"]
+    return ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(int(crf)), "-pix_fmt", "yuv420p"]
+
+
 def _render_single(video_path: str, segments: list[dict], scenes: list[Scene], fx: EffectOptions,
                    output_path: str, work_dir: str, tag: str, timeout: int = 1800,
                    src_offset: float = 0.0, threads: int | None = None, audio_only: bool = False,
@@ -950,7 +959,7 @@ def _render_single(video_path: str, segments: list[dict], scenes: list[Scene], f
     with open(script, "w") as fh:
         fh.write(";\n".join(f))
     cmd += [*filter_script_args(script), "-map", f"[{cur}]", "-map", f"[{acur}]",
-            "-r", f"{fps:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", str(runtime_settings.video_crf()), "-pix_fmt", "yuv420p"]
+            "-r", f"{fps:.3f}", *video_codec_args(runtime_settings.video_crf())]
     if threads:
         cmd += ["-threads", str(threads)]
     cmd += ["-c:a", "aac", "-t", f"{total_len:.3f}", "-movflags", "+faststart", output_path]
@@ -1103,19 +1112,21 @@ def _ticker(on_progress, total: int):
 
 
 def render(video_path: str, segments: list[dict], scenes: list[Scene], fx: EffectOptions,
-           output_path: str, work_dir: str, tag: str, timeout: int = 1800, on_progress=None) -> dict:
-    """Render the dub. A long result is cut into short scene groups (segments), each rendered by its own ffmpeg, then joined."""
+           output_path: str, work_dir: str, tag: str, timeout: int = 1800, on_progress=None, voice_track: tuple | None = None) -> dict:
+    """Render the dub. A long result is cut into short scene groups (segments), each rendered by its own ffmpeg, then joined.
+    voice_track: an already built (path, {segment index: (start, length)}) (the GPU worker gets it ready-made, gpu_render.py)."""
     speed = min(max(fx.speed, 0.5), 2.0)
     total_len = sum(s.out_len for s in scenes) / speed
     groups = _split_scenes(scenes, SEGMENT_SECONDS * speed, SEGMENT_MAX_SCENES)
     if total_len < SEGMENT_MIN_SECONDS or len(groups) < 2:
-        return _render_single(video_path, segments, scenes, fx, output_path, work_dir, tag, timeout)
+        return _render_single(video_path, segments, scenes, fx, output_path, work_dir, tag, timeout, voice_track=voice_track)
 
     work_dir = os.path.abspath(work_dir)
     workers = max(1, min(RENDER_WORKERS, len(groups)))
     threads = max(2, (os.cpu_count() or 2) // workers)
     chunk_paths = [os.path.join(work_dir, f"{tag}_c{k}.mp4") for k in range(len(groups))]
-    track = None if fx.source_audio else build_voice_track(segments, scenes, work_dir, tag)   # ONE voice file shared by all segments
+    own = voice_track is None
+    track = None if fx.source_audio else (voice_track if not own else build_voice_track(segments, scenes, work_dir, tag))   # ONE voice file shared by all segments
     tick = _ticker(on_progress, len(groups))
 
     def job(k: int):
@@ -1141,7 +1152,7 @@ def render(video_path: str, segments: list[dict], scenes: list[Scene], fx: Effec
         if res.returncode != 0:
             raise RuntimeError(ffmpeg_error(res.stderr))
     finally:
-        for p in chunk_paths + [playlist] + ([track[0]] if track else []):
+        for p in chunk_paths + [playlist] + ([track[0]] if track and own else []):
             if os.path.exists(p):
                 os.remove(p)
     return {"duration": total_len, "cues": _all_cues(video_path, scenes, speed, fx)}
