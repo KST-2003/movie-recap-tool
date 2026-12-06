@@ -69,4 +69,22 @@ ok(c.get("/api/jobs", headers=U).status_code == 200 and c.get("/api/auth/me", he
 ok(c.get("/api/admin/overview", headers=A).json()["upload_pause"] is True, "admin overview shows it")
 c.put("/api/admin/settings", headers=B, json={"upload_pause": False})
 ok(upload().status_code == 200, "switch off: uploads work again")
+
+# ---- admin Jobs page: search by username, filter by kind
+from db import Thumbnail  # noqa: E402
+with Session() as s:
+    s.add(Job(id="j4", user_id=uid, status="done", params={"mode": "story"}, data={}))
+    s.add(Thumbnail(id="t1", user_id=uid, status="done", caption="hi", data={}))
+    s.commit()
+J = lambda qs: c.get(f"/api/admin/jobs?{qs}", headers=A).json()  # noqa: E731
+ok({i["id"] for i in J("q=u@x")["items"]} >= {"j1", "j2", "j3", "j4"} and J("q=nobody")["total"] == 0, "search by username")
+ok([i["id"] for i in J("kind=recap")["items"] if i["id"].startswith("j")] == ["j1"] or {i["id"] for i in J("kind=recap")["items"]} >= {"j1"}, "recap filter")
+ok({i["id"] for i in J("kind=recap")["items"]}.isdisjoint({"j2", "j3", "j4"}), "recap filter leaves out full / edit / story")
+ok({i["id"] for i in J("kind=full")["items"]} == {"j2"}, "full movie filter")
+ok({i["id"] for i in J("kind=story")["items"]} == {"j4"}, "story filter")
+ok({i["id"] for i in J("kind=edit")["items"]} == {"j3"}, "edit filter")
+ok({i["id"] for i in J("kind=subtitles")["items"]} == set(), "edits with subtitles count as edits, not subtitles")
+t = J("kind=thumbnails&q=u@")
+ok(t["total"] == 1 and t["items"][0]["kind"] == "thumbnails" and t["items"][0]["caption"] == "hi", "thumbnails listed")
+ok(c.get("/api/admin/jobs?kind=nope", headers=A).status_code == 400, "unknown kind refused")
 print("ALL OK")

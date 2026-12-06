@@ -3,6 +3,13 @@
 // NOTE: written by an AI assistant: have a native Burmese speaker review the wording before launch.
 export const ADMIN_MY = {
   // User detail page + Pause uploads switch (2026-12-06, AI-written)
+  "All kinds": "အမျိုးအစားအားလုံး",
+  "Full movie": "ရုပ်ရှင်အပြည့်",
+  "Subtitles only": "စာတန်းထိုးသီးသန့်",
+  "Edits": "ပြင်ဆင်မှုများ",
+  "Caption": "စာသား",
+  "Description": "ဖော်ပြချက်",
+  "No pictures (failed, or already removed).": "ပုံမရှိပါ (မအောင်မြင်ပါ သို့မဟုတ် ဖျက်ပြီးပါပြီ)။",
   "Details": "အသေးစိတ်",
   "All videos": "ဗီဒီယိုအားလုံး",
   "Joined": "စတင်သည့်နေ့",

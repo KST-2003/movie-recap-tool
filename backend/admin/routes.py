@@ -769,29 +769,88 @@ def remove_all_devices(user_id: int, admin: User = Depends(require_admin)):
 
 # ---------- jobs ----------
 
+JOB_KINDS = ("recap", "full", "story", "subtitles", "edit", "thumbnails")
+
+
+def _kind_filter(kind: str):
+    """SQL condition for one kind of video (stored in the job's params, so it works on SQLite and Postgres JSON)."""
+    from sqlalchemy import and_, or_
+    mode, output, edit = Job.params["mode"].as_string(), Job.params["output"].as_string(), Job.params["edit"].as_boolean()
+    not_edit = or_(edit.is_(None), edit.is_(False))
+    not_subs = or_(output.is_(None), output != "subtitles")
+    if kind == "edit":
+        return edit.is_(True)
+    if kind == "subtitles":
+        return and_(not_edit, output == "subtitles")
+    if kind == "recap":
+        return and_(not_edit, not_subs, or_(mode.is_(None), mode == "recap"))
+    return and_(not_edit, not_subs, mode == kind)   # full | story
+
+
+def _job_kind(p: dict) -> str:
+    return "edit" if p.get("edit") else ("subtitles" if p.get("output") == "subtitles" else (p.get("mode") or "recap"))
+
+
 @router.get("/jobs")
-def list_jobs(status: str = "", user_id: int | None = None, page: int = 1, per_page: int = 25):
+def list_jobs(status: str = "", user_id: int | None = None, page: int = 1, per_page: int = 25, q: str = "", kind: str = "",
+              viewer: User = Depends(require_admin)):
+    """Videos (and, with kind=thumbnails, Thumbnail Maker requests) of everyone, newest first. q = part of a username;
+    kind = recap | full | story | subtitles | edit | thumbnails."""
     per_page = min(max(per_page, 1), 100)
     page = max(page, 1)
     if status and status not in STATUSES:
         raise HTTPException(status_code=400, detail="Unknown status.")
+    if kind and kind not in JOB_KINDS:
+        raise HTTPException(status_code=400, detail="Unknown kind.")
+    table, rate = usage_log.prices(), runtime_settings.usd_thb()
+    like = f"%{q.strip().lower()}%" if q.strip() else None
+    if kind == "thumbnails":
+        from db import Thumbnail
+        import thumbnails as thumbs_mod
+        with Session() as s:
+            query = select(Thumbnail, User.email).join(User, User.id == Thumbnail.user_id)
+            count = select(func.count()).select_from(Thumbnail).join(User, User.id == Thumbnail.user_id)
+            for cond in ([Thumbnail.status == status] if status else []) + ([Thumbnail.user_id == user_id] if user_id is not None else []) + ([User.email.like(like)] if like else []):
+                query, count = query.where(cond), count.where(cond)
+            total = s.execute(count).scalar_one()
+            rows = s.execute(query.order_by(Thumbnail.created_at.desc()).offset((page - 1) * per_page).limit(per_page)).all()
+        items = []
+        for t, email in rows:
+            d = t.data or {}
+            cost = usage_log.cost_thb(d.get("usage"), table, rate) if d.get("usage") else None
+            v = thumbs_mod._view(t)
+            items.append({"id": t.id, "kind": "thumbnails", "user_id": t.user_id, "email": email, "status": t.status, "stage": t.stage,
+                          "progress": v["progress"], "error": t.error, "mode": "thumbnails", "output": None, "video_minutes": None,
+                          "credits": v["credits"], "run_seconds": d.get("seconds"), "cost_thb": round(cost["thb"], 2) if cost else None,
+                          "cost_complete": cost["complete"] if cost else None, "title": v.get("title"), "caption": t.caption,
+                          "prompt": d.get("prompt") or "", "files": v["files"], "log": (d.get("log") or [])[-40:],
+                          "created_at": _iso(t.created_at), "finished_at": None})
+        return {"total": total, "page": page, "per_page": per_page, "items": items}
     with Session() as s:
         query = select(Job, User.email).join(User, User.id == Job.user_id)
-        count = select(func.count()).select_from(Job)
+        count = select(func.count()).select_from(Job).join(User, User.id == Job.user_id)
+        conds = []
         if status:
-            query, count = query.where(Job.status == status), count.where(Job.status == status)
+            conds.append(Job.status == status)
         if user_id is not None:
-            query, count = query.where(Job.user_id == user_id), count.where(Job.user_id == user_id)
+            conds.append(Job.user_id == user_id)
+        if like:
+            conds.append(User.email.like(like))
+        if kind:
+            conds.append(_kind_filter(kind))
+        for cond in conds:
+            query, count = query.where(cond), count.where(cond)
         total = s.execute(count).scalar_one()
         rows = s.execute(query.order_by(Job.created_at.desc()).offset((page - 1) * per_page).limit(per_page)).all()
     items = []
-    table, rate = usage_log.prices(), runtime_settings.usd_thb()
     for job, email in rows:
         params, data = job.params or {}, job.data or {}
         cost = usage_log.cost_thb(data.get("usage"), table, rate) if data.get("usage") else None
-        items.append({"cost_thb": round(cost["thb"], 2) if cost else None, "cost_complete": cost["complete"] if cost else None,"id": job.id, "user_id": job.user_id, "email": email, "status": job.status, "stage": job.stage,
+        items.append({"cost_thb": round(cost["thb"], 2) if cost else None, "cost_complete": cost["complete"] if cost else None, "id": job.id, "kind": _job_kind(params),
+                      "user_id": job.user_id, "email": email, "status": job.status, "stage": job.stage,
                       "progress": job.progress, "error": job.error, "mode": params.get("mode"), "output": params.get("output"),
-                      "video_minutes": round(credits.video_seconds(job) / 60, 1), "credits": round(((job.charged_seconds or 0) + (job.credit_seconds or 0)) / 60, 1), "run_seconds": data.get("run_seconds"),
+                      "video_minutes": round(credits.video_seconds(job) / 60, 1), "credits": round(((job.charged_seconds or 0) + (job.credit_seconds or 0)) / 60, 1),
+                      "run_seconds": data.get("run_seconds"),
                       "created_at": _iso(job.created_at), "finished_at": _iso(job.finished_at)})
     return {"total": total, "page": page, "per_page": per_page, "items": items}
 
