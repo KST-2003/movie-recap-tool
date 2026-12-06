@@ -808,9 +808,8 @@ test users can sign in). Test: `test_google_login.py` (24 checks, Google faked),
 - **App** `frontend/src/AppleButton.jsx` (black "Continue with Apple" above Google on the login page): iPhone app only, via `@capgo/capacitor-social-login`
   provider apple (`capacitor.config.json providers.apple: true`), entitlement `com.apple.developer.applesignin` in `App.entitlements`. Needs a NEW iOS build
   (5) and the "Sign in with Apple" capability on the App ID (Xcode automatic signing adds it; else developer.apple.com -> Identifiers). Website / Android: no
-  Apple button (would need a Services ID + return URL). Switch on: `APPLE_SIGNIN=1` in the server `.env` + restart, AFTER build 5 is live (older builds hide
-  the button anyway because the call fails? no: they show it only when the plugin answers; build 4's plugin has Apple disabled, so the login fails with
-  "Apple sign-in did not work": turn it on only when build 5 is in the store).
+  Apple button (would need a Services ID + return URL). Switch on: `APPLE_SIGNIN=1` in the server `.env` + restart, only AFTER build 5 is
+  installed: build 4 would show the button (same plugin) but its Apple provider is off, so tapping it says "Apple sign-in did not work".
 - **Contact admin** (`frontend/src/ContactAdmin.jsx`, blue Telegram button): link in admin Settings -> Pricing card "Contact link (Telegram)" (`contact_url`,
   https:// or tg:// or `@name` -> `https://t.me/name`, empty = no button; env fallback `CONTACT_URL`), served by `/api/auth/options` and `/api/plans`. Shown on
   Profile (plans card + Settings card) and used by the Create page's "Contact the admin to activate your account" button (opens Telegram, else Profile).
