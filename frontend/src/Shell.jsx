@@ -31,7 +31,7 @@ function Icon({ name, className = 'h-5 w-5' }) {
 const NAV_SHOWN = isNative ? NAV.filter(([key]) => key !== 'topup') : NAV;
 const TABS = NAV_SHOWN.filter(([key]) => key !== 'help');   // phone bottom bar: Help is in the account sheet instead (no room for a 6th tab)
 
-const PLAN_LABEL = { free: 'Free', plus: 'Plus', pro: 'Pro' };
+const PLAN_LABEL = { free: 'Standard', plus: 'Plus', pro: 'Pro' };
 const mins = (seconds) => Math.max(0, seconds || 0) / 60;
 const freeClock = (seconds) => { const s = Math.max(0, Math.floor(seconds || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 

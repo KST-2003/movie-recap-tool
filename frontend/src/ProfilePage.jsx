@@ -12,7 +12,7 @@ import { initPush, pushAvailable, pushPermission } from './push.js';
 // the plan + the three plans we sell, limits, language, policy guidelines and account actions. Texts carry both languages here
 // (Burmese AI-written, needs a native read). Rule: never name the AI models or providers, never mention how videos are voiced.
 const SITE = 'https://recat-web.bronicon.co';
-export const PLAN_NAMES = { free: ['Free', 'အခမဲ့'], plus: ['Plus', 'Plus'], pro: ['Pro', 'Pro'] };
+export const PLAN_NAMES = { free: ['Standard', 'Standard'], plus: ['Plus', 'Plus'], pro: ['Pro', 'Pro'] };
 
 export function clock(seconds) {
   const s = Math.max(0, Math.floor(seconds || 0));
