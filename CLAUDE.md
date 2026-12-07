@@ -827,7 +827,7 @@ test users can sign in). Test: `test_google_login.py` (24 checks, Google faked),
   provider apple (`capacitor.config.json providers.apple: true`), entitlement `com.apple.developer.applesignin` in `App.entitlements`. Needs a NEW iOS build
   (5) and the "Sign in with Apple" capability on the App ID (Xcode automatic signing adds it; else developer.apple.com -> Identifiers). Website (2026-12-07): Apple's JS popup (`appleid.auth.js`) with
   the web Services ID `APPLE_SERVICES_ID` (served as `apple_web_client_id`; none = no website button), return URL `https://movie-recap.bronicon.co/apple-signin`
-  registered for it at developer.apple.com (domain verified there). Android app: no Apple button. On by default (`APPLE_SIGNIN=0` turns it off); the app shows the button only
+  registered for it at developer.apple.com. LIVE 2026-12-07: Services ID `co.bronicon.recat.web` made by the owner, `APPLE_SERVICES_ID` in the server `.env` (backup `/opt/movie-recap/env.bak-2026-12-07-apple-web`), button seen on the live login page; a real web sign-in not yet tried. Android app: no Apple button. On by default (`APPLE_SIGNIN=0` turns it off); the app shows the button only
   from native build 5 on (`AppleButton.useAppleReady` reads `App.getInfo().build`): build 4 has the plugin but its Apple provider is off.
 - **Contact admin** (`frontend/src/ContactAdmin.jsx`, blue Telegram button): link in admin Settings -> Pricing card "Contact link (Telegram)" (`contact_url`,
   https:// or tg:// or `@name` -> `https://t.me/name`, empty = no button; env fallback `CONTACT_URL`), served by `/api/auth/options` and `/api/plans`. Shown on
