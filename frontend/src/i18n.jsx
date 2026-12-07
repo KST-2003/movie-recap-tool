@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import Flag from './Flag.jsx';
 
 // Interface language: 'my' (Myanmar) or 'en' (English). English strings are the keys; MY holds the Burmese text.
 // {name} placeholders are filled by tr(text, { name: value }).
@@ -949,7 +950,7 @@ export function LangSwitch() {
     <span className="inline-flex rounded-full overflow-hidden border border-violet-200 text-xs font-medium">
       {[['my', 'မြန်မာ'], ['en', 'English']].map(([k, label]) => (
         <button key={k} type="button" onClick={() => setLang(k)}
-          className={`px-3 py-1 ${lang === k ? 'bg-violet-500 text-white' : 'bg-white text-ink-soft hover:bg-violet-50'}`}>{label}</button>
+          className={`inline-flex items-center gap-1.5 px-3 py-1 ${lang === k ? 'bg-violet-500 text-white' : 'bg-white text-ink-soft hover:bg-violet-50'}`}><Flag code={k} />{label}</button>
       ))}
     </span>
   );

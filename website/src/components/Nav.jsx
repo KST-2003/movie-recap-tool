@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import Flag from './Flag.jsx';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { Menu, X, ArrowRight } from 'lucide-react';
 import { useLang } from '../lang.jsx';
@@ -19,7 +20,7 @@ function LangSwitch() {
   return (
     <div className="flex rounded-full bg-violet-100/80 p-0.5 text-xs font-semibold" role="group" aria-label="Language">
       {[['en', 'EN'], ['my', 'မြန်မာ']].map(([k, l]) => (
-        <button key={k} onClick={() => setLang(k)} aria-pressed={lang === k} className={`rounded-full px-3 py-1.5 ${lang === k ? 'bg-white text-violet-700 shadow-card' : 'text-ink-soft hover:text-violet-700'}`}>{l}</button>
+        <button key={k} onClick={() => setLang(k)} aria-pressed={lang === k} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 ${lang === k ? 'bg-white text-violet-700 shadow-card' : 'text-ink-soft hover:text-violet-700'}`}><Flag code={k} />{l}</button>
       ))}
     </div>
   );

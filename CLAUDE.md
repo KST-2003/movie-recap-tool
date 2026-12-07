@@ -1556,6 +1556,7 @@ Owner: background upload means users leave the app, so the progress must be visi
 
 ## 8. Changelog
 
+- 2026-12-07: Myanmar / UK flags beside the words in every language switch (user app, admin, website; drawn SVG `Flag.jsx`, one copy per app).
 - 2026-12-07: Sign in with Apple on the website (shown once APPLE_SERVICES_ID is set on the server).
 - 2026-12-07: Text to Audio (Nara reads text -> MP3 or story video), Tools page redesign, Apple sign-in on from build 5, beta tags removed.
 - 2026-12-07: Sign in with Apple (iPhone app, off until APPLE_SIGNIN=1), Telegram "Contact admin" button (link in admin Settings), Dynamic Island ring no longer clipped.
