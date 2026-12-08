@@ -1556,6 +1556,7 @@ Owner: background upload means users leave the app, so the progress must be visi
 
 ## 8. Changelog
 
+- 2026-12-08 (branch `feature/android-foreground-push`): Android now shows announcement pushes while the app is open (`live/RecatForegroundNotifier.java`, called by `RecatMessagingService`; iPhone already did via `presentationOptions`). Native code: needs a new APK / Play release (not OTA).
 - 2026-12-07: the Free plan is SHOWN as "Standard" (Profile plan badge + plan cards, account box); the plan id stays `free` everywhere else.
 - 2026-12-07: Myanmar / UK flags beside the words in every language switch (user app, admin, website; drawn SVG `Flag.jsx`, one copy per app).
 - 2026-12-07: Sign in with Apple on the website (shown once APPLE_SERVICES_ID is set on the server).

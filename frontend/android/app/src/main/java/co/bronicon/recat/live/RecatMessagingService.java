@@ -18,6 +18,7 @@ public class RecatMessagingService extends MessagingService {
             RecatProgressNotifier.fromPush(this, message.getData());
             return;
         }
+        RecatForegroundNotifier.show(this, message);   // app open: Android shows nothing by itself
         super.onMessageReceived(message);
     }
 }
