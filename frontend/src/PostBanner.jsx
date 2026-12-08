@@ -16,7 +16,7 @@ export default function PostBanner({ apiBase, className = '', children }) {
 
   useEffect(() => {
     let alive = true;
-    axios.get(`${apiBase}/api/posts`).then((r) => { if (alive) setPosts(r.data.posts || []); }).catch(() => {});
+    axios.get(`${apiBase}/api/posts`, { params: { place: 'create' } }).then((r) => { if (alive) setPosts(r.data.posts || []); }).catch(() => {});
     return () => { alive = false; };
   }, [apiBase]);
 

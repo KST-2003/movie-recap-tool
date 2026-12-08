@@ -149,7 +149,7 @@ export default function PresetsPage({ apiBase, onUse, active = true, onThumbs, i
         <h1 className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-ink">{tr('Studio Tools')}</h1>
         <p className="mt-1 text-sm text-ink-soft">{tr('Create content for your movie recaps.')}</p>
       </div>
-      <HeroStrip onOpen={open} tr={tr} />
+      <HeroStrip apiBase={apiBase} onOpen={open} tr={tr} />
       <div className="grid grid-cols-2 gap-3 sm:gap-4" data-testid="tools-grid">
         {TOOLS.map((t) => (
           <button key={t.id} type="button" onClick={() => open(t.id)} data-testid={`tool-card-${t.id}`}
@@ -181,7 +181,7 @@ function ToolArt({ t, className = '' }) {
     return (
       <div className={`flex items-center justify-center ${className}`}>
         <img src={t.img} alt="" aria-hidden="true" draggable="false"
-          className="h-full w-auto max-w-full object-contain [mask-image:radial-gradient(closest-side,#000_62%,transparent_100%)]" />
+          className="h-full w-auto max-w-full object-contain" />
       </div>
     );
   }
@@ -233,18 +233,27 @@ const SLIDES = [
   { tool: 'voice', title: 'Narrate recaps in your own voice', cta: 'Record it', bg: 'from-indigo-500 via-violet-500 to-pink-400' },
 ];
 
-function HeroStrip({ onOpen, tr }) {
+// The Tools banner: our own slides, then the pictures admins posted for "Studio Tools" (admin -> Posts, placement tools / both),
+// e.g. ads and offers. A posted picture opens its link (if any) when tapped.
+function HeroStrip({ apiBase, onOpen, tr }) {
   const box = useRef(null);
   const [i, setI] = useState(0);
+  const [posts, setPosts] = useState([]);
   const touched = useRef(0);
+  useEffect(() => {
+    let alive = true;
+    axios.get(`${apiBase}/api/posts`, { params: { place: 'tools' } }).then((r) => { if (alive) setPosts(r.data.posts || []); }).catch(() => {});
+    return () => { alive = false; };
+  }, [apiBase]);
+  const count = SLIDES.length + posts.length;
   useEffect(() => {
     const t = setInterval(() => {
       if (document.hidden || Date.now() - touched.current < 8000 || !box.current) return;
-      const next = (i + 1) % SLIDES.length;
+      const next = (i + 1) % count;
       box.current.scrollTo({ left: next * box.current.clientWidth, behavior: 'smooth' });
     }, 6000);
     return () => clearInterval(t);
-  }, [i]);
+  }, [i, count]);
   return (
     <div>
       <div ref={box} onScroll={(e) => setI(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}
@@ -253,7 +262,7 @@ function HeroStrip({ onOpen, tr }) {
         {SLIDES.map((sl) => (
           <div key={sl.tool} className={`relative w-full shrink-0 snap-center overflow-hidden bg-gradient-to-br ${sl.bg} aspect-[16/7.2] min-h-[9.5rem]`}>
             <img src="/tools/hero.webp" alt="" aria-hidden="true" draggable="false"
-              className="absolute bottom-0 right-0 h-[105%] w-auto max-w-[55%] object-contain object-right-bottom [mask-image:radial-gradient(closest-side,#000_70%,transparent_100%)]" />
+              className="absolute bottom-0 right-0 h-[105%] w-auto max-w-[55%] object-contain object-right-bottom" />
             <div className="relative z-10 flex h-full w-[60%] flex-col justify-center gap-3 p-5 sm:p-7">
               <p className="text-[1.15rem] font-extrabold leading-snug text-white drop-shadow-sm sm:text-2xl">{tr(sl.title)}</p>
               <button type="button" onClick={() => onOpen(sl.tool)}
@@ -261,9 +270,16 @@ function HeroStrip({ onOpen, tr }) {
             </div>
           </div>
         ))}
+        {posts.map((p) => {
+          const cls = 'relative block w-full shrink-0 snap-center overflow-hidden bg-violet-100 aspect-[16/7.2] min-h-[9.5rem]';
+          const img = <img src={`${apiBase}${p.image_url}`} alt="" loading="lazy" draggable="false" className="h-full w-full object-cover" />;
+          return p.link_url
+            ? <a key={`p${p.id}`} href={p.link_url} target="_blank" rel="noopener noreferrer" className={cls} data-testid="tools-post">{img}</a>
+            : <div key={`p${p.id}`} className={cls} data-testid="tools-post">{img}</div>;
+        })}
       </div>
       <div className="mt-2.5 flex justify-center gap-1.5" aria-hidden="true">
-        {SLIDES.map((sl, k) => <span key={sl.tool} className={`h-2 rounded-full transition-all ${k === i ? 'w-5 bg-violet-500' : 'w-2 bg-violet-200'}`} />)}
+        {Array.from({ length: count }, (_, k) => <span key={k} className={`h-2 rounded-full transition-all ${k === i ? 'w-5 bg-violet-500' : 'w-2 bg-violet-200'}`} />)}
       </div>
     </div>
   );

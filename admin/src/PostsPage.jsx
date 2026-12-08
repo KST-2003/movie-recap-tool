@@ -11,6 +11,7 @@ const STATE_STYLE = {
   live: 'bg-emerald-500/15 text-emerald-700', scheduled: 'bg-sky-500/15 text-sky-600', draft: 'bg-amber-500/15 text-amber-700',
   ended: 'bg-violet-300/20 text-ink-soft', off: 'bg-red-500/15 text-rose-600',
 };
+const PLACES = [['create', 'Create page'], ['tools', 'Studio Tools'], ['both', 'Both pages']];
 const STATUSES = [['draft', 'Draft', 'Saved, not shown to users.'], ['published', 'Published', 'Shown to users (inside the schedule, if one is set).'], ['off', 'Off', 'Hidden from users.']];
 // <input type="datetime-local"> works in the admin's own time zone; the server stores UTC
 const toLocal = (iso) => { if (!iso) return ''; const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
@@ -18,7 +19,7 @@ const toIso = (local) => (local ? new Date(local).toISOString() : '');
 
 function PostForm({ post, onClose, onSaved }) {
   const { tr, trs } = useI18n();
-  const [f, setF] = useState({ title: post?.title || '', body: post?.body || '', link_url: post?.link_url || '', status: post?.status || 'draft', starts: toLocal(post?.starts_at), ends: toLocal(post?.ends_at) });
+  const [f, setF] = useState({ title: post?.title || '', body: post?.body || '', link_url: post?.link_url || '', status: post?.status || 'draft', placement: post?.placement || 'create', starts: toLocal(post?.starts_at), ends: toLocal(post?.ends_at) });
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(post?.image_url ? `${API}${post.image_url}` : '');
   const [shape, setShape] = useState(null);
@@ -32,7 +33,7 @@ function PostForm({ post, onClose, onSaved }) {
   const save = async (e) => {
     e.preventDefault(); setBusy(true); setErr('');
     const fd = new FormData();
-    fd.append('title', f.title); fd.append('body', f.body); fd.append('link_url', f.link_url); fd.append('status', f.status);
+    fd.append('title', f.title); fd.append('body', f.body); fd.append('link_url', f.link_url); fd.append('status', f.status); fd.append('placement', f.placement);
     fd.append('starts_at', toIso(f.starts)); fd.append('ends_at', toIso(f.ends));
     if (file) fd.append('image', file);
     try { await axios.post(post ? `/api/admin/posts/${post.id}` : '/api/admin/posts', fd); onSaved(); }
@@ -60,6 +61,16 @@ function PostForm({ post, onClose, onSaved }) {
           <span className="mt-1 block text-[11px] text-ink-faint">{tr('The title and text are notes for the admin team only. Users see just the picture.')}</span></label>
         <label className="block"><span className="mb-1 block text-xs text-ink-soft">{tr('Link opened when the banner is tapped (optional)')}</span>
           <input className={field} type="url" placeholder="https://" value={f.link_url} maxLength={500} onChange={set('link_url')} /></label>
+        <div>
+          <span className="mb-1 block text-xs text-ink-soft">{tr('Where users see it')}</span>
+          <div className="grid grid-cols-3 gap-2">
+            {PLACES.map(([k, label]) => (
+              <button key={k} type="button" aria-pressed={f.placement === k} onClick={() => setF((v) => ({ ...v, placement: k }))}
+                className={`rounded-2xl border px-2 py-2 text-xs font-medium ${f.placement === k ? 'border-violet-500 bg-violet-500 text-white shadow-pop' : 'border-violet-200 text-ink-soft hover:bg-violet-50'}`}>{tr(label)}</button>
+            ))}
+          </div>
+          <p className="mt-1 text-[11px] text-ink-faint">{tr('Create page = the banner above the upload form. Studio Tools = the banner on the Tools page (good for ads and offers).')}</p>
+        </div>
         <div>
           <span className="mb-1 block text-xs text-ink-soft">{tr('Status')}</span>
           <div className="grid grid-cols-3 gap-2">
@@ -111,6 +122,7 @@ export default function PostsPage() {
             <div className="relative aspect-video w-full bg-page">
               {p.image_url ? <img src={`${API}${p.image_url}`} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center text-xs text-ink-faint">{tr('No picture yet')}</span>}
               <span className={`absolute left-3 top-3 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold shadow-card`}><span className={`rounded-full px-1.5 ${STATE_STYLE[p.state]}`}>{tr(p.state)}</span></span>
+              <span className="absolute right-3 top-3 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-violet-700 shadow-card">{tr((PLACES.find(([k]) => k === (p.placement || 'create')) || PLACES[0])[1])}</span>
             </div>
             <div className="p-4 text-sm">
               <p className="break-words font-semibold">{p.title}</p>

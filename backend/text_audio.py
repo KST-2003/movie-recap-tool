@@ -11,8 +11,12 @@ MP3, or ffmpeg video: background + ONE caption input (PNG pictures through the c
 
 Credits: per minute of the finished voice (estimated from the text at the start, taken like a thumbnail: allowance, then bought credits):
 admin -> Credit prices `text_audio` (paid plans, default 1) / `free_text_audio` (Free plan, default 0). Nothing made = credits back.
-Files: .txt / .md / .srt (timestamps dropped) / .docx (Word), at most MAX_CHARS characters. PDF is not read on the server (no PDF library):
-copy the text instead."""
+Files: .txt / .md / .srt (timestamps dropped) / .docx (Word) / .pdf (text PDFs; a scanned picture PDF has no text to read), at most MAX_CHARS.
+
+2026-12-08 (owner): the AUDIO is free; the story VIDEO costs credits and is drawn on the user's phone (storyRender.js): the server makes the
+voice (+ music) as AAC and the sentence timings, the phone draws the background (Recat, code animations or a loop video from story_loops/) and
+the subtitles in the user's colour / size. Voice tones (standard, storytelling, drama, horror, comedy) = sound effects on the Nara voice
+(TONES): Nara itself has no emotions."""
 import io
 import math
 import os
@@ -28,7 +32,7 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from sqlalchemy import select, update
 
 import auth
@@ -44,6 +48,19 @@ router = APIRouter()
 
 MAX_CHARS = int(os.getenv("TEXT_AUDIO_MAX_CHARS", "12000"))   # ~13 min of voice at normal speed
 MAX_FILE_BYTES = 2 * 1024 * 1024
+MAX_PDF_BYTES = 15 * 1024 * 1024
+LOOPS = Path(__file__).resolve().parent / "story_loops"   # loop videos for story backgrounds (prepare_loops.py makes them from docs/*loop*.mp4)
+LOOP_NAMES = {"jungle": ("Jungle", "တောအုပ်"), "fullmoon": ("Full moon", "လပြည့်ည"), "darkwoods": ("Dark woods", "မှောင်မိုက်သောတော"),
+              "winter": ("Winter night", "ဆောင်းည")}
+# voice tones: (time stretch the effect causes, ffmpeg audio filter on the 24 kHz voice). Nara has no emotions, so a tone = pitch, pace and space.
+SR = 24000
+TONES = {
+    "standard": (1.0, ""),
+    "story": (0.95, "atempo=0.95,equalizer=f=220:t=q:w=1:g=2"),
+    "drama": (0.92, "atempo=0.92,equalizer=f=160:t=q:w=1:g=3,aecho=0.8:0.85:70:0.2"),
+    "horror": (0.9, f"asetrate={int(SR * 0.88)},aresample={SR},atempo={0.9 / 0.88:.4f},lowpass=f=6500,aecho=0.8:0.9:140|280:0.35|0.18"),
+    "comedy": (1.08, f"asetrate={int(SR * 1.1)},aresample={SR},atempo={1.08 / 1.1:.4f},equalizer=f=3000:t=q:w=1:g=2"),
+}
 WORKERS = int(os.getenv("TEXT_AUDIO_WORKERS", "2"))
 VOICE_THREADS = int(os.getenv("TEXT_AUDIO_VOICE_THREADS", "6"))   # chunks sent to Nara at once (its own semaphore still limits CPU)
 CPS = {"shoon": 14.7, "thazin": 14.3, "ko-banyar": 17.3, "htet-myat": 14.6}   # measured characters per second at 1.0x (story_recap)
@@ -58,7 +75,8 @@ FAILED = "We couldn't make this audio right now. Your credits were given back. P
 NOT_ENOUGH = "Your credits are not enough for this text. Please top up credits or use a shorter text."
 TOO_LONG = f"The text can be at most {MAX_CHARS:,} characters. Please use a shorter text."
 EMPTY = "Please type or upload some text to read aloud."
-BAD_FILE = "This file could not be read. Please upload a .txt or .docx file, or paste the text."
+BAD_FILE = "This file could not be read. Please upload a .txt, .docx or .pdf file, or paste the text."
+NO_PDF_TEXT = "This PDF has no text we can read (it may be scanned pictures). Please copy the text and paste it instead."
 OFF = "Text to audio is not available right now. Please try again later."
 
 _pool = ThreadPoolExecutor(WORKERS, thread_name_prefix="tta")
@@ -89,6 +107,13 @@ def read_file(name: str, data: bytes) -> str:
             raise ValueError("not text")
         if ext == ".srt":   # keep only the subtitle lines
             text = "\n".join(l for l in text.splitlines() if l.strip() and not re.match(r"^\d+$", l.strip()) and "-->" not in l)
+        return text
+    if ext == ".pdf":
+        from pypdf import PdfReader
+        pages = PdfReader(io.BytesIO(data)).pages
+        text = "\n\n".join((p.extract_text() or "").strip() for p in pages[:300])
+        if not text.strip():
+            raise ValueError("no text in the pdf")   # a scanned PDF (pictures only)
         return text
     raise ValueError("unsupported file")
 
@@ -157,14 +182,17 @@ def estimate_seconds(text: str, voice: str, speed: float) -> float:
     return n / (CPS.get(vid, 14.7) * speed) + pieces * PAUSE
 
 
-def credit_rate(plan: str | None) -> float:
+def credit_rate(plan: str | None, kind: str = "video") -> float:
+    """Credits per minute: the audio is free (owner, 2026-12-08), the story video costs admin -> Credit prices `text_audio` / `free_text_audio`."""
+    if kind != "video":
+        return 0.0
     import credits
     return credits.price("free_text_audio" if plan == "free" else "text_audio")
 
 
-def cost_seconds(seconds: float, plan: str | None) -> float:
+def cost_seconds(seconds: float, plan: str | None, kind: str = "video") -> float:
     """Credit-seconds (60 = 1 credit) for `seconds` of voice."""
-    units = credit_rate(plan) * seconds / 60.0
+    units = credit_rate(plan, kind) * seconds / 60.0
     return math.ceil(units * 10) / 10 * 60.0   # rounded up to 0.1 credit
 
 
@@ -375,7 +403,30 @@ def make_video(voice_wav: str, seconds: float, cues, aspect: str, music, volume,
         raise RuntimeError("ffmpeg failed")
 
 
-def run(tid: str, text: str, voice: str, speed: float, kind: str, aspect: str, music: str | None, volume: float, title: str):
+def apply_tone(wav: str, tone: str, log) -> float:
+    """Applies the voice tone in place. -> the time scale it caused (cue times are multiplied by it)."""
+    stretch, filt = TONES.get(tone, TONES["standard"])
+    if not filt:
+        return 1.0
+    out = wav + ".tone.wav"
+    _run(["ffmpeg", "-y", "-v", "error", "-i", wav, "-af", filt, "-ar", str(SR), "-ac", "1", out], log)
+    os.replace(out, wav)
+    return 1.0 / stretch
+
+
+def make_device_sound(voice_wav: str, seconds: float, music, volume, out: str, log):
+    """The story video's sound for the phone (it copies these AAC packets into the video it draws): voice + looped music, AAC in .m4a."""
+    m = _music_args(music, volume, seconds)
+    if m:
+        cmd = ["ffmpeg", "-y", "-v", "error", "-i", voice_wav, "-stream_loop", "-1", "-i", m[0], "-filter_complex",
+               f"[1:a]{m[1]}[m];[0:a][m]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]", "-map", "[a]"]
+    else:
+        cmd = ["ffmpeg", "-y", "-v", "error", "-i", voice_wav, "-map", "0:a"]
+    _run(cmd + ["-t", f"{seconds:.2f}", "-ar", "44100", "-ac", "2", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", out], log)
+
+
+def run(tid: str, text: str, voice: str, speed: float, kind: str, aspect: str, music: str | None, volume: float, title: str,
+        tone: str = "standard", render: str = "device"):
     work = tempfile.mkdtemp(prefix=f"tta_{tid}_")
     lines: list[str] = []
 
@@ -401,11 +452,29 @@ def run(tid: str, text: str, voice: str, speed: float, kind: str, aspect: str, m
         seconds = samples.size / nara_tts.SAMPLE_RATE
         wav = os.path.join(work, "voice.wav")
         nara_tts.write_wav(wav, samples)
-        log(f"voiced {seconds:.1f} s in {time.time() - t0:.0f} s")
+        scale = apply_tone(wav, tone, log)
+        if scale != 1.0:   # cue times follow the stretch; the length is read back (an echo adds a short tail)
+            cues = [(a * scale, b * scale, t) for a, b, t in cues]
+            r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", wav], capture_output=True, text=True)
+            try:
+                seconds = float(r.stdout.strip())
+            except ValueError:
+                seconds *= scale
+        log(f"voiced {seconds:.1f} s in {time.time() - t0:.0f} s, tone {tone}")
         base = f"tta_{tid}"
         srt = os.path.join(OUTPUT_DIR, base + ".srt")
         write_srt(cues, srt)
         files = {"srt": storage.put_output(srt)}
+        if kind == "video" and render == "device":   # the phone draws it (storyRender.js): sound + timings only
+            _set(tid, stage="Preparing the sound", data={"progress": 92})
+            out = os.path.join(OUTPUT_DIR, base + "_sound.m4a")
+            make_device_sound(wav, seconds, music, volume, out, log)
+            files["sound"] = storage.put_output(out)
+            log(f"sound ready in {time.time() - t0:.0f} s (the phone draws the video)")
+            _set(tid, status="done", stage="Done", finished_at=utcnow(),
+                 data={"progress": 100, "files": files, "seconds": round(seconds, 1), "took": round(time.time() - t0, 1), "log": lines[-60:],
+                       "cues": [[round(a, 3), round(b, 3), t] for a, b, t in cues], "device": True})
+            return
         if kind == "video":
             _set(tid, stage="Making the video", data={"progress": round(voice_share * 100)})
             out = os.path.join(OUTPUT_DIR, base + ".mp4")
@@ -455,6 +524,8 @@ def _view(t: TextAudio) -> dict:
     return {"id": t.id, "status": t.status, "stage": t.stage, "progress": 100 if t.status == "done" else (d.get("progress") or 0),
             "kind": d.get("kind"), "voice": d.get("voice"), "title": d.get("title") or "", "preview": d.get("preview") or "",
             "chars": d.get("chars"), "seconds": d.get("seconds"), "files": files, "error": FAILED if t.status == "error" else None,
+            "device": bool(d.get("device")), "cues": d.get("cues") if d.get("device") else None, "aspect": d.get("aspect"),
+            "look": d.get("look") or {}, "tone": d.get("tone") or "standard",
             "credits": round(((t.charged_seconds or 0) + (t.credit_seconds or 0)) / 60, 2),
             "created_at": t.created_at.isoformat() if t.created_at else None}
 
@@ -464,7 +535,29 @@ def list_mine(user: User = Depends(auth.current_user)):
     with Session() as s:
         rows = s.execute(select(TextAudio).where(TextAudio.user_id == user.id).order_by(TextAudio.created_at.desc()).limit(30)).scalars().all()
         return {"available": nara_tts.enabled(), "voices": [f"{nara_tts.PREFIX}{v}" for v in nara_tts.available()],
-                "credits_per_minute": credit_rate(plans.plan_of(user)), "max_chars": MAX_CHARS, "items": [_view(t) for t in rows]}
+                "credits_per_minute": credit_rate(plans.plan_of(user)), "audio_credits_per_minute": 0, "max_chars": MAX_CHARS,
+                "tones": list(TONES), "loops": loops(), "items": [_view(t) for t in rows]}
+
+
+def loops() -> list[dict]:
+    """Loop videos for story backgrounds: every story_loops/<id>.mp4 (+ a .jpg poster)."""
+    out = []
+    for f in sorted(LOOPS.glob("*.mp4")) if LOOPS.is_dir() else []:
+        en, mm = LOOP_NAMES.get(f.stem, (f.stem.replace("_", " ").replace("-", " ").title(), f.stem))
+        out.append({"id": f.stem, "name": en, "name_my": mm, "url": f"/api/story-loops/{f.name}",
+                    "poster": f"/api/story-loops/{f.stem}.jpg" if (LOOPS / f"{f.stem}.jpg").exists() else None})
+    return out
+
+
+@router.get("/api/story-loops/{name}")
+def loop_file(name: str, request: Request):
+    """A loop video / its poster, open without login (an <img> / the phone's decoder cannot send it), with ranges."""
+    if not re.fullmatch(r"[a-z0-9_-]{1,40}\.(mp4|jpg)", name or "") or not (LOOPS / name).is_file():
+        raise HTTPException(status_code=404, detail="Not found.")
+    import ranged
+    resp = ranged.file_response(request, str(LOOPS / name), "video/mp4" if name.endswith(".mp4") else "image/jpeg", None)
+    resp.headers["Cache-Control"] = "public, max-age=604800"
+    return resp
 
 
 @router.get("/api/text-audio/{tid}")
@@ -494,11 +587,15 @@ def delete_one(tid: str, user: User = Depends(auth.current_user)):
 @router.post("/api/text-audio/read")
 def read_upload(file: UploadFile = File(...), user: User = Depends(auth.current_user)):
     """Turn an uploaded file into text for the text box (nothing is stored)."""
-    data = file.file.read(MAX_FILE_BYTES + 1)
-    if len(data) > MAX_FILE_BYTES:
-        raise HTTPException(status_code=413, detail="Text files can be at most 2 MB.")
+    pdf = (file.filename or "").lower().endswith(".pdf")
+    limit = MAX_PDF_BYTES if pdf else MAX_FILE_BYTES
+    data = file.file.read(limit + 1)
+    if len(data) > limit:
+        raise HTTPException(status_code=413, detail="PDF files can be at most 15 MB." if pdf else "Text files can be at most 2 MB.")
     try:
         text = clean(read_file(file.filename or "", data))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=NO_PDF_TEXT if "no text" in str(exc) else BAD_FILE)
     except Exception:
         raise HTTPException(status_code=400, detail=BAD_FILE)
     if not text:
@@ -509,6 +606,7 @@ def read_upload(file: UploadFile = File(...), user: User = Depends(auth.current_
 @router.post("/api/text-audio")
 def create(text: str = Form(""), voice: str = Form("nara:shoon"), speed: float = Form(1.0), kind: str = Form("audio"),
            aspect: str = Form("9:16"), music: str = Form(""), music_volume: float = Form(0.18), title: str = Form(""),
+           tone: str = Form("standard"), look: str = Form(""), render: str = Form("device"),
            user: User = Depends(auth.current_user)):
     if S.maintenance():
         raise HTTPException(status_code=503, detail="We're temporarily not accepting new work. Please try again later.")
@@ -534,6 +632,14 @@ def create(text: str = Form(""), voice: str = Form("nara:shoon"), speed: float =
     speed = min(max(float(speed or 1.0), 0.8), 1.4)
     volume = min(max(float(music_volume or 0), 0.0), 1.0)
     title = " ".join((title or "").split())[:80]
+    tone = tone if tone in TONES else "standard"
+    render = "server" if render == "server" else "device"
+    try:   # the story video's look (background, subtitle colour / size / place), kept for the phone that draws it
+        import json
+        raw = json.loads(look) if look else {}
+        look_v = {k: raw[k] for k in ("bg", "color", "size", "pos", "box", "font") if k in raw and isinstance(raw[k], (str, int, float, bool))}
+    except Exception:
+        look_v = {}
     with Session() as s:
         busy = s.execute(select(TextAudio).where(TextAudio.user_id == user.id, TextAudio.status.in_(("queued", "running")))).scalars().first()
     if busy is not None:
@@ -542,7 +648,7 @@ def create(text: str = Form(""), voice: str = Form("nara:shoon"), speed: float =
     est = estimate_seconds(text, voice, speed)
     with admission_session() as s:
         u = s.get(User, user.id)
-        cost = cost_seconds(est, plans.plan_of(u))
+        cost = cost_seconds(est, plans.plan_of(u), kind)
         daily, monthly = plans.allowance_minutes(u)
         free = max(0.0, min(daily * 60 - used_seconds_today(s, user.id), monthly * 60 - used_seconds_month(s, user.id)))
         credit_part = max(0.0, cost - free)
@@ -553,8 +659,9 @@ def create(text: str = Form(""), voice: str = Form("nara:shoon"), speed: float =
                 raise HTTPException(status_code=402, detail=NOT_ENOUGH)
         s.add(TextAudio(id=tid, user_id=user.id, status="queued", stage="Queued", charged_seconds=cost - credit_part, credit_seconds=credit_part,
                         data={"kind": kind, "voice": voice, "speed": speed, "aspect": aspect, "music": music or None, "title": title,
+                              "tone": tone, "look": look_v,
                               "chars": len(text), "estimate": round(est, 1), "preview": text[:120]}))
     print(f"[text-audio {tid}] user {user.id}: {kind}, {len(text)} chars, {voice}, ~{est:.0f} s, {cost / 60:.1f} credits", flush=True)
-    _pool.submit(run, tid, text, voice, speed, kind, aspect, music or None, volume, title)
+    _pool.submit(run, tid, text, voice, speed, kind, aspect, music or None, volume, title, tone, render)
     with Session() as s:
         return _view(s.get(TextAudio, tid))

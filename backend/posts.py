@@ -29,6 +29,9 @@ admin_router = APIRouter(prefix="/api/admin/posts", dependencies=[Depends(requir
 router = APIRouter()
 
 
+PLACEMENTS = ("create", "tools", "both")
+
+
 def _aware(dt):
     return None if dt is None else (dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt)
 
@@ -51,7 +54,7 @@ def image_url(name):
 
 def row(p: Post, now=None) -> dict:
     return {"id": p.id, "title": p.title, "body": p.body or "", "link_url": p.link_url or "", "image_url": image_url(p.image_file),
-            "status": p.status, "state": state(p, now), "starts_at": _iso(p.starts_at), "ends_at": _iso(p.ends_at),
+            "status": p.status, "state": state(p, now), "placement": p.placement or "create", "starts_at": _iso(p.starts_at), "ends_at": _iso(p.ends_at),
             "created_by": p.created_by, "created_at": _iso(p.created_at), "updated_at": _iso(p.updated_at)}
 
 
@@ -115,35 +118,39 @@ def list_posts(page: int = 1, per_page: int = 25):
 
 @admin_router.post("")
 def create_post(title: str = Form(...), body: str = Form(""), link_url: str = Form(""), status: str = Form("draft"),
-                starts_at: str = Form(""), ends_at: str = Form(""), image: UploadFile | None = File(None), admin: User = Depends(require_admin)):
+                starts_at: str = Form(""), ends_at: str = Form(""), placement: str = Form("create"), image: UploadFile | None = File(None),
+                admin: User = Depends(require_admin)):
     title, body, link_url = _clean(title, body, link_url, status)
-    p = Post(title=title, body=body, link_url=link_url, status=status, starts_at=_time(starts_at, "Start"), ends_at=_time(ends_at, "End"), created_by=admin.email)
+    placement = placement if placement in PLACEMENTS else "create"
+    p = Post(title=title, body=body, link_url=link_url, status=status, placement=placement, starts_at=_time(starts_at, "Start"), ends_at=_time(ends_at, "End"), created_by=admin.email)
     _check(status, p.starts_at, p.ends_at, image is not None)
     p.image_file = _save_image(image) if image is not None else None
     with Session() as s:
         s.add(p)
         s.flush()
-        _audit(s, admin, "post.create", "post", p.id, p.title, {"status": p.status, "starts_at": _iso(p.starts_at), "ends_at": _iso(p.ends_at)})
+        _audit(s, admin, "post.create", "post", p.id, p.title, {"status": p.status, "placement": p.placement, "starts_at": _iso(p.starts_at), "ends_at": _iso(p.ends_at)})
         s.commit()
         return row(p)
 
 
 @admin_router.post("/{post_id}")
 def update_post(post_id: int, title: str = Form(...), body: str = Form(""), link_url: str = Form(""), status: str = Form("draft"),
-                starts_at: str = Form(""), ends_at: str = Form(""), image: UploadFile | None = File(None), admin: User = Depends(require_admin)):
+                starts_at: str = Form(""), ends_at: str = Form(""), placement: str = Form("create"), image: UploadFile | None = File(None),
+                admin: User = Depends(require_admin)):
     title, body, link_url = _clean(title, body, link_url, status)
+    placement = placement if placement in PLACEMENTS else "create"
     start, end = _time(starts_at, "Start"), _time(ends_at, "End")
     with Session() as s:
         p = s.get(Post, post_id)
         if p is None:
             raise HTTPException(status_code=404, detail="Unknown post.")
-        before = {"title": p.title, "body": p.body or "", "link_url": p.link_url or "", "status": p.status, "starts_at": _iso(p.starts_at), "ends_at": _iso(p.ends_at)}
-        p.title, p.body, p.link_url, p.status, p.starts_at, p.ends_at = title, body, link_url, status, start, end
+        before = {"title": p.title, "body": p.body or "", "link_url": p.link_url or "", "status": p.status, "placement": p.placement or "create", "starts_at": _iso(p.starts_at), "ends_at": _iso(p.ends_at)}
+        p.title, p.body, p.link_url, p.status, p.starts_at, p.ends_at, p.placement = title, body, link_url, status, start, end, placement
         _check(status, start, end, bool(p.image_file) or image is not None)
         old = None
         if image is not None:
             old, p.image_file = p.image_file, _save_image(image)
-        after = {"title": p.title, "body": p.body or "", "link_url": p.link_url or "", "status": p.status, "starts_at": _iso(p.starts_at), "ends_at": _iso(p.ends_at)}
+        after = {"title": p.title, "body": p.body or "", "link_url": p.link_url or "", "status": p.status, "placement": p.placement or "create", "starts_at": _iso(p.starts_at), "ends_at": _iso(p.ends_at)}
         changed = {k: {"from": before[k], "to": after[k]} for k in after if before[k] != after[k]}
         if image is not None:
             changed["image"] = {"from": bool(old), "to": True}
@@ -170,12 +177,12 @@ def delete_post(post_id: int, admin: User = Depends(require_admin)):
 
 
 @router.get("/api/posts")
-def live_posts(user: User = Depends(auth.current_user)):
-    """The banners to show right now (newest start first)."""
+def live_posts(place: str = "create", user: User = Depends(auth.current_user)):
+    """The banners to show right now on one page (place = create | tools; a post placed `both` shows on each), newest start first."""
     now = utcnow()
     with Session() as s:
         rows = s.execute(select(Post).where(Post.status == "published").order_by(Post.id.desc()).limit(200)).scalars().all()
-        live = [p for p in rows if state(p, now) == "live" and p.image_file]
+        live = [p for p in rows if state(p, now) == "live" and p.image_file and (p.placement or "create") in (place, "both")]
         live.sort(key=lambda p: (_aware(p.starts_at) or _aware(p.created_at) or now, p.id), reverse=True)
         return {"posts": [{"id": p.id, "link_url": p.link_url or "", "image_url": image_url(p.image_file)} for p in live[:MAX_SHOWN]]}   # the picture only: title / text are the admin's notes
 

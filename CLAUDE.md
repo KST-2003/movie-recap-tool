@@ -815,6 +815,24 @@ test users can sign in). Test: `test_google_login.py` (24 checks, Google faked),
   chips is gone (it left a gap under the phone top bar).
 - "Render on my device (faster)" lost its "beta"; Story recap lost its Beta tag.
 
+### Text to Audio v2: PDF, tones, free audio, story video drawn on the phone; banners on Studio Tools (owner, 2026-12-08)
+- **PDF**: `.pdf` files are read with `pypdf` (new requirement, pure Python, <= 15 MB, first 300 pages); a scanned picture PDF answers "no text we can
+  read, paste the text". **Tones** (`text_audio.TONES`): standard, storytelling, drama, horror, comedy = ffmpeg effects on the Nara voice (pace, pitch,
+  echo; Nara itself has no emotions), cue times scaled, real length read back. NOT listened to by ear yet.
+- **Audio is free** (`credit_rate(plan, kind)` = 0 for audio); the **story video costs** admin Credit prices `text_audio` / `free_text_audio`.
+- **Story video is drawn on the user's device** (`render=device`, default; `render=server` keeps the old ffmpeg path for tests): the server makes
+  only `tta_<id>_sound.m4a` (voice + music, AAC) + `data.cues` + `data.look`; `frontend/src/storyRender.js` draws background + title + subtitles
+  (Mediabunny, H.264 + the server's AAC packets copied) and the user saves it (Photos in the app). The same drawing code runs the live preview in
+  `TextToAudio.jsx` (`StoryPreview`). Look = `{bg, color, size 0.6-1.8, pos top|middle|bottom, box, font}`. Backgrounds: code animations
+  (`ANIMATIONS`: recat, stars, aurora, waves, bubbles, fog) or loop videos `backend/story_loops/<id>.mp4` (+ .jpg poster; NOT in git, copied with
+  the backend) made from `docs/*loop*.mp4` by `python prepare_loops.py` (720p, no sound, key frame every second); names in `text_audio.LOOP_NAMES`;
+  served open at `/api/story-loops/<name>` (safe names only). The video exists only on the phone (not kept on the server; re-draw from the result card).
+  Checked in headless Chrome (M2): 6 s story = 0.6-2.2 s, recat / stars 16:9 / full-moon loop all correct. NOT tried on a real phone.
+- **Banners**: `posts.placement` = create | tools | both (auto-migrated, old posts = create); admin Posts form "Where users see it"; `GET /api/posts?place=`;
+  the Studio Tools banner shows our 3 slides then the admin's tools posts (ads / offers).
+- Tool card pictures have their fade baked into the image (no CSS mask, no cut-off edges); Profile Telegram button reads "Telegram".
+Test: `test_text_audio.py` (PDF, free audio, device story video, look, tones, loop file names), `test_posts.py`.
+
 ### Sign in with Apple + "Contact admin" Telegram link (owner, 2026-12-07, BUILT)
 - **Why Apple:** App Store rule 4.8: an iPhone app that offers Google sign-in must also offer Sign in with Apple (a review can reject build 5+ without it).
 - **Server** `backend/apple_login.py` + `POST /api/auth/apple` (same body / rules / answer as `/api/auth/google`): identity token checked with PyJWT against
@@ -1588,6 +1606,7 @@ Owner: background upload means users leave the app, so the progress must be visi
 
 ## 8. Changelog
 
+- 2026-12-08: Text to Audio reads PDF, voice tones, audio free, story video drawn on the phone (colours / size / place in a live preview, code animations + loop video backgrounds); admin banners for the Studio Tools page; Telegram label; tool pictures no longer cut off.
 - 2026-12-08: back swipe: Android back gesture and an iPhone left-edge swipe (app only, JS, OTA) go back inside a page first (an open Studio Tools tool -> the grid, preset editor closes; `backStack.js useBack`), then to Create / the previous step.
 
 - 2026-12-08: live progress fixes (stuck / false failed card, Android card like iPhone with stage icons, short video names, one Library row per server-finished device video, shrink progress, device render off by default in the phone app); Android 1.1.3 (6), iOS build 6.

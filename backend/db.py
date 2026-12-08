@@ -209,6 +209,7 @@ class Post(Base):
     link_url = Column(String(500))
     image_file = Column(String(200))                   # file name inside DATA_DIR/posts
     status = Column(String(12), default="draft", index=True, nullable=False)   # draft | published | off
+    placement = Column(String(12), default="create", nullable=False)   # where users see it: create | tools | both (2026-12-08)
     starts_at = Column(DateTime(timezone=True))        # shown from (empty = at once)
     ends_at = Column(DateTime(timezone=True))          # shown until (empty = until turned off)
     created_by = Column(String(255))
@@ -471,6 +472,10 @@ for _col, _ddl in (("long_id", "long_id VARCHAR(32)"), ("title", "title VARCHAR(
     if _col not in _la_cols:
         with engine.begin() as _conn:
             _conn.execute(text(f"ALTER TABLE live_activities ADD COLUMN {_ddl}"))
+
+if "placement" not in {c["name"] for c in inspect(engine).get_columns("posts")}:
+    with engine.begin() as _conn:
+        _conn.execute(text("ALTER TABLE posts ADD COLUMN placement VARCHAR(12) NOT NULL DEFAULT 'create'"))
 
 _COLUMNS = {"status", "stage", "progress", "error"}
 
