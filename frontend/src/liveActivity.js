@@ -7,6 +7,7 @@
 // without the plugin (older store builds that got this bundle by OTA), Android and the website do nothing.
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import axios from 'axios';
+import { videoTitle } from './videoTitle.js';
 
 const PLATFORM = Capacitor.getPlatform?.() || 'web';
 const native = () => !!Capacitor.isNativePlatform?.();
@@ -45,10 +46,7 @@ async function listen() {
 }
 
 const lang = () => (localStorage.getItem('lang') === 'my' ? 'my' : 'en');
-const short = (name) => {
-  const base = String(name || '').replace(/\.[a-z0-9]{2,4}$/i, '').trim();
-  return (base.length > 34 ? `${base.slice(0, 33)}…` : base) || (lang() === 'my' ? 'သင့်ဗီဒီယို' : 'Your video');
-};
+const short = (name) => videoTitle(name, { lang: lang() });
 
 // Called once when a logged-in account is shown: finds a card that is still on the lock screen (app was closed while a video was made).
 export async function initLiveActivity(base) {
@@ -57,8 +55,27 @@ export async function initLiveActivity(base) {
   await listen();
   try {
     const c = await LAP().current();
-    if (c?.activityId && !current) current = { activityId: c.activityId };
+    if (c?.activityId && !current) current = { activityId: c.activityId, restored: true };
   } catch { /* ignore */ }
+  laSync();
+}
+
+// The app came back (opened again, or back from the background) and is not following a video itself: ask the server what the card should
+// show and fix it (owner, 2026-12-08: an Android card stayed on "Recording the voice-over" after the video was done).
+export async function laSync() {
+  if (!current?.restored || !LAP()) return;
+  const { activityId } = current;
+  let r;
+  try { ({ data: r } = await axios.post(`${apiBase}/api/live-activity/state`, { activity_id: activityId })); } catch { return; }
+  if (current?.activityId !== activityId || r?.pending) return;
+  const phase = r?.state?.phase;
+  if (!r?.state || ['done', 'failed', 'cancelled'].includes(phase)) {
+    current = null;
+    const state = r?.state || { phase: 'cancelled', progress: 0, step: 'failed' };
+    try { await LAP().end({ activityId, state, dismissAfter: phase === 'done' ? 15 * 60 : phase === 'failed' ? 10 * 60 : 0 }); } catch { /* ignore */ }
+    return;
+  }
+  try { await LAP().update({ activityId, state: r.state }); } catch { /* ignore */ }
 }
 
 // A video starts. uploadId = the X-Upload-Id of a background upload (the server links it to the job when it arrives); jobId = an editor
@@ -71,7 +88,7 @@ export async function laStart({ title, kind = 'recap', uploadId = null, jobId = 
     const state = jobId ? { phase: 'queued', progress: 0.02, step: 'queue' } : { phase: 'uploading', progress: 0.01, step: 'upload' };
     const r = await LAP().start({ title: t, lang: lang(), kind, state });
     if (!r?.started) return null;
-    current = { activityId: r.activityId, uploadId, jobId, longId };
+    current = { activityId: r.activityId, uploadId, jobId, longId, restored: false };
     lastSent = { at: Date.now(), key: '' };
     const token = androidToken();
     register({ activity_id: r.activityId, env: token ? 'fcm' : r.env, token: token || undefined, lang: lang(), title: t, kind,
@@ -84,6 +101,7 @@ export async function laStart({ title, kind = 'recap', uploadId = null, jobId = 
 export function laFollowJob(jobId) {
   if (!current || !jobId || current.jobId === jobId || current.longId) return;
   current.jobId = jobId;
+  current.restored = false;
   register({ activity_id: current.activityId, job_id: jobId, upload_id: current.uploadId || null, lang: lang() });
 }
 
@@ -118,12 +136,13 @@ export async function laEnd(phase = 'done') {
 export const laActive = () => !!current;
 
 // The app's progress (App.jsx) -> card state. Same steps as the server (backend/live_activity.py _step).
-export function stateFromProgress({ uploadPct = null, pct = 0, device = false, deviceJob = false, queued = false, queuePos = null, etaSeconds = null, long = null }) {
+export function stateFromProgress({ uploadPct = null, prep = null, pct = 0, device = false, deviceJob = false, queued = false, queuePos = null, etaSeconds = null, long = null }) {
   if (long) {   // Pro Long video: one bar over all parts (App.jsx runLongVideo sets progress.long)
     const base = { parts: long.parts, part: Math.max(1, Math.min(long.parts, long.part || 1)) };
     if (long.uploading) return { phase: 'uploading', progress: Math.max(0.01, Math.min(0.2, pct / 100)), step: 'upload', ...base };
     return { phase: 'working', progress: Math.max(0.03, Math.min(0.99, pct / 100)), step: long.joining ? 'join' : 'parts', ...base };
   }
+  if (prep !== null && prep !== undefined) return { phase: 'uploading', progress: Math.max(0.01, prep / 100), step: 'prepare' };   // cut / shrink on the phone
   if (uploadPct !== null && uploadPct < 100) return { phase: 'uploading', progress: Math.max(0.01, uploadPct / 100), step: 'upload' };
   if (queued) return { phase: 'queued', progress: 0.02, step: 'queue', ...(queuePos ? { queuePos } : {}) };
   const share = deviceJob ? 0.7 : 1;

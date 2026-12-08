@@ -1113,6 +1113,38 @@ Not built: music in the preset builder / editor, ducking under the voice, more t
 - **No native build needed:** the web bundle only uses plugins through `Capacitor.isPluginAvailable` checks; store builds without the
   uploader plugin upload the parts in the page.
 
+### Live progress fixes after the first Android run (2026-12-08, from `Recat-video-generation-issues-2026-12-08.md`)
+- **Stuck / wrong card (issues 2, 3, 8):** the app and the server both draw the card, and Firebase messages can arrive late, out of order, and with a
+  server clock that is not the phone's. Android now ignores a server message older than the last server message (`push_at`), and once a final
+  state (ready / failed) is shown only another final state may replace it until the app starts a new card (`final`). App updates are never
+  compared by time. Any card nobody moves goes away by itself (`setTimeoutAfter`: 45 min while working, 2 h on "open Recat", 4 h when ready).
+  The app no longer ends the card as "failed" when one status check fails: `followJob` keeps asking through network drops / server restarts
+  (5xx, 429, no answer) for ~5 min, then says "We lost contact with the server. Your video is still being made" and leaves the card to the
+  server. When the app is opened again and is not following a video it asks `POST /api/live-activity/state {activity_id}` (`{state, title, kind}` |
+  `{pending}` | `{ended}`) and puts the card right (`liveActivity.laSync`, also on every return from the background).
+- **Android card = the iPhone card (issue 1, owner):** our own card on EVERY Android version (the Android 16 system progress style with its grey
+  squares is gone, and with it the status-bar % chip): glow background, cat with a done / failed badge, two-colour RECAT STUDIO, title, bar, and an
+  ICON per stage (upload, translate, voice, render: done = gradient chip, now = white chip, later = faint) + time left. iPhone's stage dots became
+  the same icons (SF Symbols). Android's own notification header stays above the card. The uploader's finished "Uploading your video -
+  Completed" notice is removed as soon as the card moves past uploading (issue 12).
+- **Card from the start (issue 9):** the card starts before the on-device cut / shrink, also on Android with background upload (step `prepare`,
+  "Getting the video ready").
+- **Short names (issue 5):** `videoTitle.js` / `main.nice_title`: a phone id ("8943878b-334c-..."), a camera name ("VID_2026...") or the old
+  `recat_<time>_` cache prefix becomes "Video 8 Dec 16:48" (Myanmar time; ဗီဒီယို in the Burmese card); real names keep their words (max 40).
+  The app sends `video_title` with the upload; the server also cleans old names when it lists them (Library, job view).
+- **Library (issue 7):** a device video finished by the server is ONE row (the copy is hidden, `finished_by` / `finished_status` on the original):
+  "being finished now" while it runs, then Open opens the copy; "Get my video" is no longer offered twice. Tapping it says it has started and
+  starts a card.
+- **Progress panel (issues 6, 11):** the shrink step has its own row ("Getting your video ready") and the bar fills with its percent; "Uploading" is
+  not ticked before the upload.
+- **Render on my device is OFF by default in the phone app** (issue 10; still on by default on the website): it needs the screen kept open.
+- **Not changed (issue 4, slow shrink):** the phone decodes and re-encodes the whole video to 720p; ~6.5 min for a 4.4-min high-resolution clip.
+  Options for the owner: allow bigger uploads from the phone app's background uploader (no shrink), or shrink to a lower size.
+- Native parts need new store builds: **Android 1.1.3 (versionCode 6), iOS build 6**. The JS parts (sync, retries, names, early card, Library) go by
+  OTA and work with the old native card. Tests: `test_live_fixes.py`, `src/videoTitle.test.js`. Android card NOT yet seen on a phone (compiled
+  only); iPhone card checked in the simulator (both languages); Dynamic Island compact view not seen (ring smaller with room on both sides,
+  brighter empty part, percent shown also while the phone draws).
+
 ## 7. Conventions
 - Work on feature branches; commit messages end with the Co-Authored-By line.
 - Backend changes need a uvicorn restart (we do not run `--reload`).
@@ -1555,6 +1587,8 @@ Owner: background upload means users leave the app, so the progress must be visi
 - Tests: `test_live_activity.py` (30 checks: JWT signs + verifies, payload shapes, linking an upload, throttling, steps, end + alert, device renders, wrong environment, dead tokens, ownership), `src/liveActivity.test.js`. iOS: Debug simulator build + demo card in the Dynamic Island + lock-screen snapshots seen. NOT verified: a real iPhone end to end (token -> server push -> card moving with the app closed), Apple's push budget under real use, Burmese wording.
 
 ## 8. Changelog
+
+- 2026-12-08: live progress fixes (stuck / false failed card, Android card like iPhone with stage icons, short video names, one Library row per server-finished device video, shrink progress, device render off by default in the phone app); Android 1.1.3 (6), iOS build 6.
 
 - 2026-12-08 (branch `feature/android-foreground-push`): Android now shows announcement pushes while the app is open (`live/RecatForegroundNotifier.java`, called by `RecatMessagingService`; iPhone already did via `presentationOptions`). Native code: needs a new APK / Play release (not OTA).
 - 2026-12-07: the Free plan is SHOWN as "Standard" (Profile plan badge + plan cards, account box); the plan id stays `free` everywhere else.

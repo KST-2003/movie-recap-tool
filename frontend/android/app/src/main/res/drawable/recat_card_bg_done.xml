@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the ready card: popcorn glow bottom-right instead of blush -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:angle="315" android:startColor="#1C0B38" android:centerColor="#2B1252" android:endColor="#3A1A6E" />
+            <corners android:radius="20dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:type="radial" android:gradientRadius="160dp" android:centerX="0.08" android:centerY="0.1"
+                android:startColor="#668B5CF6" android:endColor="#008B5CF6" />
+            <corners android:radius="20dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:type="radial" android:gradientRadius="150dp" android:centerX="0.95" android:centerY="0.95"
+                android:startColor="#4DFFD976" android:endColor="#00FFD976" />
+            <corners android:radius="20dp" />
+        </shape>
+    </item>
+</layer-list>

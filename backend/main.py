@@ -15,7 +15,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from datetime import timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import case, delete, func, select, update
 
@@ -987,12 +987,30 @@ def upload_result(upload_id: str, user: User = Depends(auth.current_user)):
     return {"pending": True}
 
 
+_ID_LIKE = re.compile(r"^(?:[0-9a-f]{8}(?:-?[0-9a-f]{4}){3}-?[0-9a-f]{12}.*|[0-9a-f_-]{20,}|\d{6,}|(?:vid|img|mov|video|pxl|screen[_ ]?recording|rpreplay[_ -]?final)[_ -]?[\d_ -]{4,}.*|(?:document|msf|primary|raw)[:%].*)$", re.I)
+
+
+def nice_title(name: str, when=None) -> str:
+    """A short name for Library and the progress notification (owner, 2026-12-08). Phones often give a document id
+    ("8943878b-334c-4e4e-...") or a camera name ("VID_20261208_164812"), and the background upload added "recat_<time>_":
+    those become "Video 8 Dec 16:48" (Myanmar time); a real name keeps its words, without the extension, at most 40 characters."""
+    base = os.path.basename(str(name or "")).strip()
+    base = re.sub(r"^recat_\d+_", "", base)
+    base = re.sub(r"\.[A-Za-z0-9]{2,4}$", "", base).strip(" ._-")
+    words = re.sub(r"[_]+", " ", base).strip()
+    if not words or _ID_LIKE.match(base) or _ID_LIKE.match(words):
+        t = (when or datetime.now(timezone.utc)) + timedelta(hours=6, minutes=30)
+        return f"Video {t.day} {t.strftime('%b')} {t.strftime('%H:%M')}"
+    return words if len(words) <= 40 else words[:39].rstrip() + "…"
+
+
 @app.post("/api/jobs")
 def create_job(
     request: Request,
     user: User = Depends(auth.current_user),
     video_file: UploadFile = File(None),
     link_title: str = Form(""),           # the post's title, shown in "My videos"
+    video_title: str = Form(""),          # short name the app made from the file name (nice_title rules), shown in Library + notifications
     link_id: str = Form(""),              # instead of a file: a video fetched from a RedNote / YouTube / TikTok link (POST /api/link/fetch)
     custom_logo: UploadFile = File(None),
     voice_type: str = Form("su"),
@@ -1132,7 +1150,7 @@ def create_job(
               "device_render": device_render, "resolution": resolution, "aspect": aspect, "fit_mode": fit_mode, "pan_x": pan_x, "pan_y": pan_y,
               "zoom": round(min(max(zoom, 1.0), 2.0), 3), "auto_zoom": bool(auto_zoom), "border": round(min(max(border, 0.0), 0.08), 4),
               "border_color": border_color if re.fullmatch(r"#[0-9a-fA-F]{6}", border_color or "") else "#ffffff",
-              "filename": (os.path.basename(video_file.filename or "") if video_file else (link_title.strip() or "Video from a link"))[:120],
+              "filename": nice_title(video_title or (os.path.basename(video_file.filename or "") if video_file else (link_title.strip() or "Video from a link"))),
               "from_link": bool(linked and not video_file), "plan": plan, "gpu_voice": bool(use_gpu_voice),
               "voice_clone": voxcpm_tts.is_clone(voice_type),   # shown in "My videos"
               **({"story_minutes": round(story_minutes, 1)} if mode == "story" else {})}
@@ -1376,7 +1394,9 @@ _ADMIN_ONLY = ("result", "started_at", "run_seconds", "error_detail", "log", "st
 
 
 def _job_view(job: Job) -> dict:
+    created = job.created_at if (job.created_at is None or job.created_at.tzinfo) else job.created_at.replace(tzinfo=timezone.utc)
     view = {"id": job.id, "status": job.status, "stage": job.stage, "progress": job.progress,
+            "title": nice_title((job.params or {}).get("filename") or "", created),
             "error": friendly_error(job.error) if job.status == "error" else job.error,
             **{k: v for k, v in (job.data or {}).items() if k not in _ADMIN_ONLY}}
     if job.status == "queued":
@@ -1426,7 +1446,8 @@ def _history_row(job: Job) -> dict:
     finished = job.finished_at or job.created_at
     finished = finished if finished.tzinfo else finished.replace(tzinfo=timezone.utc)
     kind = "edit" if params.get("edit") else ("subtitles" if params.get("output") == "subtitles" else params.get("mode", "recap"))
-    return {"id": job.id, "status": job.status, "title": params.get("filename") or "", "kind": kind, "aspect": params.get("aspect", "original"),
+    created = job.created_at if job.created_at.tzinfo else job.created_at.replace(tzinfo=timezone.utc)
+    return {"id": job.id, "status": job.status, "title": nice_title(params.get("filename") or "", created), "kind": kind, "aspect": params.get("aspect", "original"),
             "minutes": round(float(project.get("source_duration") or (job.charged_seconds or 0)) / 60, 1),
             "created_at": (job.created_at if job.created_at.tzinfo else job.created_at.replace(tzinfo=timezone.utc)).isoformat(), "video_available": video_ok,
             "can_edit": bool(video_ok and project and storage.source_exists(job.input_key)),
@@ -1444,9 +1465,26 @@ def my_videos(page: int = 1, per_page: int = 20, user: User = Depends(auth.curre
         jobs = s.execute(select(Job).where(Job.user_id == user.id).order_by(Job.created_at.desc()).limit(1000)).scalars().all()
     jobs = [j for j in jobs if not (j.data or {}).get("user_deleted") and j.status != "cancelled"]   # a cancelled video has nothing to show
     jobs = [j for j in jobs if owns(j, user)]   # trial (shared) login: this device's videos only
+    # A device video the phone never drew is finished by the server as a free copy (rerender `fallback`): the list shows ONE row, the
+    # original, which opens the copy (owner, 2026-12-08: "Get my video" stayed after the copy was done and would start another render).
+    copies = {}
+    for j in jobs:
+        src = (j.params or {}).get("fallback_source")
+        if src and src not in copies:   # newest first
+            copies[src] = j
+    jobs = [j for j in jobs if not ((j.params or {}).get("fallback_source") in {x.id for x in jobs})]
+    items = []
+    for j in jobs[(page - 1) * per_page: page * per_page]:
+        row = _history_row(j)
+        copy = copies.get(j.id)
+        if copy is not None:
+            c = _history_row(copy)
+            row.update(finished_by=copy.id, finished_status=copy.status, video_available=c["video_available"] or row["video_available"],
+                       can_edit=c["can_edit"], expires_at=c["expires_at"] or row["expires_at"])
+        items.append(row)
     return {"total": len(jobs), "page": page, "per_page": per_page,
             "keep_result_days": runtime_settings.keep_result_days(), "keep_source_days": runtime_settings.keep_source_days(),
-            "items": [_history_row(j) for j in jobs[(page - 1) * per_page: page * per_page]]}
+            "items": items}
 
 
 @app.delete("/api/jobs/{job_id}")

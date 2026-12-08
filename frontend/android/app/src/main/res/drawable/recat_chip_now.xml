@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the stage running now: white disc with a lavender glow ring -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape android:shape="oval"><solid android:color="#4DC4A6FF" /></shape></item>
+    <item android:bottom="2dp" android:left="2dp" android:right="2dp" android:top="2dp"><shape android:shape="oval"><solid android:color="#FFFFFFFF" /></shape></item>
+</layer-list>

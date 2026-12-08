@@ -537,3 +537,28 @@ def end(body: End, user: User = Depends(auth.current_user)):
             row.ended_at = utcnow()
             s.commit()
     return {"ok": True}
+
+
+@router.post("/api/live-activity/state")
+def card_state(body: End, user: User = Depends(auth.current_user)):
+    """What the card should show now (owner, 2026-12-08: an Android card stayed on "Recording the voice-over" after the video was done).
+    The app asks when it is opened again and fixes the card: {"state", "title", "kind"} for the job / Long video it follows,
+    {"pending": true} while a background upload has not arrived yet, {"ended": true} when nothing is followed (the app removes the card)."""
+    aid = _clean(body.activity_id, 100)
+    from db import LongVideo
+    with Session() as s:
+        row = s.execute(select(LiveActivity).where(LiveActivity.activity_id == aid)).scalar_one_or_none() if aid else None
+        if row is None or row.user_id != user.id:
+            return {"ended": True}
+        out = {"title": row.title or "", "kind": row.kind or "recap"}
+        if row.long_id:
+            lv = s.get(LongVideo, row.long_id)
+            return {**out, "state": long_state(s, lv)} if lv is not None else {"ended": True}
+        if row.job_id:
+            job = s.get(Job, row.job_id)
+            return {**out, "state": state_for(s, job)} if job is not None else {"ended": True}
+        if row.upload_id and row.ended_at is None and row.updated_at:
+            at = row.updated_at if row.updated_at.tzinfo else row.updated_at.replace(tzinfo=timezone.utc)
+            if (utcnow() - at).total_seconds() < 2 * 86400:
+                return {**out, "pending": True}
+        return {"ended": True}

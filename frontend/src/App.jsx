@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { bgUploadAvailable, cancelBgUpload, cleanLongPartWhenDone, cleanLongParts, clearPendingBgUpload, initBgUploads, rememberLongPart, isNative, nativeDeviceId, pendingBgUpload, removeBgUploadFiles, saveToDevice, saveVideoToPhotos, startBgUpload, waitBgUpload, newUploadId } from './native.js';
-import { initLiveActivity, laActive, laAndroid, laEnd, laFollowJob, laStart, laUpdate, stateFromProgress } from './liveActivity.js';
+import { initLiveActivity, laActive, laEnd, laFollowJob, laStart, laSync, laUpdate, stateFromProgress } from './liveActivity.js';
+import { videoTitle } from './videoTitle.js';
 import axios from 'axios';
 import Editor from './Editor.jsx';
 import Mascot from './Mascot.jsx';
@@ -251,7 +252,8 @@ const mmss = (t) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 // What is done, what is running now, what is left, so a long job never looks stuck.
 function ProcessingPanel({ upload, progress, elapsed, subsOnly, deviceJob }) {
   const { tr, trs } = useI18n();
-  const uploading = upload !== null && upload < 100;
+  const preparing = progress.prep != null;                  // cutting / shrinking on this device, before any upload
+  const uploading = preparing || (upload !== null && upload < 100);
   const onDevice = !!progress.device;                       // the server part is finished, this device is drawing the picture
   const pct = uploading ? -1 : onDevice ? 100 : progress.pct;   // every server step stays ticked while the device works
   const steps = deviceJob ? [...STEPS.slice(0, -1), { ...STEPS[STEPS.length - 1], label: 'Preparing the sound' }] : STEPS;
@@ -278,8 +280,8 @@ function ProcessingPanel({ upload, progress, elapsed, subsOnly, deviceJob }) {
                 done ? 'bg-emerald-500 text-white animate-pop' : active ? 'border-2 border-violet-400 border-t-transparent animate-spin' : 'border border-violet-300'
               }`}>{done ? '✓' : ''}</span>
               <span className={done ? 'text-ink-soft' : active ? 'text-ink' : 'text-ink-faint'}>
-                {tr(st.label)}
-                {active && <span className="block text-violet-600">{i === 0 ? `${upload}%` : trs(progress.stage)}</span>}
+                {tr(i === 0 && preparing ? 'Getting your video ready' : st.label)}
+                {active && <span className="block text-violet-600">{i === 0 ? (preparing ? trs(progress.stage) : `${upload}%`) : trs(progress.stage)}</span>}
               </span>
             </li>
           );
@@ -516,7 +518,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   const [logoOnTop, setLogoOnTop] = useState(false);   // layer order: logo over the subtitle (default: subtitle over the logo)
   const [captionStyle, setCaptionStyle] = useState({ ...DEFAULT_CAPTION_STYLE });   // subtitle look chosen BEFORE generating
   const [deviceCap, setDeviceCap] = useState(null);     // can this phone/browser draw the video itself? (WebCodecs + WebGL + speed test)
-  const [useDevice, setUseDevice] = useState(true);      // on by default; only shown / sent when this device passes the capability test. "Render on my device (faster, beta)"
+  const [useDevice, setUseDevice] = useState(!isNative);   // on by default on the website; OFF in the phone app (owner, 2026-12-08: it needs the screen kept open, while the app now uploads and works in the background); only shown / sent when this device passes the capability test. "Render on my device (faster, beta)"
   const [queue, setQueue] = useState(null);              // server queue: { busy, wait_seconds, premium_busy }
   const [srcSeconds, setSrcSeconds] = useState(null);    // length of the chosen video (read in the browser): the High-quality busy check uses it
   const lastDevice = useRef(false);                      // the shown result was drawn on this device (re-renders then do the same)
@@ -662,10 +664,16 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
 
   // UI Processing & Result State
   const [loading, setLoading] = useState(false);
+  // back in the app while it is not following a video itself: put the lock screen card / notification right (liveActivity.js laSync)
+  useEffect(() => {
+    const on = () => { if (!document.hidden && !loading) laSync(); };
+    document.addEventListener('visibilitychange', on);
+    return () => document.removeEventListener('visibilitychange', on);
+  }, [loading]);
   // the iPhone lock screen / Dynamic Island card follows the same progress while the app is open (liveActivity.js; the server pushes it otherwise)
   useEffect(() => {
     if (!loading || !laActive()) return;
-    laUpdate(stateFromProgress({ uploadPct: upload, pct: progress.pct || 0, device: !!progress.device, deviceJob, queued: !!progress.queued,
+    laUpdate(stateFromProgress({ uploadPct: upload, prep: progress.prep ?? null, pct: progress.pct || 0, device: !!progress.device, deviceJob, queued: !!progress.queued,
       queuePos: progress.queuePos, etaSeconds: progress.eta, long: progress.long || null }));
   }, [loading, upload, progress, deviceJob]);   // eslint-disable-line react-hooks/exhaustive-deps
   // High quality is full right now for a video this long (same rule as the upload's check) and Standard exists: that card is
@@ -800,7 +808,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     setCaptionStyle({ ...DEFAULT_CAPTION_STYLE });
     setVoiceQuality(standardOk ? 'standard' : 'premium'); setVoiceGender('female'); setVoiceType(standardOk ? standardFor('female') : 'Kore'); setVoiceSet('a');
     setFilmMode('recap'); setStoryMinutes(2); setOutputKindRaw('dub'); setBgMode('separate'); setEmotionOn(true); setSoftMusic(false); setBgMusic(''); setBgMusicVolume(null);
-    setKeepBackground(false); setFitTranslation(true); setAllowVoiceSpeedup(true); setUseDevice(true); setTrimRange(null); setLongMode(false);
+    setKeepBackground(false); setFitTranslation(true); setAllowVoiceSpeedup(true); setUseDevice(!isNative); setTrimRange(null); setLongMode(false);
     setActivePreset('');
   };
   const doneWithVideo = () => { resetSettings(); startNewVideo(); };
@@ -923,7 +931,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
         const started = await finishBgUpload(pending);
         setUpload(null); setProgress({ pct: 0, stage: tr('Queued') });
         await followJob(started.job_id);
-      } catch (e) { laOutcome = e?.cancelled ? 'cancelled' : 'failed'; showError(e); } finally { if (laActive()) laEnd(laOutcome); setLoading(false); setUpload(null); refreshAccount(); setUsageKey((k) => k + 1); }
+      } catch (e) { laOutcome = e?.offline ? '' : e?.cancelled ? 'cancelled' : 'failed'; showError(e); } finally { if (laActive() && laOutcome) laEnd(laOutcome); setLoading(false); setUpload(null); refreshAccount(); setUsageKey((k) => k + 1); }
     })();
   }, [token]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1042,22 +1050,28 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     setTimeline([]);
     setProject(null);
 
+    // the lock screen card / progress notification starts now (owner, 2026-12-08: on Android it used to start only after the upload, so
+    // nothing showed while a big video was shrunk and sent); the background upload's id is made here so the server can link it to the job
+    const laTitle = videoTitle(videoFile?.name, { lang });
+    const earlyUploadId = !useLong && bgUploadAvailable() ? newUploadId() : null;
+    if (!useLong) await laStart({ title: laTitle, kind: filmMode, uploadId: earlyUploadId });
     // cut to the chosen part / shrink below the upload limit on this device first (nothing changes when the file already fits)
     let uploadFile = videoFile;
     if (!useLong && ((trimRange && needsTrim) || tooBigFile)) {
       try {
         setUpload(null);
-        setProgress({ pct: 0, stage: tr('Preparing the video on this device') });
+        setProgress({ pct: 0, prep: 0, stage: tr('Preparing the video on this device') });
         const { prepareVideo } = await import('./prepareUpload.js');
         uploadFile = await prepareVideo(videoFile, {
           start: needsTrim && trimRange ? trimRange.start : 0, end: needsTrim && trimRange ? trimRange.end : null,
           duration: srcSeconds, maxBytes: maxUploadMb * 1024 * 1024, cancelRef: prepareCancel,
-          onProgress: (stage, f) => setProgress({ pct: 0, stage: stage === 'shrink'
+          onProgress: (stage, f) => setProgress({ pct: 0, prep: Math.round(f * 100), stage: stage === 'shrink'
             ? tr('Making the video smaller on this device: {n}%', { n: Math.round(f * 100) })
             : tr('Cutting the chosen part: {n}%', { n: Math.round(f * 100) }) }),
         });
       } catch (error) {
         setLoading(false);
+        if (laActive()) laEnd(error.cancelled || cancelled.current ? 'cancelled' : 'failed');
         if (error.cancelled || cancelled.current) { showError({ cancelled: true }); return; }
         console.error('prepare failed', error);
         setErrorMessage(error.tooBig
@@ -1065,7 +1079,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
           : tr('This device could not cut the video. Please cut it in your gallery first, then choose it again.'));
         return;
       }
-      if (cancelled.current) { setLoading(false); showError({ cancelled: true }); return; }
+      if (cancelled.current) { setLoading(false); if (laActive()) laEnd('cancelled'); showError({ cancelled: true }); return; }
     }
 
     const formData = new FormData();
@@ -1074,6 +1088,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       formData.append('link_title', linkInfo.title);
     } else {
       formData.append('video_file', uploadFile);
+      formData.append('video_title', videoTitle(videoFile?.name, { lang: 'en' }));   // short name for Library (phones give ids as names)
     }
     if (customLogo) formData.append('custom_logo', customLogo);
     formData.append('voice_type', voiceType);
@@ -1132,9 +1147,8 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     try {
       if (useLong) { await runLongVideo(formData); return; }
       const bgUpload = bgUploadAvailable() && formData.has('video_file');
-      const uploadId = bgUpload ? newUploadId() : null;
-      const laTitle = uploadFile?.name || videoFile?.name;
-      if (!(bgUpload && laAndroid())) await laStart({ title: laTitle, kind: filmMode, uploadId });   // lock screen card / progress notification (liveActivity.js)
+      const uploadId = bgUpload ? (earlyUploadId || newUploadId()) : null;
+      if (!laActive()) await laStart({ title: laTitle, kind: filmMode, uploadId });   // lock screen card / progress notification (liveActivity.js)
       setUpload(0);
       setProgress({ pct: 0, stage: tr('Uploading') });
       const controller = new AbortController();
@@ -1158,13 +1172,14 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       }
       setUpload(null);
       setProgress({ pct: 0, stage: tr('Queued') });
-      if (!laActive()) await laStart({ title: laTitle, kind: filmMode, jobId: started.job_id });   // Android after a background upload
+      if (!laActive()) await laStart({ title: laTitle, kind: filmMode, jobId: started.job_id });
       await followJob(started.job_id);
     } catch (error) {
-      laOutcome = error?.cancelled || cancelled.current ? 'cancelled' : 'failed';
+      // lost contact with the server while it keeps working: the card stays and the server finishes it (never a false "failed")
+      laOutcome = error?.offline ? '' : error?.cancelled || cancelled.current ? 'cancelled' : 'failed';
       showError(error);
     } finally {
-      if (laActive()) laEnd(laOutcome);
+      if (laActive() && laOutcome) laEnd(laOutcome);
       setLoading(false);
       setUpload(null);
       refreshAccount();
@@ -1191,6 +1206,10 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     if (error.cancelled) {
       setErrorMessage('');
       setNotes(resultVideoUrl ? tr('Cancelled. Your previous video is unchanged.') : '');
+      return;
+    }
+    if (error.offline) {
+      setErrorMessage(tr('We lost contact with the server. Your video is still being made: you will find it in Library when it is ready.'));
       return;
     }
     console.error('Processing error:', error);
@@ -1286,14 +1305,26 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     activeJob.current = id;
     laFollowJob(id);
     const stopped = () => Object.assign(new Error('Cancelled'), { cancelled: true });
+    let misses = 0;
     if (cancelled.current) { if (sessionAlive.current) await cancelJob(); throw stopped(); } // Cancel was pressed while the job was being created
     do {
       await new Promise((resolve) => setTimeout(resolve, 1500));
       if (cancelled.current) throw stopped();
       const controller = new AbortController();
       pollAbort.current = controller;
-      try { ({ data: job } = await axios.get(`${API_BASE}/api/jobs/${id}`, { signal: controller.signal })); }
-      catch (error) { if (cancelled.current) throw stopped(); throw error; }
+      try { ({ data: job } = await axios.get(`${API_BASE}/api/jobs/${id}`, { signal: controller.signal })); misses = 0; }
+      catch (error) {
+        if (cancelled.current) throw stopped();
+        // a dropped connection, the app waking up, a server restart: keep asking (owner, 2026-12-08: one failed check showed an error
+        // while the server finished the video). Only a real answer (401/403/404) or ~5 minutes without any answer stops it.
+        const st = error.response?.status;
+        if (st && st < 500 && st !== 429) throw error;
+        if (++misses > 100) throw Object.assign(new Error('offline'), { offline: true });
+        if (pollAbort.current === controller) pollAbort.current = null;
+        await new Promise((resolve) => setTimeout(resolve, Math.min(10000, 1000 * misses)));
+        job = { status: 'running', progress: progress.pct || 0 };
+        continue;
+      }
       finally { if (pollAbort.current === controller) pollAbort.current = null; }
       if (!sessionAlive.current || cancelled.current) throw stopped();
       const waiting = job.status === 'queued' && job.queue_position
@@ -1370,9 +1401,18 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
         setView('create'); setErrorMessage(''); setNotes('');
         cancelled.current = false; activeJob.current = '';
         setLoading(true); setResultVideoUrl(''); setTimeline([]); setProject(null);
-        setProgress({ pct: 0, stage: tr('The server is finishing your video') });
+        setProgress({ pct: 0, queued: true, stage: tr('The server is finishing your video') });
+        setNotes(tr('Started: the server is finishing this video now, at no extra charge. You can leave the app: it will be in Library when ready.'));
         window.scrollTo?.({ top: 0 });
-        try { await followJob(await renderOnServer(id, result)); } catch (e) { showError(e); } finally { setLoading(false); refreshAccount(); setUsageKey((k) => k + 1); }
+        let laOutcome = 'done';
+        try {
+          const newId = await renderOnServer(id, result);
+          await laStart({ title: job.title || videoTitle(''), kind: 'recap', jobId: newId });   // lock screen card / progress notification for it too
+          await followJob(newId);
+        } catch (e) {
+          laOutcome = e?.offline ? '' : e?.cancelled ? 'cancelled' : 'failed';
+          showError(e);
+        } finally { if (laActive() && laOutcome) laEnd(laOutcome); setLoading(false); refreshAccount(); setUsageKey((k) => k + 1); }
         return;
       }
       if (!result || (result.expired && !local)) { setErrorMessage(tr('This result has expired. Please generate it again.')); setView('create'); return; }
@@ -2123,7 +2163,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
                     <Mascot className="h-24 w-24 shrink-0" />
                     <p className="text-sm font-medium text-ink">{upload !== null && upload < 100 ? tr('Uploading {n}%', { n: upload }) : trs(progress.stage) || tr('Working…')}</p>
                     <div className="w-40 h-2 shrink-0 bg-violet-100 rounded-full overflow-hidden">
-                      <div className="h-full rounded-full btn-candy animate-shimmer transition-all duration-700" style={{ width: `${upload !== null && upload < 100 ? upload : overallPct(progress, deviceJob)}%` }} />
+                      <div className="h-full rounded-full btn-candy animate-shimmer transition-all duration-700" style={{ width: `${upload !== null && upload < 100 ? upload : progress.prep != null ? progress.prep : overallPct(progress, deviceJob)}%` }} />
                     </div>
                     <button type="button" onClick={cancelJob} className="mt-1 px-4 py-1.5 shrink-0 rounded-full bg-white border border-violet-200 hover:bg-rose-100 hover:border-rose-200 text-sm font-medium">
                       {tr('Cancel')}

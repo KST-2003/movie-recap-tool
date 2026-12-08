@@ -44,8 +44,8 @@ public class RecatLiveActivityPlugin extends Plugin {
         String title = call.getString("title", "");
         String lang = call.getString("lang", "en");
         String kind = call.getString("kind", "recap");
-        RecatProgressNotifier.prefs(getContext()).edit().putString("active", id).putLong("shown_at", 0).apply();
-        RecatProgressNotifier.show(getContext(), state(call), title, lang, kind, System.currentTimeMillis());
+        RecatProgressNotifier.prefs(getContext()).edit().putString("active", id).putBoolean("final", false).apply();
+        RecatProgressNotifier.show(getContext(), state(call), title, lang, kind, 0);
         r.put("started", true);
         r.put("activityId", id);
         r.put("env", "fcm");
@@ -59,8 +59,7 @@ public class RecatLiveActivityPlugin extends Plugin {
         String id = call.getString("activityId", active);
         JSObject r = new JSObject();
         if (active == null || !active.equals(id)) { r.put("updated", false); call.resolve(r); return; }
-        RecatProgressNotifier.show(getContext(), state(call), p.getString("title", ""), p.getString("lang", "en"), p.getString("kind", "recap"),
-                System.currentTimeMillis());
+        RecatProgressNotifier.show(getContext(), state(call), p.getString("title", ""), p.getString("lang", "en"), p.getString("kind", "recap"), 0);
         r.put("updated", true);
         call.resolve(r);
     }
@@ -72,8 +71,7 @@ public class RecatLiveActivityPlugin extends Plugin {
         if (s == null || "cancelled".equals(s.optString("phase"))) {
             RecatProgressNotifier.cancel(getContext());
         } else {
-            RecatProgressNotifier.show(getContext(), s, p.getString("title", ""), p.getString("lang", "en"), p.getString("kind", "recap"),
-                    System.currentTimeMillis());
+            RecatProgressNotifier.show(getContext(), s, p.getString("title", ""), p.getString("lang", "en"), p.getString("kind", "recap"), 0);
         }
         p.edit().remove("active").apply();
         JSObject r = new JSObject();

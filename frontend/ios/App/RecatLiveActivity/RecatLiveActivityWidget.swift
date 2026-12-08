@@ -40,6 +40,7 @@ private struct L {
 
     func step(_ s: RecatActivityAttributes.ContentState) -> String {
         switch s.step {
+        case "prepare": return t("Getting the video ready", "ဗီဒီယိုကို ပြင်ဆင်နေသည်")
         case "upload": return t("Sending to the studio", "စတူဒီယိုသို့ ပို့နေသည်")
         case "queue": return s.queuePos.map { t("You are #\($0) in line", "တန်းစီ နံပါတ် \($0)") } ?? t("Starting soon", "မကြာမီ စပါမည်")
         case "detect": return t("Watching the video", "ဗီဒီယိုကို ကြည့်နေသည်")
@@ -66,7 +67,7 @@ private struct L {
 @available(iOS 16.2, *)
 private func milestone(_ s: RecatActivityAttributes.ContentState) -> Int {
     switch s.step {
-    case "upload": return 0
+    case "prepare", "upload": return 0
     case "queue", "detect", "translate": return 1
     case "voice", "fit": return 2
     case "render", "sound", "device", "join": return 3
@@ -150,7 +151,7 @@ private struct Ring: View {
     var body: some View {
         // the stroke is drawn INSIDE the frame (inset by half its width): a plain stroke spills half outside and the Dynamic Island cut it off
         ZStack {
-            Circle().inset(by: size * 0.08).stroke(Color.white.opacity(0.18), lineWidth: size * 0.16)
+            Circle().inset(by: size * 0.08).stroke(Color.white.opacity(0.32), lineWidth: size * 0.16)
             Circle().inset(by: size * 0.08).trim(from: 0, to: state.phase == "done" ? 1 : max(0.04, state.progress))
                 .stroke(AngularGradient(colors: state.phase == "done" ? [.blush, .popcorn, .blush] : [.violet, .lavender, .blush, .violet], center: .center),
                         style: StrokeStyle(lineWidth: size * 0.16, lineCap: .round))
@@ -188,13 +189,19 @@ private struct Stages: View {
         }
     }
 
+    private static let icons = ["arrow.up", "character.bubble", "mic.fill", "film"]
+
     private var stageDots: some View {
         let now = milestone(state)
-        return HStack(spacing: 5) {
+        return HStack(spacing: 6) {
             ForEach(0..<l.stages.count, id: \.self) { i in
                 HStack(spacing: 3) {
-                    Circle().fill(i < now ? AnyShapeStyle(accent(state)) : (i == now ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.white.opacity(0.22))))
-                        .frame(width: 6, height: 6)
+                    ZStack {
+                        Circle().fill(i < now ? AnyShapeStyle(accent(state)) : (i == now ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.white.opacity(0.12))))
+                        Image(systemName: Self.icons[i]).font(.system(size: 8, weight: .bold))
+                            .foregroundColor(i < now ? .white : (i == now ? .violet : Color.lavender.opacity(0.5)))
+                    }
+                    .frame(width: 16, height: 16)
                     Text(l.stages[i]).font(.system(size: 10, weight: i == now ? .bold : .medium, design: .rounded))
                         .foregroundColor(i == now ? .white : Color.lavender.opacity(i < now ? 0.9 : 0.5))
                         .lineLimit(1)
@@ -329,13 +336,16 @@ struct RecatLiveActivityWidget: Widget {
                 Image("RecatCat").resizable().scaledToFit().frame(width: 22, height: 22)
                     .clipShape(Circle())
             } compactTrailing: {
-                if s.phase == "working" || s.phase == "uploading" {
+                // owner, 2026-12-08: the ring looked cut off on the left: smaller, with room on both sides, and the percent shown for every
+                // running phase (device too), so the empty part of the ring is never the only thing on the right
+                if ["working", "uploading", "device"].contains(s.phase) {
                     HStack(spacing: 4) {
                         Text("\(pct(s))%").font(.system(size: 12, weight: .heavy, design: .rounded)).monospacedDigit().foregroundColor(.lavender)
-                        Ring(state: s, size: 16)
+                        Ring(state: s, size: 15)
                     }
+                    .padding(.leading, 4).padding(.trailing, 2)
                 } else {
-                    Ring(state: s, size: 18).padding(.leading, 2)
+                    Ring(state: s, size: 16).padding(.leading, 6).padding(.trailing, 2)
                 }
             } minimal: {
                 Ring(state: s, size: 18)

@@ -89,13 +89,17 @@ export default function HistoryPage({ apiBase, refreshKey, onOpen, active = true
                   <div className="mt-3 flex flex-wrap items-center gap-3">
                     {available ? (
                       <>
-                        <button type="button" onClick={() => onOpen(j.id)} className="rounded-lg bg-violet-500 px-3 py-1.5 text-xs font-semibold hover:bg-violet-600 text-white">
+                        <button type="button" onClick={() => onOpen(!here && j.finished_by && j.finished_status === 'done' ? j.finished_by : j.id)} className="rounded-lg bg-violet-500 px-3 py-1.5 text-xs font-semibold hover:bg-violet-600 text-white">
                           {(j.can_edit || (here && j.editable)) ? tr('Open & edit') : tr('Open')}
                         </button>
                         <span className={`text-xs ${left <= 3 ? 'text-amber-700' : 'text-ink-soft'}`}>
                           {left <= 1 ? tr('Removed within a day: download it now') : tr('Kept for {n} more days', { n: left })}
                         </span>
                       </>
+                    ) : j.finished_by && ['queued', 'running'].includes(j.finished_status) ? (
+                      <span className="text-xs text-violet-600">{tr('The server is finishing this video now. It will open here when it is ready.')}</span>
+                    ) : j.finished_by ? (
+                      <span className="text-xs text-ink-soft">{tr('The server could not finish this video. Upload the original again to make a new one.')}</span>
                     ) : (
                       j.device && j.editable && left === null && Date.now() - new Date(j.created_at).getTime() < data.keep_result_days * 86400000 ? (
                         // made for a phone that never drew it (app closed while the server worked): the server makes it now, free

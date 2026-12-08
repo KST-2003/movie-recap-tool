@@ -6,8 +6,6 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.SystemClock;
@@ -16,19 +14,17 @@ import android.widget.RemoteViews;
 
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
-import androidx.core.graphics.drawable.IconCompat;
 
 import org.json.JSONObject;
 
-import java.util.ArrayList;
-import java.util.List;
 
 import co.bronicon.recat.R;
 
 /**
  * The Android twin of the iPhone Live Activity (owner, 2026-12-07): ONE ongoing notification showing the video being made.
- * Android 16+: the system "Live Update" progress style (segmented bar in the Recat colours, the cat as the tracker, a "58%" chip in the
- * status bar). Android 15 and older: our own dark Recat card (layouts recat_progress_small / _big).
+ * Every Android version: our own dark Recat card (layouts recat_progress_small / _big), drawn like the iPhone Live Activity: glow, the cat
+ * with a done / failed badge, two-colour RECAT STUDIO, a progress bar and an icon per stage (upload, translate, voice, render).
+ * (Android 16's system "Live Update" style was dropped on 2026-12-08: it showed grey squares and the file id; the status-bar chip went with it.)
  * Moved by the app while it is open (RecatLiveActivityPlugin) and by the server's Firebase data messages while it is closed
  * (RecatMessagingService). State keys = backend/live_activity.py and the iPhone ContentState: phase, progress, step, etaEnd, queuePos, part, parts.
  * Labels are drawn here in the app's language (Burmese AI-written, needs a native read).
@@ -39,7 +35,7 @@ public final class RecatProgressNotifier {
     static final int ID = 4711;
     static final String PREFS = "recat_live";
 
-    private static final int VIOLET = 0xFF8B5CF6, LAVENDER = 0xFFC4A6FF, BLUSH = 0xFFFFB6D9, POPCORN = 0xFFFFD976;
+    private static final int VIOLET = 0xFF8B5CF6, LAVENDER = 0xFFC4A6FF, BLUSH = 0xFFFFB6D9, POPCORN = 0xFFFFD976, NIGHT = 0xFF1C0B38;
 
     private RecatProgressNotifier() {}
 
@@ -61,19 +57,26 @@ public final class RecatProgressNotifier {
         nm.createNotificationChannel(done);
     }
 
-    /** Draws (or updates) the notification. `at` = when this state was made (ms); an older state than the one shown is ignored. */
-    public static synchronized void show(Context c, JSONObject s, String title, String lang, String kind, long at) {
+    /** Draws (or updates) the notification. `serverAt` = when the SERVER sent this state (ms, Firebase messages), 0 = from the app.
+     * Server messages can arrive late or out of order, and the phone's clock is not the server's, so (owner, 2026-12-08: a card stayed on
+     * "Recording the voice-over" after the video was done): a server message older than the last server message is ignored, and once a final
+     * state (ready / failed) is shown only another final state may replace it until the app starts a new card. */
+    public static synchronized void show(Context c, JSONObject s, String title, String lang, String kind, long serverAt) {
         SharedPreferences p = prefs(c);
-        if (at > 0 && at < p.getLong("shown_at", 0)) return;   // Firebase messages can arrive out of order
-        p.edit().putLong("shown_at", at > 0 ? at : System.currentTimeMillis())
-                .putString("title", title).putString("lang", lang).putString("kind", kind).apply();
         String phase = s.optString("phase", "working");
+        boolean finished = "done".equals(phase) || "failed".equals(phase);
+        if (serverAt > 0) {
+            if (serverAt < p.getLong("push_at", 0)) return;
+            if (!finished && p.getBoolean("final", false)) return;
+            p.edit().putLong("push_at", serverAt).apply();
+        }
+        p.edit().putString("title", title).putString("lang", lang).putString("kind", kind).putBoolean("final", finished || "cancelled".equals(phase)).apply();
         if ("cancelled".equals(phase)) { cancel(c); return; }
+        if (!"uploading".equals(phase)) clearUploadNotices(c);   // the uploader's own "Uploading your video - Completed" (issue 12)
         if (!NotificationManagerCompat.from(c).areNotificationsEnabled()) return;
         ensureChannels(c);
 
         Labels l = new Labels(lang);
-        boolean finished = "done".equals(phase) || "failed".equals(phase);
         double progress = "done".equals(phase) ? 1 : Math.max(0, Math.min(1, s.optDouble("progress", 0)));
         int pct = (int) Math.round(progress * 100);
         String headline = l.headline(s, kind);
@@ -86,7 +89,6 @@ public final class RecatProgressNotifier {
                 .setColor(VIOLET)
                 .setContentTitle(headline)
                 .setContentText(step + (title == null || title.isEmpty() ? "" : " · " + title))
-                .setSubText(title)
                 .setContentIntent(openApp(c))
                 .setOnlyAlertOnce(!finished)
                 .setOngoing(!finished && !"device".equals(phase))
@@ -94,80 +96,90 @@ public final class RecatProgressNotifier {
                 .setCategory(NotificationCompat.CATEGORY_PROGRESS)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setSilent(!finished)
-                .setLargeIcon(cat(c));
-        if (showEta) {
-            b.setWhen(etaEnd).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true);
-        } else {
-            b.setShowWhen(false);
-        }
-        if ("done".equals(phase)) b.setTimeoutAfter(4L * 3600 * 1000);
+                .setShowWhen(false);
+        // never stuck for ever: a card nobody moves any more goes away by itself (app and server both refresh it while a video is made)
+        b.setTimeoutAfter("done".equals(phase) ? 4L * 3600 * 1000 : finished ? 3600L * 1000 : "device".equals(phase) ? 2L * 3600 * 1000 : 45L * 60 * 1000);
 
-        if (Build.VERSION.SDK_INT >= 36 && !forceCard) {
-            // Android 16 Live Update: system progress style, promoted (status-bar chip, top of the shade, lock screen)
-            NotificationCompat.ProgressStyle ps = new NotificationCompat.ProgressStyle()
-                    .setStyledByProgress(false)
-                    .setProgress((int) Math.round(progress * 1000))
-                    .setProgressTrackerIcon(IconCompat.createWithBitmap(catSmall(c)));
-            int parts = s.optInt("parts", 0);
-            List<NotificationCompat.ProgressStyle.Segment> segs = new ArrayList<>();
-            List<NotificationCompat.ProgressStyle.Point> points = new ArrayList<>();
-            if ("done".equals(phase)) {
-                segs.add(new NotificationCompat.ProgressStyle.Segment(1000).setColor(POPCORN));
-            } else if (parts > 1) {   // Long video: one segment per part
-                int[] cols = {VIOLET, LAVENDER, BLUSH};
-                for (int i = 0; i < parts; i++) segs.add(new NotificationCompat.ProgressStyle.Segment(Math.max(1, 1000 / parts)).setColor(cols[i % cols.length]));
-            } else {                  // upload | translate | voice | render
-                int[] cols = {LAVENDER, VIOLET, BLUSH, POPCORN};
-                for (int i = 0; i < 4; i++) segs.add(new NotificationCompat.ProgressStyle.Segment(250).setColor(cols[i]));
-                for (int i = 1; i < 4; i++) points.add(new NotificationCompat.ProgressStyle.Point(i * 250).setColor(Color.WHITE));
-            }
-            ps.setProgressSegments(segs);
-            if (!points.isEmpty()) ps.setProgressPoints(points);
-            b.setStyle(ps);
-            if (!finished) {
-                b.setRequestPromotedOngoing(true);
-                b.setShortCriticalText("queued".equals(phase) && s.has("queuePos") ? "#" + s.optInt("queuePos") : pct + "%");
-            }
-        } else {
-            // our own Recat card
-            RemoteViews small = new RemoteViews(c.getPackageName(), R.layout.recat_progress_small);
-            RemoteViews big = new RemoteViews(c.getPackageName(), R.layout.recat_progress_big);
-            String pctText = "done".equals(phase) ? "🍿" : "failed".equals(phase) ? "!" : "queued".equals(phase) && s.has("queuePos") ? "#" + s.optInt("queuePos") : pct + "%";
-            for (RemoteViews v : new RemoteViews[]{small, big}) {
-                v.setTextViewText(R.id.headline, headline);
-                v.setTextViewText(R.id.percent, pctText);
-                v.setProgressBar(R.id.bar, 1000, (int) Math.round(Math.max(0.03, progress) * 1000), false);
-            }
-            big.setTextViewText(R.id.brand, "RECAT STUDIO" + (title == null || title.isEmpty() ? "" : "  ·  " + title));
-            big.setTextViewText(R.id.step, step);
-            big.setTextViewText(R.id.stages, l.stages(s));
-            big.setViewVisibility(R.id.bar, "done".equals(phase) ? View.GONE : View.VISIBLE);
-            big.setViewVisibility(R.id.bar_done, "done".equals(phase) ? View.VISIBLE : View.GONE);
-            if (showEta) {
-                big.setViewVisibility(R.id.eta, View.VISIBLE);
-                big.setChronometer(R.id.eta, SystemClock.elapsedRealtime() + (etaEnd - System.currentTimeMillis()), "⏱ %s " + l.left(), true);
-                big.setChronometerCountDown(R.id.eta, true);
+        // our own Recat card on every Android version (owner, 2026-12-08: the Android 16 system progress style looked nothing like iPhone's)
+        RemoteViews small = new RemoteViews(c.getPackageName(), R.layout.recat_progress_small);
+        RemoteViews big = new RemoteViews(c.getPackageName(), R.layout.recat_progress_big);
+        String pctText = "done".equals(phase) ? "🍿" : "failed".equals(phase) ? "" : "queued".equals(phase) ? (s.has("queuePos") ? "#" + s.optInt("queuePos") : "…") : pct + "%";
+        for (RemoteViews v : new RemoteViews[]{small, big}) {
+            v.setInt(R.id.card, "setBackgroundResource", "done".equals(phase) ? R.drawable.recat_card_bg_done : R.drawable.recat_card_bg);
+            v.setTextViewText(R.id.headline, headline);
+            v.setTextViewText(R.id.step, step);
+            v.setTextViewText(R.id.percent, pctText);
+            v.setTextColor(R.id.percent, "done".equals(phase) ? POPCORN : BLUSH);
+            v.setProgressBar(R.id.bar, 1000, (int) Math.round(Math.max(0.03, progress) * 1000), false);
+            v.setViewVisibility(R.id.bar, "done".equals(phase) ? View.GONE : View.VISIBLE);
+            v.setViewVisibility(R.id.bar_done, "done".equals(phase) ? View.VISIBLE : View.GONE);
+            if (finished) {   // done / failed badge on the cat, like iPhone
+                v.setViewVisibility(R.id.badge, View.VISIBLE);
+                v.setInt(R.id.badge, "setBackgroundResource", "done".equals(phase) ? R.drawable.recat_badge_done : R.drawable.recat_badge_failed);
+                v.setImageViewResource(R.id.badge, "done".equals(phase) ? R.drawable.recat_icon_check : R.drawable.recat_icon_alert);
+                v.setInt(R.id.badge, "setColorFilter", NIGHT);
             } else {
-                big.setViewVisibility(R.id.eta, View.GONE);
+                v.setViewVisibility(R.id.badge, View.GONE);
             }
-            b.setStyle(new NotificationCompat.DecoratedCustomViewStyle())
-                    .setCustomContentView(small)
-                    .setCustomBigContentView(big)
-                    .setCustomHeadsUpContentView(small);
         }
+        big.setTextViewText(R.id.title, title == null ? "" : title);
+        int parts = s.optInt("parts", 0);
+        if (parts > 1) {   // Long video: "●●◉○○ 2/5" instead of the four stages
+            big.setViewVisibility(R.id.stage_row, View.GONE);
+            big.setViewVisibility(R.id.stages, View.VISIBLE);
+            big.setTextViewText(R.id.stages, l.stages(s));
+        } else {
+            big.setViewVisibility(R.id.stage_row, View.VISIBLE);
+            big.setViewVisibility(R.id.stages, View.GONE);
+            int now = l.milestone(s);
+            int[] icons = {R.id.stage0_icon, R.id.stage1_icon, R.id.stage2_icon, R.id.stage3_icon};
+            int[] labels = {R.id.stage0_label, R.id.stage1_label, R.id.stage2_label, R.id.stage3_label};
+            String[] names = l.stageNames();
+            for (int i = 0; i < 4; i++) {
+                boolean done = i < now, active = i == now && !finished;
+                big.setInt(icons[i], "setBackgroundResource", done ? ("done".equals(phase) ? R.drawable.recat_chip_ready : R.drawable.recat_chip_done)
+                        : active ? R.drawable.recat_chip_now : R.drawable.recat_chip_wait);
+                big.setInt(icons[i], "setColorFilter", done ? Color.WHITE : active ? VIOLET : 0x80C4A6FF);
+                big.setTextViewText(labels[i], names[i]);
+                big.setTextColor(labels[i], active ? Color.WHITE : done ? 0xE6C4A6FF : 0x80C4A6FF);
+            }
+        }
+        if (showEta) {
+            big.setViewVisibility(R.id.eta_box, View.VISIBLE);
+            big.setChronometer(R.id.eta, SystemClock.elapsedRealtime() + (etaEnd - System.currentTimeMillis()), "%s " + l.left(), true);
+            big.setChronometerCountDown(R.id.eta, true);
+        } else {
+            big.setViewVisibility(R.id.eta_box, View.GONE);
+        }
+        b.setStyle(new NotificationCompat.DecoratedCustomViewStyle())
+                .setCustomContentView(small)
+                .setCustomBigContentView(big)
+                .setCustomHeadsUpContentView(small);
         try {
             NotificationManagerCompat.from(c).notify(ID, b.build());
         } catch (SecurityException ignored) {   // notifications not allowed
         }
     }
 
-    static boolean forceCard = false;   // debug: draw the Android 15 card on Android 16 too
+    /** Removes the native uploader's finished notices ("Uploading your video - Completed"); its notice of a running upload is kept (Android needs it). */
+    static void clearUploadNotices(Context c) {
+        try {
+            NotificationManager nm = c.getSystemService(NotificationManager.class);
+            if (nm == null) return;
+            for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) {
+                if (n.getId() == ID || !c.getPackageName().equals(n.getPackageName())) continue;
+                String ch = Build.VERSION.SDK_INT >= 26 ? n.getNotification().getChannelId() : null;
+                boolean uploader = ch != null ? ch.contains("uploader") : n.getTag() != null && n.getTag().contains("upload");
+                if (uploader && (n.getNotification().flags & android.app.Notification.FLAG_ONGOING_EVENT) == 0) nm.cancel(n.getTag(), n.getId());
+            }
+        } catch (Exception ignored) {
+        }
+    }
 
     /** Debug builds: adb shell am start -n co.bronicon.recat/.MainActivity --es recat_demo working [--es recat_lang my] [--ez recat_card true] */
     public static void demo(Context c, Intent intent) {
         String phase = intent == null ? null : intent.getStringExtra("recat_demo");
         if (phase == null) return;
-        forceCard = intent.getBooleanExtra("recat_card", false);
         String lang = intent.getStringExtra("recat_lang") == null ? "en" : intent.getStringExtra("recat_lang");
         try {
             JSONObject s;
@@ -181,8 +193,8 @@ public final class RecatProgressNotifier {
                     s = new JSONObject("{\"phase\":\"working\",\"progress\":0.58,\"step\":\"voice\"}");
                     s.put("etaEnd", System.currentTimeMillis() / 1000.0 + 194);
             }
-            prefs(c).edit().putLong("shown_at", 0).apply();
-            show(c, s, "The Billionaire's Secret Sister", lang, kind, System.currentTimeMillis());
+            prefs(c).edit().putLong("push_at", 0).putBoolean("final", false).apply();
+            show(c, s, "The Billionaire's Secret Sister", lang, kind, 0);
         } catch (Exception ignored) {
         }
     }
@@ -212,17 +224,6 @@ public final class RecatProgressNotifier {
         return PendingIntent.getActivity(c, 4711, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    private static Bitmap catBitmap;
-
-    private static Bitmap cat(Context c) {
-        if (catBitmap == null) catBitmap = BitmapFactory.decodeResource(c.getResources(), R.drawable.recat_cat);
-        return catBitmap;
-    }
-
-    private static Bitmap catSmall(Context c) {
-        return Bitmap.createScaledBitmap(cat(c), 72, 72, true);
-    }
-
     /** English + Burmese texts, the same as the iPhone card (RecatLiveActivityWidget.swift). */
     static final class Labels {
         final boolean my;
@@ -247,6 +248,7 @@ public final class RecatProgressNotifier {
 
         String step(JSONObject s) {
             switch (s.optString("step", "")) {
+                case "prepare": return t("Getting the video ready", "ဗီဒီယိုကို ပြင်ဆင်နေသည်");
                 case "upload": return t("Sending to the studio", "စတူဒီယိုသို့ ပို့နေသည်");
                 case "queue": return s.has("queuePos") ? t("You are #" + s.optInt("queuePos") + " in line", "တန်းစီ နံပါတ် " + s.optInt("queuePos")) : t("Starting soon", "မကြာမီ စပါမည်");
                 case "detect": return t("Watching the video", "ဗီဒီယိုကို ကြည့်နေသည်");
@@ -266,28 +268,28 @@ public final class RecatProgressNotifier {
             }
         }
 
-        /** "● Upload  ● Translate  ○ Voice  ○ Render" (or "Part 2/5" for a Long video) */
+        /** Long video: "●●◉○○  2/5" */
         String stages(JSONObject s) {
             int parts = s.optInt("parts", 0);
             boolean done = "done".equals(s.optString("phase"));
-            if (parts > 1) {
-                int part = done ? parts : s.optInt("part", 1);
-                StringBuilder sb = new StringBuilder();
-                for (int i = 1; i <= Math.min(parts, 12); i++) sb.append(i < part || done ? "●" : i == part ? "◉" : "○");
-                return sb.append("  ").append(part).append("/").append(parts).toString();
-            }
-            String[] names = {t("Upload", "တင်"), t("Translate", "ဘာသာပြန်"), t("Voice", "အသံ"), t("Render", "ပြုလုပ်")};
-            int now;
-            switch (s.optString("step", "")) {
-                case "upload": now = 0; break;
-                case "voice": case "fit": now = 2; break;
-                case "render": case "sound": case "device": case "join": now = 3; break;
-                case "done": now = 4; break;
-                default: now = 1;
-            }
+            int part = done ? parts : s.optInt("part", 1);
             StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < 4; i++) sb.append(i < now ? "● " : i == now ? "◉ " : "○ ").append(names[i]).append(i < 3 ? "   " : "");
-            return sb.toString();
+            for (int i = 1; i <= Math.min(parts, 12); i++) sb.append(i < part || done ? "●" : i == part ? "◉" : "○");
+            return sb.append("  ").append(Math.min(part, parts)).append("/").append(parts).toString();
+        }
+
+        String[] stageNames() { return new String[]{t("Upload", "တင်"), t("Translate", "ဘာသာပြန်"), t("Voice", "အသံ"), t("Render", "ပြုလုပ်")}; }
+
+        /** Which of the four stages runs now (4 = all done); same as milestone() in the iPhone card. */
+        int milestone(JSONObject s) {
+            if ("done".equals(s.optString("phase"))) return 4;
+            switch (s.optString("step", "")) {
+                case "prepare": case "upload": return 0;
+                case "voice": case "fit": case "parts": return 2;
+                case "render": case "sound": case "device": case "join": return 3;
+                case "done": return 4;
+                default: return 1;
+            }
         }
 
         String left() { return t("left", "ကျန်"); }

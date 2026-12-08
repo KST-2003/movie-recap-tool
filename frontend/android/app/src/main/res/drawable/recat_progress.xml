@@ -2,11 +2,11 @@
 <!-- violet -> lavender -> blush bar on a faint track -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:id="@android:id/background">
-        <shape><corners android:radius="4dp" /><solid android:color="#26FFFFFF" /></shape>
+        <shape><corners android:radius="5dp" /><solid android:color="#1FFFFFFF" /></shape>
     </item>
     <item android:id="@android:id/progress">
         <clip>
-            <shape><corners android:radius="4dp" />
+            <shape><corners android:radius="5dp" />
                 <gradient android:angle="0" android:startColor="#8B5CF6" android:centerColor="#C4A6FF" android:endColor="#FFB6D9" />
             </shape>
         </clip>
