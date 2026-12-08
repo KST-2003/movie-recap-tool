@@ -337,6 +337,7 @@ const MY = {
   'Record it': 'အသံသွင်းပါ',
   'Your text': 'သင့်စာ',
   'Upload a file': 'ဖိုင် တင်ရန်',
+  'Drag up or down to place the subtitle': 'စာတန်းထိုးနေရာကို အပေါ်/အောက် ဆွဲ၍ ချိန်ပါ',
   '.txt, .docx (Word) or .pdf files': '.txt၊ .docx (Word) (သို့) .pdf ဖိုင်များ',
   'This file could not be read. Please upload a .txt, .docx or .pdf file, or paste the text.': 'ဤဖိုင်ကို မဖတ်နိုင်ပါ။ .txt၊ .docx (သို့) .pdf ဖိုင် တင်ပါ (သို့) စာကို ကူးထည့်ပါ။',
   'This PDF has no text we can read (it may be scanned pictures). Please copy the text and paste it instead.': 'ဤ PDF တွင် ဖတ်၍ရသော စာမပါပါ (scan ဓာတ်ပုံများ ဖြစ်နိုင်သည်)။ စာကို ကူးပြီး ထည့်ပါ။',

@@ -823,14 +823,14 @@ test users can sign in). Test: `test_google_login.py` (24 checks, Google faked),
 - **Story video is drawn on the user's device** (`render=device`, default; `render=server` keeps the old ffmpeg path for tests): the server makes
   only `tta_<id>_sound.m4a` (voice + music, AAC) + `data.cues` + `data.look`; `frontend/src/storyRender.js` draws background + title + subtitles
   (Mediabunny, H.264 + the server's AAC packets copied) and the user saves it (Photos in the app). The same drawing code runs the live preview in
-  `TextToAudio.jsx` (`StoryPreview`). Look = `{bg, color, size 0.6-1.8, pos top|middle|bottom, box, font}`. Backgrounds: code animations
+  `TextToAudio.jsx` (`StoryPreview`). Look = `{bg, color, size 0.6-1.8, y (middle of the subtitle, 0.05-0.95, dragged up / down on the preview), box, font}` (old `pos` still drawn). Backgrounds: code animations
   (`ANIMATIONS`: recat, stars, aurora, waves, bubbles, fog) or loop videos `backend/story_loops/<id>.mp4` (+ .jpg poster; NOT in git, copied with
   the backend) made from `docs/*loop*.mp4` by `python prepare_loops.py` (720p, no sound, key frame every second); names in `text_audio.LOOP_NAMES`;
   served open at `/api/story-loops/<name>` (safe names only). The video exists only on the phone (not kept on the server; re-draw from the result card).
   Checked in headless Chrome (M2): 6 s story = 0.6-2.2 s, recat / stars 16:9 / full-moon loop all correct. NOT tried on a real phone.
 - **Banners**: `posts.placement` = create | tools | both (auto-migrated, old posts = create); admin Posts form "Where users see it"; `GET /api/posts?place=`;
   the Studio Tools banner shows our 3 slides then the admin's tools posts (ads / offers).
-- Tool card pictures have their fade baked into the image (no CSS mask, no cut-off edges); Profile Telegram button reads "Telegram".
+- Tool card pictures have their fade baked into the image (no CSS mask, no cut-off edges) and are drawn 1.4x in the grid (`ToolArt big`); Profile Telegram button reads "Telegram".
 Test: `test_text_audio.py` (PDF, free audio, device story video, look, tones, loop file names), `test_posts.py`.
 
 ### Sign in with Apple + "Contact admin" Telegram link (owner, 2026-12-07, BUILT)

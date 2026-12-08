@@ -155,7 +155,7 @@ export default function PresetsPage({ apiBase, onUse, active = true, onThumbs, i
           <button key={t.id} type="button" onClick={() => open(t.id)} data-testid={`tool-card-${t.id}`}
             className={`group relative flex min-h-[11.5rem] flex-col overflow-hidden rounded-[1.6rem] border border-white/80 bg-gradient-to-br ${t.bg} p-3.5 text-left shadow-card transition hover:-translate-y-0.5 hover:shadow-pop active:scale-[0.98] sm:min-h-[13rem] sm:p-4`}>
             {t.badge && <span className={`absolute right-2.5 top-2.5 z-10 rounded-full px-2 py-0.5 text-[10px] font-bold ${t.badge === 'NEW' ? 'bg-pink-500 text-white' : 'bg-popcorn text-ink'}`}>{tr(t.badge === 'NEW' ? 'New' : 'Coming soon')}</span>}
-            <ToolArt t={t} className="mx-auto -mt-1 h-24 w-full transition group-hover:scale-105 sm:h-28" />
+            <ToolArt t={t} big className="mx-auto -mt-1 h-28 w-full transition group-hover:scale-105 sm:h-32" />
             <span className="mt-auto pt-2 text-[1.05rem] font-extrabold leading-tight text-ink sm:text-lg">{tr(t.title)}</span>
             <span className="mt-0.5 text-[12px] leading-snug text-ink-soft sm:text-[13px]">{tr(t.text)}</span>
           </button>
@@ -176,12 +176,12 @@ const TOOLS = [
   { id: 'live', title: 'TikTok Live Studio', text: 'Gift games for your TikTok LIVE.', img: null, icon: 'live', bg: 'from-amber-50 via-pink-100 to-violet-100', badge: 'SOON' },
 ];
 
-function ToolArt({ t, className = '' }) {
+function ToolArt({ t, className = '', big = false }) {
   if (t?.img) {
     return (
       <div className={`flex items-center justify-center ${className}`}>
         <img src={t.img} alt="" aria-hidden="true" draggable="false"
-          className="h-full w-auto max-w-full object-contain" />
+          className={big ? 'h-full w-auto max-w-full scale-[1.4] object-contain' : 'h-full w-auto max-w-full object-contain'} />
       </div>
     );
   }

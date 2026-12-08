@@ -638,6 +638,8 @@ def create(text: str = Form(""), voice: str = Form("nara:shoon"), speed: float =
         import json
         raw = json.loads(look) if look else {}
         look_v = {k: raw[k] for k in ("bg", "color", "size", "pos", "box", "font") if k in raw and isinstance(raw[k], (str, int, float, bool))}
+        if "y" in raw and isinstance(raw["y"], (int, float)) and not isinstance(raw["y"], bool):
+            look_v["y"] = round(min(max(float(raw["y"]), 0.05), 0.95), 3)
     except Exception:
         look_v = {}
     with Session() as s:

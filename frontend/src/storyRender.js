@@ -15,7 +15,7 @@ export const ANIMATIONS = [
   { id: 'fog', name: 'Dark fog', name_my: 'မြူမှောင်' },
 ];
 export const COLORS = ['#FFFFFF', '#FFD976', '#FFB6D9', '#C4A6FF', '#7DE3FF', '#A7F3A0', '#FF8A8A'];
-export const DEFAULT_LOOK = { bg: 'recat', color: '#FFFFFF', size: 1, pos: 'middle', box: true, font: 'sans' };
+export const DEFAULT_LOOK = { bg: 'recat', color: '#FFFFFF', size: 1, y: 0.55, box: true, font: 'sans' };   // y = middle of the subtitle, 0 top .. 1 bottom (dragged in the preview)
 
 // ---------- backgrounds ----------
 const rand = (seed) => { let x = seed; return () => { x = (x * 16807) % 2147483647; return x / 2147483647; }; };
@@ -128,7 +128,9 @@ export function drawSubtitle(ctx, text, W, H, look, family, topY = null) {
     px -= 2;
   }
   const lh = px * 1.55, blockH = lines.length * lh;
-  const top = look.pos === 'top' ? (topY ?? H * 0.08) : look.pos === 'bottom' ? H * 0.9 - blockH : (H - blockH) / 2 + (H > W ? H * 0.04 : 0);
+  let top;
+  if (typeof look.y === 'number') top = Math.min(Math.max(look.y * H - blockH / 2, H * 0.03), H * 0.97 - blockH);
+  else top = look.pos === 'top' ? (topY ?? H * 0.08) : look.pos === 'bottom' ? H * 0.9 - blockH : (H - blockH) / 2 + (H > W ? H * 0.04 : 0);
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   lines.forEach((line, i) => {
     const w = ctx.measureText(line).width, x = (W - w) / 2, y = top + lh * i + lh / 2;

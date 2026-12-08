@@ -16,7 +16,6 @@ const TONES = [['standard', 'Standard', 'ပုံမှန်', '🙂'], ['stor
   ['horror', 'Horror', 'သရဲ', '👻'], ['comedy', 'Comedy', 'ဟာသ', '😄']];
 const TONE_SPEED = { standard: 1, story: 0.95, drama: 0.92, horror: 0.9, comedy: 1.08 };   // = backend TONES (length estimate)
 const SHAPES = [['9:16', 'Tall 9:16'], ['16:9', 'Wide 16:9'], ['1:1', 'Square 1:1']];
-const POSITIONS = [['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']];
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 const firstSentence = (text) => (text.trim().match(/[^။.!?\n]+[။.!?]?/) || [''])[0].trim().slice(0, 110);
 
@@ -184,7 +183,7 @@ export default function TextToAudio({ apiBase, active = true }) {
             <div className="flex flex-wrap gap-2">
               {SHAPES.map(([id, label]) => <button key={id} type="button" onClick={() => setShape(id)} className={small(shape === id)}>{tr(label)}</button>)}
             </div>
-            <StoryPreview apiBase={apiBase} shape={shape} look={look} loop={loop} title={title} text={firstSentence(text) || tr('Your sentence appears here, one at a time, while the voice reads it.')} />
+            <StoryPreview apiBase={apiBase} shape={shape} look={look} onMove={(y) => set('y', y)} loop={loop} title={title} text={firstSentence(text) || tr('Your sentence appears here, one at a time, while the voice reads it.')} />
             <div>
               <p className="text-xs font-semibold text-ink-soft">{tr('Background')}</p>
               <div className="mt-1.5 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
@@ -211,8 +210,7 @@ export default function TextToAudio({ apiBase, active = true }) {
               <input type="range" min="0.6" max="1.8" step="0.05" value={look.size} onChange={(e) => set('size', Number(e.target.value))} className="flex-1 accent-violet-500" />
             </label>
             <div className="flex flex-wrap items-center gap-2">
-              {POSITIONS.map(([id, label]) => <button key={id} type="button" onClick={() => set('pos', id)} className={small(look.pos === id)}>{tr(label)}</button>)}
-              <label className="ml-auto flex items-center gap-2 text-xs text-ink-soft">
+              <label className="flex items-center gap-2 text-xs text-ink-soft">
                 <input type="checkbox" checked={look.box} onChange={(e) => set('box', e.target.checked)} className="accent-violet-500" /> {tr('Dark box behind the text')}
               </label>
             </div>
@@ -242,7 +240,8 @@ export default function TextToAudio({ apiBase, active = true }) {
 }
 
 /** The story video as it will look, moving: same drawing code as the render (storyRender.js), at a small size. */
-function StoryPreview({ apiBase, shape, look, loop, title, text }) {
+function StoryPreview({ apiBase, shape, look, onMove, loop, title, text }) {
+  const { tr } = useI18n();
   const canvas = useRef(null);
   const video = useRef(null);
   const state = useRef({});
@@ -250,6 +249,12 @@ function StoryPreview({ apiBase, shape, look, loop, title, text }) {
   const [W, H] = SIZES[shape] || SIZES['9:16'];
   const scale = 360 / Math.max(W, H);
   const w = Math.round(W * scale), h = Math.round(H * scale);
+  const dragging = useRef(false);
+  const moveTo = (e) => {   // drag up / down: the subtitle's middle follows the finger
+    const box = canvas.current?.getBoundingClientRect();
+    if (!box?.height) return;
+    onMove(Math.round(Math.min(0.95, Math.max(0.05, (e.clientY - box.top) / box.height)) * 1000) / 1000);
+  };
   useEffect(() => {
     let raf, alive = true, cat = null, family = 'sans-serif', fontFor_ = '';
     loadCat().then((c) => { cat = c; });
@@ -279,8 +284,12 @@ function StoryPreview({ apiBase, shape, look, loop, title, text }) {
     return () => { alive = false; cancelAnimationFrame(raf); };
   }, [W, H, scale]);
   return (
-    <div className="flex justify-center" data-testid="tta-preview">
-      <canvas ref={canvas} width={w} height={h} className="rounded-2xl bg-black shadow-card" style={{ width: Math.min(w, H > W ? 220 : 320), height: 'auto' }} />
+    <div className="flex flex-col items-center" data-testid="tta-preview">
+      <canvas ref={canvas} width={w} height={h} className="cursor-ns-resize touch-none rounded-2xl bg-black shadow-card" style={{ width: Math.min(w, H > W ? 220 : 320), height: 'auto' }}
+        onPointerDown={(e) => { dragging.current = true; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* unknown pointer */ } moveTo(e); }}
+        onPointerMove={(e) => { if (dragging.current) moveTo(e); }}
+        onPointerUp={() => { dragging.current = false; }} onPointerCancel={() => { dragging.current = false; }} />
+      <p className="mt-1.5 text-[11px] text-ink-faint">↕ {tr('Drag up or down to place the subtitle')}</p>
       {loop && <video ref={video} src={`${apiBase}${loop.url}`} muted loop autoPlay playsInline crossOrigin="anonymous" className="hidden" />}
     </div>
   );

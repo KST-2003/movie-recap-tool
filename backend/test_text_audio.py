@@ -102,12 +102,12 @@ for it in c.get("/api/text-audio", headers=P).json()["items"]:
             break
         time.sleep(0.2)
 # device story video (the default): the server sends sound + timings, the phone draws it
-look = '{"bg": "stars", "color": "#FFD976", "size": 1.3, "pos": "bottom", "box": false, "bad": [1]}'
+look = '{"bg": "stars", "color": "#FFD976", "size": 1.3, "y": 1.7, "box": false, "bad": [1]}'
 r = c.post("/api/text-audio", headers=H, data={"text": text, "voice": "ko-banyar", "kind": "video", "tone": "horror", "look": look})
 v = wait(r.json()["id"])
 ok(v["status"] == "done" and v["device"] and "sound" in v["files"] and "video" not in v["files"], "device story video: sound only, no server video")
 ok(len(v["cues"]) >= 2 and all(a < b for a, b, _ in v["cues"]) and v["cues"][-1][1] <= v["seconds"], "cues are in order and inside the sound")
-ok(v["look"] == {"bg": "stars", "color": "#FFD976", "size": 1.3, "pos": "bottom", "box": False} and v["tone"] == "horror", "look kept (unknown keys dropped), tone kept")
+ok(v["look"] == {"bg": "stars", "color": "#FFD976", "size": 1.3, "y": 0.95, "box": False} and v["tone"] == "horror", "look kept (unknown keys dropped, y clamped), tone kept")
 ok(v["credits"] > 0, "the story video costs credits")
 with Session() as s:
     snd = os.path.join(tmp, s.get(TextAudio, v["id"]).data["files"]["sound"])
