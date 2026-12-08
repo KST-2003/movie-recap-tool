@@ -1588,6 +1588,8 @@ Owner: background upload means users leave the app, so the progress must be visi
 
 ## 8. Changelog
 
+- 2026-12-08: back swipe: Android back gesture and an iPhone left-edge swipe (app only, JS, OTA) go back inside a page first (an open Studio Tools tool -> the grid, preset editor closes; `backStack.js useBack`), then to Create / the previous step.
+
 - 2026-12-08: live progress fixes (stuck / false failed card, Android card like iPhone with stage icons, short video names, one Library row per server-finished device video, shrink progress, device render off by default in the phone app); Android 1.1.3 (6), iOS build 6.
 
 - 2026-12-08 (branch `feature/android-foreground-push`): Android now shows announcement pushes while the app is open (`live/RecatForegroundNotifier.java`, called by `RecatMessagingService`; iPhone already did via `presentationOptions`). Native code: needs a new APK / Play release (not OTA).

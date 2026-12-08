@@ -4,6 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import { bgUploadAvailable, cancelBgUpload, cleanLongPartWhenDone, cleanLongParts, clearPendingBgUpload, initBgUploads, rememberLongPart, isNative, nativeDeviceId, pendingBgUpload, removeBgUploadFiles, saveToDevice, saveVideoToPhotos, startBgUpload, waitBgUpload, newUploadId } from './native.js';
 import { initLiveActivity, laActive, laEnd, laFollowJob, laStart, laSync, laUpdate, stateFromProgress } from './liveActivity.js';
 import { videoTitle } from './videoTitle.js';
+import { edgeSwipe, runBack } from './backStack.js';
 import axios from 'axios';
 import Editor from './Editor.jsx';
 import Mascot from './Mascot.jsx';
@@ -1441,21 +1442,37 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     }
   };
 
+  // One "back" for the Android back button / back swipe and the iPhone left-edge swipe: closes what is on top, then a screen inside the page
+  // (a tool in Studio Tools: backStack.js), then goes back to Create / the previous step. -> false when there is nowhere to go back to.
+  const goBack = () => {
+    if (window.__recatCloseOverlay) window.__recatCloseOverlay();   // a full-screen viewer (e.g. thumbnail samples)
+    else if (showDelete) setShowDelete(false);
+    else if (showLibrary) setShowLibrary(false);
+    else if (menuOpen) setMenuOpen(false);
+    else if (runBack()) { /* a screen inside the page went back */ }
+    else if (view !== 'create') setView('create');
+    else if (step > 1) setStep((n) => n - 1);
+    else return false;
+    window.scrollTo?.({ top: 0 });
+    return true;
+  };
+  const goBackRef = useRef(goBack);
+  goBackRef.current = goBack;
   useEffect(() => {
     if (!isNative || Capacitor.getPlatform() !== 'android' || !token) return undefined;
     let disposed = false;
     let handle;
     CapacitorApp.addListener('backButton', () => {
-      if (window.__recatCloseOverlay) window.__recatCloseOverlay();   // a full-screen viewer (e.g. thumbnail samples)
-      else if (showDelete) setShowDelete(false);
-      else if (showLibrary) setShowLibrary(false);
-      else if (menuOpen) setMenuOpen(false);
-      else if (view !== 'create') setView('create');
-      else if (step > 1) setStep((n) => n - 1);
-      else CapacitorApp.minimizeApp().catch(() => {});
+      if (!goBackRef.current()) CapacitorApp.minimizeApp().catch(() => {});
     }).then((listener) => { if (disposed) listener.remove(); else handle = listener; }).catch(() => {});
     return () => { disposed = true; handle?.remove(); };
-  }, [token, view, step, showLibrary, showDelete, menuOpen]);
+  }, [token]);
+  // iPhone app: swipe from the left edge = back (a small arrow follows the finger)
+  const [edgeDrag, setEdgeDrag] = useState(0);
+  useEffect(() => {
+    if (!isNative || Capacitor.getPlatform() !== 'ios' || !token) return undefined;
+    return edgeSwipe(() => goBackRef.current(), setEdgeDrag);
+  }, [token]);
 
   if (!token) return <AuthScreen onAuth={onAuth} notice={notice} />;
 
@@ -1470,6 +1487,11 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       onInvite={makeInvite}>
       {showDelete && <DeleteAccountDialog apiBase={API_BASE} noPassword={account?.google?.has_password === false} onClose={() => setShowDelete(false)} onDeleted={() => { setShowDelete(false); logout(tr('Your account was deleted. Thank you for using Recat.')); }} />}
       {splash && <Splash onDone={() => setSplash(false)} />}
+      {edgeDrag > 8 && (
+        <div aria-hidden="true" className="pointer-events-none fixed left-0 top-1/2 z-[60] -translate-y-1/2" style={{ transform: `translate(${Math.min(edgeDrag, 90) * 0.5 - 20}px, -50%)`, opacity: Math.min(1, edgeDrag / 80) }}>
+          <div className={`flex h-10 w-10 items-center justify-center rounded-full text-lg font-bold shadow-pop ${edgeDrag > 80 ? 'bg-violet-500 text-white' : 'bg-white text-violet-600'}`}>←</div>
+        </div>
+      )}
       {dragOver && view === 'create' && (
         <div className="fixed inset-0 z-50 pointer-events-none flex items-center justify-center bg-ink/80 p-6 text-white">
           <div className="rounded-3xl border-4 border-dashed border-violet-400 bg-violet-500/10 px-8 py-10 text-center">

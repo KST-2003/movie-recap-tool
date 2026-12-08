@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useBack } from './backStack.js';
 import axios from 'axios';
 import { useI18n } from './i18n.jsx';
 import ThumbnailSamples from './ThumbnailSamples.jsx';
@@ -49,6 +50,8 @@ export default function PresetsPage({ apiBase, onUse, active = true, onThumbs, i
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [tool, setTool] = useState(initialTool);   // null = the Tools home (grid); else one tool's screen
+  // back swipe / Android back: the preset editor closes, an open tool goes back to the Studio Tools grid (backStack.js)
+  useBack(active && (!!editing || !!tool), () => { if (editing) setEditing(null); else setTool(null); });
   const load = useCallback(() => axios.get(`${apiBase}/api/presets`).then((r) => setData(r.data)).catch(() => setData((previous) => previous || { max: 5, mine: [], shared: [] })), [apiBase]);
   useEffect(() => { if (active) load(); }, [load, active]);
 
