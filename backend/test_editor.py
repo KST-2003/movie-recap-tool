@@ -105,6 +105,7 @@ def fake_rewrite(items, lang):  # ONE call for all lines that need fitting
 
 
 pipeline.fit_text.rewrite_many = fake_rewrite
+pipeline.FIT_LAST_ROUND_MIN = 0   # this tiny video has only 3 lines to fit: the "skip a round of <= 3 lines" rule would hide the bulk check
 with open(video, "rb") as f:
     r = client.post("/api/jobs", headers=H, files={"video_file": ("in.mp4", f, "video/mp4")},
                     data={"voice_type": "su", "fit_translation": "true", "enable_flip": "false",

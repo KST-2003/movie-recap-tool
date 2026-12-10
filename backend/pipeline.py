@@ -332,7 +332,7 @@ def synthesize(text: str, voice: str, path: str, chooser=None, style: str | None
 FIT_FILL = float(os.getenv("FIT_FILL_RATIO", "0.85"))   # a voice shorter than this share of the original speech gets lengthened
 FIT_MIN_GAP = float(os.getenv("FIT_MIN_GAP_SECONDS", "0.5"))  # ...but only if that leaves at least this much dead air
 FIT_ROUNDS = int(os.getenv("FIT_ROUNDS", "2"))
-FIT_LAST_ROUND_MIN = int(os.getenv("FIT_LAST_ROUND_MIN", "3"))   # a later round for this few lines costs ~30 s and one LLM call: skipped
+FIT_LAST_ROUND_MIN = int(os.getenv("FIT_LAST_ROUND_MIN", "3"))   # a fit round (any, also the first) for this few lines costs ~30 s and one LLM call: skipped
 # Drawn Burmese text is ~1.45x taller than its font size (stacked letters): 0.8 makes our captions ~15% taller than the
 # original subtitle's text box ("slightly bigger"). Tune with CAPTION_SIZE_FACTOR after looking at a result.
 CAPTION_SIZE_FACTOR = float(os.getenv("CAPTION_SIZE_FACTOR", "0.8"))
@@ -737,7 +737,7 @@ def fit_segments_to_slots(segments, video_duration, job_id, voice, target_langua
                 todo[i] = plan
         if not todo:
             break
-        if round_no and len(todo) <= FIT_LAST_ROUND_MIN:
+        if len(todo) <= FIT_LAST_ROUND_MIN:   # round 1 too since 2026-12-11 (a 99 s video spent 27 s rewriting ONE line)
             print(f"  fit round {round_no + 1} skipped: only {len(todo)} line(s) left (the timeline speeds them up)", flush=True)
             break
         if time_left and time_left() < 75:  # a round needs roughly 20 s of LLM + 30 s of voice
@@ -849,6 +849,7 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
             return budget - (time.time() - t0) - render_reserve
         edit = p.get("edit")  # set when the user edited a finished job in the editor: reuse its transcript + detection
         cuts_pool = cuts_future = None
+        detect_future = None   # subtitle detection, running alongside transcription (joined before the render)
         if not edit:  # scene cuts run alongside subtitle detection; they steer the transcript's segment boundaries
             cuts_pool = ThreadPoolExecutor(max_workers=1)
             cuts_future = cuts_pool.submit(detect_cuts, video_path)
@@ -865,7 +866,16 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
                 fx_kwargs["caption_px"] = int(fx["caption_px"])
         elif p["blur_subtitles"] or p["remove_watermark"]:
             set_job(job_id, stage="Detecting subtitles", progress=3)
-            with pipeline_stage("Subtitle Detection"):
+
+            def _detect() -> dict:
+                # Runs alongside transcription (2026-12-11: it used to block it, ~30 s on a 99 s video). Nothing before the render reads
+                # these values; they are joined into fx_kwargs just before EffectOptions is built.
+                fx_kwargs: dict = {}
+                with pipeline_stage("Subtitle Detection"):
+                    _detect_into(fx_kwargs)
+                return fx_kwargs
+
+            def _detect_into(fx_kwargs: dict) -> None:
                 try:
                     found = detect_text_regions(video_path, video_duration)
                     if found["subtitle"]:
@@ -889,7 +899,12 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
                     print(f"  detection failed ({exc}); using fixed lower-third", flush=True)
                     fx_kwargs["subtitle_rect"] = (0, int(info["height"] * 0.72) // 2 * 2,
                                                   info["width"] // 2 * 2, int(info["height"] * 0.25) // 2 * 2)
-        set_job(job_id, subtitles_detected=bool(fx_kwargs.get("subtitle_rect")))
+
+            detect_pool = ThreadPoolExecutor(max_workers=1)   # submit copies the job's context: log lines stay with this video
+            detect_future = detect_pool.submit(_detect)
+            detect_pool.shutdown(wait=False)
+        if detect_future is None:
+            set_job(job_id, subtitles_detected=bool(fx_kwargs.get("subtitle_rect")))
 
         # 2. Keep the original music/effects (voice removed) — runs alongside dubbing.
         src_has_audio = has_audio(video_path)
@@ -1205,6 +1220,10 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
                     warn.append("The original speech could not be removed from the film's sound in time, so the original "
                                 "audio is kept quietly under the Burmese voice instead.")
 
+        if detect_future is not None:   # started before transcription; usually long finished by now
+            check_cancelled(job_id)
+            fx_kwargs.update(detect_future.result())
+            set_job(job_id, subtitles_detected=bool(fx_kwargs.get("subtitle_rect")))
         out_size = _out_size(p.get("aspect", "original"), info, p.get("resolution", 1080))
         effects = EffectOptions(
             blur_subtitles=p["blur_subtitles"],

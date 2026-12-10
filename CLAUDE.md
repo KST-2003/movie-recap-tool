@@ -1607,6 +1607,7 @@ Owner: background upload means users leave the app, so the progress must be visi
 
 ## 8. Changelog
 
+- 2026-12-11: subtitle detection runs alongside transcription (was before it; ~30 s on a 99 s video), joined just before the render (`pipeline.py`, `test_detect_parallel.py`); a fit round with <= 3 lines is skipped in round 1 too (`FIT_LAST_ROUND_MIN`; a 99 s video spent 27 s rewriting one line).
 - 2026-12-11: gemini-3.6-flash added as the 4th model for users' own Gemini keys (free tier, already in our paid backup chain).
 - 2026-12-11: Gemini key test tries all own-key models (a busy first model no longer refuses a working key), retries 3.5 Flash-Lite without "thinking off", own message for "limit: 0".
 - 2026-12-08: Text to Audio reads PDF, voice tones, audio free, story video drawn on the phone (colours / size / place in a live preview, code animations + loop video backgrounds); admin banners for the Studio Tools page; Telegram label; tool pictures no longer cut off.
