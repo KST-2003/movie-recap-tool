@@ -62,7 +62,7 @@ def remember_limit(user_id: int, exc: Exception) -> None:
             s.execute(update(User).where(User.id == user_id).values(gemini_key_limit=n))
             s.commit()
 RPM = max(1, int(os.getenv("USER_KEY_RPM", "10")))
-MODELS = [m.strip() for m in os.getenv("USER_KEY_MODELS", "gemini-3.1-flash-lite,gemini-3.5-flash-lite,gemini-3.8-flash").split(",") if m.strip()]
+MODELS = [m.strip() for m in os.getenv("USER_KEY_MODELS", "gemini-3.1-flash-lite,gemini-3.5-flash-lite,gemini-3.8-flash,gemini-3.6-flash").split(",") if m.strip()]
 TEST_TIMEOUT_MS = int(os.getenv("USER_KEY_TEST_TIMEOUT_MS", "30000"))
 TESTS_PER_USER = (int(os.getenv("USER_KEY_TESTS", "10")), 600)   # key saves / tests per user per 10 minutes
 PREFIX = "userkey/"   # usage rows of requests paid with a user's key (priced 0 for us)

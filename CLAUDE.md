@@ -1426,7 +1426,7 @@ and admins keep using ours (`user_keys.needed`: stored plan `free` and not trial
   rounds at ~20 lines a request + 3 for a full movie, +30% +2; 1 min ~7, 10 min ~52) and reserved in `params.user_key_requests` while it is queued / running.
   Create page shows an amber notice with "Open Profile" while the key is missing / failed / used up.
 - **During the video** (`pipeline._use_user_key` sets a context variable, copied into the pipeline's thread pools): `gemini_tts._get_client` /
-  `get_text_client` return clients made with the user's key; `text_models.generate` tries only `USER_KEY_MODELS` (3.1 Flash-Lite, 3.5 Flash-Lite, 3.8 Flash),
+  `get_text_client` return clients made with the user's key; `text_models.generate` tries only `USER_KEY_MODELS` (3.1 Flash-Lite, 3.5 Flash-Lite, 3.8 Flash, 3.6 Flash; 3.6 added 2026-12-11: free per Google's pricing page, answers thinking-off; 2.5 Flash-Lite, 3-flash-preview and gemini-4-hydrogen are also listed free but untested for Burmese),
   paces to `USER_KEY_RPM` (10) and counts every request in `users.gemini_key_used` (Pacific day, like Google); cooldowns are kept per key (a user's quota never
   cools our key). Google's "per day" answer blocks the key until the reset (`gemini_key_blocked_day`) and stops the video at once (`KeyFailed`; user sees
   `KEY_USED_UP`); "API key not valid" marks it failed. NEVER falls back to our key. Tokens are recorded as `userkey/<model>`, priced 0 (cost complete).
@@ -1607,6 +1607,7 @@ Owner: background upload means users leave the app, so the progress must be visi
 
 ## 8. Changelog
 
+- 2026-12-11: gemini-3.6-flash added as the 4th model for users' own Gemini keys (free tier, already in our paid backup chain).
 - 2026-12-11: Gemini key test tries all own-key models (a busy first model no longer refuses a working key), retries 3.5 Flash-Lite without "thinking off", own message for "limit: 0".
 - 2026-12-08: Text to Audio reads PDF, voice tones, audio free, story video drawn on the phone (colours / size / place in a live preview, code animations + loop video backgrounds); admin banners for the Studio Tools page; Telegram label; tool pictures no longer cut off.
 - 2026-12-08: back swipe: Android back gesture and an iPhone left-edge swipe (app only, JS, OTA) go back inside a page first (an open Studio Tools tool -> the grid, preset editor closes; `backStack.js useBack`), then to Create / the previous step.
