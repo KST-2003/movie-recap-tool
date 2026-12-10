@@ -312,6 +312,7 @@ const MY = {
   "This key works, but it has used today's free requests. It can be used again after it resets.": 'ဤ key အလုပ်လုပ်ပါသည်၊ သို့သော် ယနေ့အတွက် အခမဲ့ request များ သုံးပြီးပါပြီ။ ပြန်လည်စတင်ပြီးနောက် ထပ်သုံးနိုင်ပါသည်။',
   'Google is busy for this key right now. Please try again in a minute.': 'ယခု ဤ key အတွက် Google အလုပ်များနေပါသည်။ တစ်မိနစ်အကြာ ထပ်ကြိုးစားပါ။',
   'We could not reach Gemini with this key. Please try again in a minute.': 'ဤ key ဖြင့် Gemini ကို ဆက်သွယ်၍ မရပါ။ တစ်မိနစ်အကြာ ထပ်ကြိုးစားပါ။',
+  'Google gives this key no free requests for the Gemini models we use. Make a new key in Google AI Studio, or check its project there.': 'ဤ key အတွက် ကျွန်ုပ်တို့သုံးသော Gemini model များတွင် Google က အခမဲ့ request မပေးပါ။ Google AI Studio တွင် key အသစ်လုပ်ပါ (သို့) ၎င်း project ကို စစ်ဆေးပါ။',
   'Only the Free plan uses your own Gemini API key.': 'ကိုယ်ပိုင် Gemini API key ကို Free plan တွင်သာ အသုံးပြုပါသည်။',
   'Too many key tests. Please wait a few minutes and try again.': 'key ကို စမ်းသပ်မှု များလွန်းပါသည်။ မိနစ်အနည်းငယ် စောင့်ပြီး ထပ်ကြိုးစားပါ။',
   'Open Profile': 'Profile ဖွင့်ရန်',

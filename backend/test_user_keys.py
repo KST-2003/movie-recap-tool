@@ -34,6 +34,7 @@ import pipeline  # noqa: E402
 import text_models  # noqa: E402
 import usage  # noqa: E402
 import user_keys  # noqa: E402
+REAL_TEST = user_keys.test   # the sections below replace user_keys.test; the last section checks the real one
 from db import AuditLog, Job, Session, User, utcnow  # noqa: E402
 
 jobs_queue.enqueue = lambda job_id: None
@@ -361,5 +362,50 @@ with Session() as s:
     s.add(Job(id="busy0000mo", user_id=mid, status="running", params={"user_key": True}, data={}))
     s.commit()
 check(plans.lapse_free(mid) is False and user("monthly").gemini_key_enc, "the key is not removed while an own-key video is still running")
+
+# ---------- 8. the key test tries every own-key model before it gives up (2026-12-11: 2 of 3 models answered 503) ----------
+class _Resp:
+    text, candidates = "OK", [1]
+
+
+def _fake_client(answers):
+    asked = []
+
+    class _Models:
+        def generate_content(self, model, config=None, **kw):
+            asked.append(model)
+            a = answers.get(model)
+            if a == "no-thinking-off":
+                if getattr(config, "thinking_config", None) is not None:
+                    raise Exception("400 INVALID_ARGUMENT. Request contains an invalid argument.")
+                a = None
+            if isinstance(a, Exception):
+                raise a
+            return _Resp()
+
+    class _C:
+        models = _Models()
+    return (lambda key, timeout: _C()), asked
+
+
+BUSY = Exception("503 UNAVAILABLE. This model is currently experiencing high demand.")
+saved_client, saved_models = user_keys._client, user_keys.MODELS
+user_keys.MODELS = ["m1", "m2", "m3"]
+try:
+    user_keys._client, asked = _fake_client({"m1": BUSY, "m3": BUSY})
+    check(REAL_TEST(KEY) == (True, None) and asked == ["m1", "m2"], "first model busy, second answers: the key is accepted")
+    user_keys._client, asked = _fake_client({"m1": BUSY, "m2": BUSY, "m3": BUSY})
+    check(REAL_TEST(KEY) == (False, user_keys.ERR_BUSY) and asked == ["m1", "m2", "m3"], "all models busy: 'busy', after trying all three")
+    user_keys._client, asked = _fake_client({"m1": Exception("400 API key not valid. Please pass a valid API key.")})
+    check(REAL_TEST(KEY) == (False, user_keys.ERR_INVALID) and asked == ["m1"], "an invalid key stops at the first model")
+    zero = Exception("429 RESOURCE_EXHAUSTED Quota exceeded for metric: generate_content_free_tier_requests, limit: 0, model: x")
+    user_keys._client, asked = _fake_client({"m1": zero, "m2": zero, "m3": zero})
+    check(REAL_TEST(KEY) == (False, user_keys.ERR_NO_FREE), "'limit: 0' everywhere: says the key gets no free requests (not 'busy')")
+    user_keys._client, asked = _fake_client({"m1": zero, "m2": BUSY, "m3": zero})
+    check(REAL_TEST(KEY) == (False, user_keys.ERR_BUSY), "mixed answers: the most hopeful reason (busy) is shown")
+    user_keys._client, asked = _fake_client({"m1": BUSY, "m2": "no-thinking-off"})
+    check(REAL_TEST(KEY) == (True, None) and asked == ["m1", "m2", "m2"], "a model refusing 'thinking off' (400) is asked again without it and accepts the key")
+finally:
+    user_keys._client, user_keys.MODELS = saved_client, saved_models
 print("ALL OK" if not FAILS else f"{len(FAILS)} FAILED: {FAILS}")
 raise SystemExit(1 if FAILS else 0)

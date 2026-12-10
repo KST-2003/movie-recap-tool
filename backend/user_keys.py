@@ -81,6 +81,10 @@ ERR_DENIED = "This key cannot use Gemini. Make sure the Gemini API is enabled fo
 ERR_QUOTA = "This key works, but it has used today's free requests. It can be used again after it resets."
 ERR_BUSY = "Google is busy for this key right now. Please try again in a minute."
 ERR_OTHER = "We could not reach Gemini with this key. Please try again in a minute."
+ERR_NO_FREE = "Google gives this key no free requests for the Gemini models we use. Make a new key in Google AI Studio, or check its project there."
+
+
+TEST_ORDER = [ERR_BUSY, ERR_QUOTA, ERR_OTHER, ERR_NO_FREE, ERR_DENIED]   # which reason a failed key test shows when models differ
 
 
 class KeyFailed(RuntimeError):
@@ -321,6 +325,8 @@ def explain(exc: Exception) -> str:
     low = str(exc).lower()
     if "api key not valid" in low or "api_key_invalid" in low or "invalid api key" in low:
         return ERR_INVALID
+    if "limit: 0" in low or "limit:0" in low:   # Google allows this key nothing on that model (free tier closed), "per day" or not
+        return ERR_NO_FREE
     if "per day" in low or "perday" in low or "per_day" in low:
         return ERR_QUOTA
     if "permission_denied" in low or "403" in low or "not been used" in low or "disabled" in low:
@@ -333,20 +339,41 @@ def explain(exc: Exception) -> str:
 
 
 def test(key: str) -> tuple[bool, str | None]:
-    """One tiny request on the first free-tier model. (ok, user text when it failed). The request counts toward the key's day."""
+    """Tiny requests on the own-key models in order until one answers. (ok, user text when none did).
+
+    Any answer proves the key works, so a model that is busy (503) or out of requests (429) only moves the test on to the
+    next model (seen 2026-12-11: 3.1 Flash-Lite and 3.8 Flash both 503, 3.5 Flash-Lite answered; the old one-model test
+    refused a working key as "busy"). An invalid key stops at once. Each request counts toward the key's day."""
     from google.genai import types
     import text_models
     client = _client(key, TEST_TIMEOUT_MS)   # keep a reference: a client that is garbage-collected closes its connection mid-request
-    try:
-        resp = client.models.generate_content(
-            model=MODELS[0], contents="Reply with the single word OK.",
-            config=types.GenerateContentConfig(temperature=0.0, max_output_tokens=16, **text_models.thinking_off(types, True)))
-        if (resp.text or "").strip() or resp.candidates:   # any answer proves the key works
-            return True, None
-        return False, ERR_OTHER
-    except Exception as exc:
-        print(f"[user key] test failed: {type(exc).__name__}: {str(exc)[:300]}", flush=True)   # never the key itself
-        return False, explain(exc)
+    errors: list[str] = []
+    def ask(model: str, thinking_off: bool):
+        extra = text_models.thinking_off(types, True) if thinking_off else {}
+        return client.models.generate_content(model=model, contents="Reply with the single word OK.",
+                                              config=types.GenerateContentConfig(temperature=0.0, max_output_tokens=16, **extra))
+
+    for model in MODELS:
+        try:
+            try:
+                resp = ask(model, True)
+            except Exception as exc:
+                if "invalid_argument" not in str(exc).lower():
+                    raise
+                resp = ask(model, False)   # 3.5 Flash-Lite answers "thinking off" with a bare 400: ask again without it
+            if (resp.text or "").strip() or resp.candidates:   # any answer proves the key works
+                return True, None
+            errors.append(ERR_OTHER)
+        except Exception as exc:
+            print(f"[user key] test failed on {model}: {type(exc).__name__}: {str(exc)[:300]}", flush=True)   # never the key itself
+            msg = explain(exc)
+            if msg == ERR_INVALID:
+                return False, msg
+            errors.append(msg)
+    for msg in TEST_ORDER:   # the most hopeful reason first: busy = try again soon
+        if msg in errors:
+            return False, msg
+    return False, ERR_OTHER
 
 
 def view(user: User) -> dict:
