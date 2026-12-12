@@ -791,7 +791,7 @@ class StoryRun:
 
     def render(self, prep: dict, fitted: dict, timeline: dict) -> dict:
         import pipeline
-        from subtitle_detect import detect_text_regions, subtitle_windows, to_pixels
+        from subtitle_detect import detect_text_regions, sizes_to_pixels, subtitle_scan, to_pixels
         scenes = [recap_engine.Scene(**s) for s in timeline["scenes"]]
         info = recap_engine.probe_video(self.clip)
         fx = dict(blur_subtitles=True, captions=True, caption_phrases=True, out_size=pipeline._out_size("original", info, self.resolution))
@@ -802,10 +802,11 @@ class StoryRun:
                 fx["subtitle_rect"] = to_pixels(found["subtitle"], info["width"], info["height"])
                 if found.get("line_height"):
                     fx["caption_px"] = int(found["line_height"] * info["height"] * pipeline.CAPTION_SIZE_FACTOR)
-                if (found.get("presence") or 0) < pipeline.ALWAYS_SUBTITLE_SHARE:
-                    wins = subtitle_windows(self.clip, prep["duration"], found["subtitle"])
-                    if wins is not None:
-                        fx["subtitle_windows"] = wins
+                wins, sizes = subtitle_scan(self.clip, prep["duration"], found["subtitle"])
+                if wins is not None and (found.get("presence") or 0) < pipeline.ALWAYS_SUBTITLE_SHARE:
+                    fx["subtitle_windows"] = wins
+                if sizes:   # the blur box fits the subtitle on screen (owner 2026-12-12)
+                    fx["subtitle_sizes"] = sizes_to_pixels(sizes, info["width"], info["height"])
             self.log(f"  source subtitles: {found['subtitle']}, watermarks blurred: {len(fx['watermark_rects'])}")
         except Exception as exc:
             self.log(f"  subtitle detection failed ({exc}); no blur")

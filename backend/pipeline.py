@@ -42,7 +42,7 @@ from fit_text import available as fit_available
 from scene_cuts import detect_cuts
 from recap_engine import (BREATH, burmese_font_available, caption_style, _render_single, render_audio, device_plan, caption_cues, EffectOptions, SyncOptions, has_audio, plan_source_timing, plan_timeline, probe_video,
                           render, write_srt)
-from subtitle_detect import detect_text_regions, subtitle_windows, to_pixels
+from subtitle_detect import detect_text_regions, sizes_to_pixels, subtitle_scan, to_pixels
 
 
 class ElevenLabsRateLimited(RuntimeError):
@@ -861,6 +861,8 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
                 fx_kwargs["subtitle_rect"] = tuple(fx["subtitle_rect"])
             if fx.get("subtitle_windows") is not None:
                 fx_kwargs["subtitle_windows"] = [tuple(w) for w in fx["subtitle_windows"]]
+            if fx.get("subtitle_sizes"):
+                fx_kwargs["subtitle_sizes"] = fx["subtitle_sizes"]
             fx_kwargs["watermark_rects"] = [tuple(r) for r in fx.get("watermark_rects", [])]
             if fx.get("caption_px"):
                 fx_kwargs["caption_px"] = int(fx["caption_px"])
@@ -885,15 +887,20 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
                     fx_kwargs["watermark_rects"] = [
                         to_pixels(r, info["width"], info["height"], 0.01, 0.005) for r in found["watermarks"]
                     ]
-                    if found["subtitle"] and p["blur_subtitles"] and (found.get("presence") or 0) >= ALWAYS_SUBTITLE_SHARE:
-                        # the subtitle was there in (nearly) every sampled frame: blur the band the whole time. The exact scan would
-                        # cost ~2/3 of a second per video minute on a small server (110 s for a 169 s video) and find one big window anyway.
-                        print(f"  subtitle seen in {found['presence']:.0%} of the sampled frames: blurring the band for the whole video (window scan skipped)", flush=True)
-                    elif found["subtitle"] and p["blur_subtitles"]:   # blur only while a subtitle is really there
-                        wins = subtitle_windows(video_path, video_duration, found["subtitle"])
-                        if wins is not None:
+                    if found["subtitle"] and p["blur_subtitles"]:
+                        # WHEN a subtitle is really there, and HOW BIG it is then (the box fits a 2-line subtitle, not the
+                        # biggest one of the video: owner 2026-12-12). A subtitle in (nearly) every sampled frame keeps the
+                        # band on the whole time (the windows would be one big window anyway), but its sizes are still used.
+                        wins, sizes = subtitle_scan(video_path, video_duration, found["subtitle"])
+                        always = (found.get("presence") or 0) >= ALWAYS_SUBTITLE_SHARE
+                        if wins is not None and not always:
                             fx_kwargs["subtitle_windows"] = wins
                             print(f"  subtitle on screen in {len(wins)} windows ({sum(b - a for a, b in wins):.0f}s of {video_duration:.0f}s)", flush=True)
+                        elif always:
+                            print(f"  subtitle seen in {found['presence']:.0%} of the sampled frames: blurring it the whole video", flush=True)
+                        if sizes:
+                            fx_kwargs["subtitle_sizes"] = sizes_to_pixels(sizes, info["width"], info["height"])
+                            print(f"  subtitle blur box sizes: {[list(r) for r in fx_kwargs['subtitle_sizes']['rects']]} (band {list(fx_kwargs['subtitle_rect'])})", flush=True)
                     print(f"  subtitles: {found['subtitle']}  watermarks: {len(found['watermarks'])}", flush=True)
                 except Exception as exc:  # OCR unavailable: fall back to the classic lower-third strip
                     print(f"  detection failed ({exc}); using fixed lower-third", flush=True)
@@ -1326,6 +1333,7 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
                    "caption_px": fx_kwargs.get("caption_px"),
                    "watermark_rects": [list(r) for r in fx_kwargs.get("watermark_rects", [])],
                    "subtitle_windows": [list(w) for w in fx_kwargs["subtitle_windows"]] if fx_kwargs.get("subtitle_windows") is not None else None,
+                   "subtitle_sizes": fx_kwargs.get("subtitle_sizes"),
                    "bg_volume": effects.background_volume, "bg_ducked": bool(duck),
                    "caption_style": caption_style(p.get("caption_style"))},
             "segments": [

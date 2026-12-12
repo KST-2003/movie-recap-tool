@@ -130,6 +130,7 @@ class EffectOptions:
     subtitle_rect: tuple | None = None  # pixel (x, y, w, h) of detected source subtitles; None = nothing to blur
     watermark_rects: list = field(default_factory=list)  # detected static-text watermarks, pixel rects
     subtitle_windows: list | None = None  # [(start, end)] SOURCE seconds when the source subtitle is really on screen; None = blur the band all the time
+    subtitle_sizes: dict | None = None  # {"rects": [pixel (x, y, w, h)], "spans": [(start, end, k)] SOURCE seconds}: the smaller box that fits the subtitle then; outside the spans the whole band
     background_path: str | None = None  # separated music/effects track to keep under the new voice
     background_volume: float = 0.35
     duck_background: bool = False     # lower the background track while the new voice speaks (sidechain compression)
@@ -387,16 +388,23 @@ def _mm_syllable_start(text: str, j: int) -> bool:
 def _cut_long_piece(piece: str, max_chars: int, fits=None) -> list[str]:
     """Split a piece with no spaces at syllable starts (never inside a stacked or killed consonant), about max_chars each
     (and, with `fits`, never wider than one caption line)."""
+    def syllable(j):   # the whole syllable starting at j (a 3-char look-ahead let a long one like လိုက် overflow the line)
+        k = j + 1
+        while k < len(piece) and not _mm_syllable_start(piece, k):
+            k += 1
+        return piece[j:k]
+
     out, cur = [], ""
     for j, ch in enumerate(piece):
-        if cur and _mm_syllable_start(piece, j) and (len(cur) >= max_chars or (fits and not fits(cur + piece[j:j + 3]))):
+        if cur and _mm_syllable_start(piece, j) and (len(cur) >= max_chars or (fits and not fits(cur + syllable(j)))):
             out.append(cur)
             cur = ""
         cur += ch
     if cur:
         out.append(cur)
-    if len(out) > 1 and len(out[-1]) < max_chars // 3:   # no tiny last piece
-        out[-2] += out.pop()
+    if len(out) > 1 and len(out[-1]) < max_chars // 3 and (fits is None or fits(out[-2] + out[-1])):   # no tiny last piece
+        tail = out.pop()   # pop FIRST: `out[-2] += out.pop()` wrote to the wrong item (a piece doubled, another lost) - fixed 2026-12-12
+        out[-1] += tail
     return out
 
 
@@ -446,8 +454,59 @@ def phrase_fit(fx: "EffectOptions", W: int, SW: int, SH: int, H: int):
     return lambda text: fonts.width(draw, text) <= limit
 
 
+def caption_fit(fx: "EffectOptions", W: int, SW: int, SH: int, H: int):
+    """A test 'is this sentence drawn at the NORMAL size' = it fits on MAX_CAPTION_LINES lines in the caption strip without the font
+    shrinking (same maths as render_caption). Owner 2026-12-12: a long sentence shrank to small text on 2 lines; it is now cut into
+    several captions shown one after another instead."""
+    from PIL import Image, ImageDraw
+    st = caption_style(fx.caption_style)
+    cap_px = fx.caption_px
+    if cap_px and (W, H) != (SW, SH):
+        cap_px = max(12, int(cap_px * (max if fx.fit_mode == "crop" else min)(W / SW, H / SH)))
+    fonts = Fonts(caption_font_px(W, cap_px, st), st["font"])
+    draw = ImageDraw.Draw(Image.new("RGB", (8, 8)))
+    cap_h = int(H * min(0.22 * max(1.0, st["size"]), 0.45))   # = caption_box height
+    line_h = int((fonts.ascent + fonts.descent) * 1.12) + 6
+    lines_room = max(1, min(MAX_CAPTION_LINES, (cap_h - 16) // max(1, line_h)))
+    max_w = int(W * 0.88)
+    return lambda text: len(_wrap(draw, text, fonts, max_w)) <= lines_room
+
+
+def split_to_fit(text: str, fits) -> list[str]:
+    """Cut a sentence that `fits` refuses into the fewest pieces that each fit, of about even length. Breaks prefer spaces (after
+    ။ ၊ first), else Burmese syllable starts; text is never changed or reordered."""
+    text = " ".join(text.split())
+    if not text or fits(text):
+        return [text] if text else []
+
+    def greedy(max_chars: int) -> list[str]:
+        words = []
+        for w in text.split(" "):
+            words += _cut_long_piece(w, max_chars, fits) if (len(w) > max_chars or not fits(w)) else [w]
+        out, cur = [], ""
+        for w in words:
+            joined = f"{cur} {w}" if cur else w
+            if cur and (len(joined) > max_chars or not fits(joined)):
+                out.append(cur)
+                cur = w
+            else:
+                cur = joined
+        if cur:
+            out.append(cur)
+        return out
+
+    base = greedy(len(text))   # fewest pieces, but the last one may be a short tail
+    n = len(base)
+    for k in (1.0, 1.1, 1.2, 1.35, 1.5):   # same count, even lengths (no 1-word tail alone on screen)
+        even = greedy(max(4, int(len(text) / n * k) + 1))
+        if len(even) == n:
+            return even
+    return base
+
+
 def caption_cues(scenes: list[Scene], speed: float, phrases: bool = False, fits=None) -> list[tuple[float, float, str]]:
-    """One cue per sentence (phrases=True: one per short phrase, story mode); each scene's speech time is shared out by length."""
+    """One cue per sentence (phrases=True: one per short phrase, story mode); each scene's speech time is shared out by length.
+    Sentence mode with `fits` (caption_fit): a sentence too long for the normal size becomes several cues."""
     cues = []
     for sc in scenes:
         if sc.audio_index is None or not sc.text.strip():
@@ -455,6 +514,8 @@ def caption_cues(scenes: list[Scene], speed: float, phrases: bool = False, fits=
         start = sc.out_start / speed
         end = (sc.out_start + sc.audio_len + BREATH / 2) / speed
         sentences = split_phrases(sc.text, end - start, fits=fits) if phrases else _split_sentences(sc.text)
+        if fits and not phrases:
+            sentences = [piece for s in sentences for piece in split_to_fit(s, fits)]
         total = sum(len(x) for x in sentences) or 1
         t = start
         for n, sentence in enumerate(sentences):
@@ -591,6 +652,82 @@ def _blur_region(rect, src: str, name: str, windows: list | None = None) -> str:
     return (f"[{src}]split=2[{name}_m][{name}_s];"
             f"[{name}_s]crop={w}:{h}:{x}:{y},boxblur={r}:2[{name}_b];"
             f"[{name}_m][{name}_b]overlay={x}:{y}{enable}[{name}_o]")
+
+
+_ALWAYS = [(0.0, 1e6)]
+
+
+def _intersect(a: list, b: list) -> list:
+    out, i, j = [], 0, 0
+    a, b = sorted(a), sorted(b)
+    while i < len(a) and j < len(b):
+        lo, hi = max(a[i][0], b[j][0]), min(a[i][1], b[j][1])
+        if hi > lo:
+            out.append((lo, hi))
+        if a[i][1] < b[j][1]:
+            i += 1
+        else:
+            j += 1
+    return out
+
+
+def _subtract(a: list, b: list) -> list:
+    out = []
+    for lo, hi in sorted(a):
+        cur = lo
+        for c, d in sorted(b):
+            if d <= cur or c >= hi:
+                continue
+            if c > cur:
+                out.append((cur, c))
+            cur = max(cur, d)
+        if cur < hi:
+            out.append((cur, hi))
+    return out
+
+
+def subtitle_blur_pieces(fx, src_offset: float = 0.0) -> list:
+    """The source-subtitle blur as [(pixel rect, windows | None)] in stream time (source seconds - src_offset). Without sizes:
+    the whole band in its windows (None = all the time). With sizes (owner 2026-12-12): each smaller box where the subtitle
+    on screen fits it, the whole band at every other time inside the windows. Boxes are kept inside the band."""
+    base = None if fx.subtitle_windows is None else [(max(a - src_offset, 0.0), b - src_offset) for a, b in fx.subtitle_windows if b - src_offset > 0]
+    sizes = fx.subtitle_sizes or {}
+    rects, spans = sizes.get("rects") or [], sizes.get("spans") or []
+    if not rects or not spans:
+        return [(tuple(fx.subtitle_rect), base)]
+    X, Y, W, H = fx.subtitle_rect
+    on = _ALWAYS if base is None else base
+    all_spans = [(a - src_offset, b - src_offset) for a, b, _ in spans if b - src_offset > 0]
+    pieces = [(tuple(fx.subtitle_rect), _subtract(on, all_spans))]
+    for k, (x, y, w, h) in enumerate(rects):
+        x0, y0 = max(X, int(x)) // 2 * 2, max(Y, int(y)) // 2 * 2
+        x1, y1 = min(X + W, int(x + w)), min(Y + H, int(y + h))
+        if x1 - x0 < 4 or y1 - y0 < 4:
+            continue
+        mine = [(max(a - src_offset, 0.0), b - src_offset) for a, b, kk in spans if kk == k and b - src_offset > 0]
+        wins = _intersect(on, mine)
+        if wins:
+            pieces.append(((x0, y0, (x1 - x0) // 2 * 2, (y1 - y0) // 2 * 2), wins))
+    return pieces
+
+
+def _blur_pieces(pieces: list, src: str, name: str) -> str:
+    """Blur the band (pieces[0][0]) ONCE, then show each piece's part of it only inside that piece's windows. One blur
+    however many box sizes: the extra sizes cost a crop + overlay each, not another blur."""
+    if len(pieces) == 1:
+        return _blur_region(pieces[0][0], src, name, pieces[0][1])
+    X, Y, W, H = pieces[0][0]
+    r = max(1, min(int(min(W, H) / 4) - 1, 30))
+    n = len(pieces)
+    en = lambda wins: "" if wins is None else ":enable='" + ("+".join(f"between(t,{a:.2f},{b:.2f})" for a, b in wins) or "0") + "'"
+    g = [f"[{src}]split=2[{name}_m][{name}_s]", f"[{name}_s]crop={W}:{H}:{X}:{Y},boxblur={r}:2,split={n}" + "".join(f"[{name}_b{i}]" for i in range(n))]
+    cur = f"{name}_m"
+    for i, ((x, y, w, h), wins) in enumerate(pieces):
+        g.append(f"[{name}_b{i}]crop={w}:{h}:{x - X}:{y - Y}[{name}_c{i}]")
+        out = f"{name}_o" if i == n - 1 else f"{name}_v{i}"
+        g.append(f"[{cur}][{name}_c{i}]overlay={x}:{y}{en(wins)}[{out}]")
+        cur = out
+    return ";".join(g)
 
 
 AUTO_ZOOM_AMOUNT, AUTO_ZOOM_PERIOD = 0.04, 16.0   # auto zoom: 1 -> 1.08 -> 1 every 16 s (keep equal to deviceRenderPlan.js)
@@ -798,7 +935,7 @@ def _render_single(video_path: str, segments: list[dict], scenes: list[Scene], f
         bg_idx = nxt
         nxt += 1
 
-    fits = phrase_fit(fx, W, SW, SH, H) if fx.caption_phrases else None
+    fits = (phrase_fit if fx.caption_phrases else caption_fit)(fx, W, SW, SH, H)
     cue_list = caption_cues(scenes, speed, fx.caption_phrases, fits)
     cap_idx, cap_files = None, []
     if fx.captions and cue_list and not audio_only:
@@ -817,10 +954,11 @@ def _render_single(video_path: str, segments: list[dict], scenes: list[Scene], f
     afmt = "aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=" + ("stereo" if fx.source_audio else "mono")
     labels = []
     # Source subtitle blurred only while it is on screen: blur the SOURCE stream (source time) before it is cut into scenes.
-    pre_blur = bool(fx.blur_subtitles and fx.subtitle_rect and fx.subtitle_windows is not None) and not audio_only
+    # With box sizes (they are in source time too) it always runs here.
+    pre_blur = bool(fx.blur_subtitles and fx.subtitle_rect and (fx.subtitle_windows is not None or fx.subtitle_sizes)) and not audio_only
     local = [(max(a - src_offset, 0.0), b - src_offset) for a, b in fx.subtitle_windows or [] if b - src_offset > 0]
     if pre_blur:
-        f.append(_blur_region(fx.subtitle_rect, "0:v", "bs", local))
+        f.append(_blur_pieces(subtitle_blur_pieces(fx, src_offset), "0:v", "bs"))
     if not audio_only:
         f.append(_retime_chain("bs_o" if pre_blur else "0:v", scenes, fps))
     for n, sc in enumerate(scenes):
@@ -1003,7 +1141,9 @@ def device_plan(info: dict, scenes: list[Scene], fx: EffectOptions, cues: list, 
         "scenes": [[sc.src_start, sc.src_end, sc.video_speed, sc.out_start, sc.out_len] for sc in scenes],
         "blur_rects": blur_rects,
         "subtitle": ({"rect": norm(fx.subtitle_rect),
-                      "windows": [list(w) for w in fx.subtitle_windows] if fx.subtitle_windows is not None else None}
+                      "windows": [list(w) for w in fx.subtitle_windows] if fx.subtitle_windows is not None else None,
+                      # smaller boxes that fit the subtitle on screen: [rect, [[a, b], ...]] (source seconds); else the whole rect
+                      "parts": [[norm(r), [[round(a, 2), round(b, 2)] for a, b in w]] for r, w in subtitle_blur_pieces(fx)[1:]]}
                      if fx.blur_subtitles and fx.subtitle_rect else None),
         "manual_blurs": [list(r) for r in fx.extra_blur_rects],
         "manual_timed": manual_blur_timed(fx, SW, SH, W, H),   # True = follows subtitle.windows (a box drawn over the subtitle)
@@ -1090,11 +1230,9 @@ def render_audio(video_path: str, segments: list[dict], scenes: list[Scene], fx:
 
 def _all_cues(video_path: str, scenes: list[Scene], speed: float, fx: "EffectOptions") -> list:
     """The whole video's caption cues (for the .srt), split the same way the render drew them."""
-    fits = None
-    if fx.caption_phrases:
-        info = probe_video(video_path)
-        W, H = fx.out_size or (info["width"], info["height"])
-        fits = phrase_fit(fx, W, info["width"], info["height"], H)
+    info = probe_video(video_path)
+    W, H = fx.out_size or (info["width"], info["height"])
+    fits = (phrase_fit if fx.caption_phrases else caption_fit)(fx, W, info["width"], info["height"], H)
     return caption_cues(scenes, speed, fx.caption_phrases, fits)
 
 

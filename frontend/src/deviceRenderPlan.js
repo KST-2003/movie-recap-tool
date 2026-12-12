@@ -141,7 +141,7 @@ function makeCompositor(plan) {
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       overlayUploaded = true;
     },
-    draw(sample, subOn, hasOverlay, tPre = 0) {
+    draw(sample, subOn, hasOverlay, tPre = 0, subRect = null) {
       const rot = ((Math.round((sample.rotation || 0) / 90) * 90) % 360 + 360) % 360;
       const frame = sample.toVideoFrame();
       gl.activeTexture(gl.TEXTURE0);
@@ -153,7 +153,7 @@ function makeCompositor(plan) {
       gl.uniform1i(u.rot, rot); gl.uniform1i(u.flip, plan.flip_h ? 1 : 0);
       gl.uniform3f(u.grade, hasGrade ? grade.brightness || 0 : 0, hasGrade ? grade.contrast ?? 1 : 1, hasGrade ? grade.saturation ?? 1 : 1);
       gl.uniform4fv(u.srcRects, flat); gl.uniform1i(u.nSrc, srcRects.length);
-      if (sub) gl.uniform4f(u.subRect, ...sub.rect);
+      if (sub) gl.uniform4f(u.subRect, ...(subRect || sub.rect));
       gl.uniform1i(u.subOn, sub && subOn ? 1 : 0);
       gl.uniform2f(u.pan, ...(plan.pan || [0.5, 0.5]).map((p) => Math.min(Math.max(p, 0), 1)));
       gl.uniform2f(u.rectStep, ...blurStep(rectPx, SW, SH));
@@ -339,6 +339,9 @@ export async function renderFromPlan(file, plan, audioBlob, logoFile, { onProgre
   const cues = plan.cues || [], windows = plan.subtitle?.windows;
   let cueIdx = 0, shownText = null, hasOverlay = false;
   const subAt = (t) => !!plan.subtitle && (windows == null || windows.some(([a, b]) => t >= a && t <= b));
+  // the blur box that fits the subtitle on screen at source time t (plans from before 2026-12-12 have no parts: the whole band)
+  const parts = plan.subtitle?.parts || [];
+  const subRectAt = (t) => { const p = parts.find(([, w]) => w.some(([a, b]) => t >= a && t <= b)); return p ? p[0] : null; };
   if (logo) { drawOverlay(comp, plan, '', logo); hasOverlay = true; shownText = ''; }
 
   const srcTimes = [];   // the generator below fills this so each drawn frame knows its source time
@@ -361,7 +364,7 @@ export async function renderFromPlan(file, plan, audioBlob, logoFile, { onProgre
       shownText = cue; hasOverlay = !!(cue || logo);
     }
     const s = sample || last;
-    if (s) comp.draw(s, subAt(srcTimes[i]), hasOverlay, t * speed);
+    if (s) comp.draw(s, subAt(srcTimes[i]), hasOverlay, t * speed, subRectAt(srcTimes[i]));
     const t1 = performance.now(); tDraw += t1 - t0;
     await vSource.add(t, 1 / fps);
     mark = performance.now(); tEncode += mark - t1;

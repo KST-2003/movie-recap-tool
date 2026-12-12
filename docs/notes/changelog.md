@@ -237,3 +237,5 @@
 - 2026-11-18: Gemini calls forced to IPv4 (Google refused the server's IPv6: all videos failed at translation).
 - 2026-11-18: fixed uploads failing with 500 (Nginx temp folder owner), iOS input zoom, purple scroll bar, status bar blend (needs new Xcode build).
 - 2026-11-17: app icon from the owner's cat art, link field hidden in the phone app, reviewer demo account + review notes.
+- 2026-12-12: subtitle blur box fits the subtitle on screen (up to 3 sizes per video, whole band only when needed); server + device render; branch feature/tight-subtitle-blur, not deployed.
+- 2026-12-12: a long Burmese subtitle sentence is cut into several captions at the normal size (no more shrinking to small text); `recap_engine.caption_fit` / `split_to_fit`, also in the .srt; phone render not changed.

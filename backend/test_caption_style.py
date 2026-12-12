@@ -145,3 +145,25 @@ for sz in (1.0, 1.8):
     line_h = int((fonts.ascent + fonts.descent) * 1.12) + 6
     # find the font size actually used: lines drawn = covered height / line height, must be <= 2
     ok((y1 - y0 + 1) <= 2 * (line_h + 4) and (y1 - y0) < 280, f"long text at size x{sz} stays within 2 lines (drawn height {y1 - y0 + 1})")
+
+# Owner 2026-12-12: a long sentence is cut into several captions at the NORMAL size instead of shrinking to small text
+LONG = ("တစ်ပင်ကို ယွမ်သန်းပေါင်းများစွာ တန်ကြေးရှိပြီး တောရိုင်းပင်ဖြစ်ပေမဲ့ နိုင်ငံတော် အဆင့် ၁ အဖြစ် ကာကွယ်ထားတဲ့ "
+        "သစ်ပင်ဖြစ်တာကြောင့် ခုတ်လိုက်ရင်တော့ ထမင်းအိုးကွဲသွားမှာ ဖြစ်ပါတယ်။")
+for (VW, VH) in ((1920, 1080), (1080, 1920)):
+    fx2 = r.EffectOptions(caption_px=60)
+    fits = r.caption_fit(fx2, VW, VW, VH, VH)
+    pieces = r.split_to_fit(LONG, fits)
+    ok(len(pieces) > 1 and all(fits(p) for p in pieces), f"{VW}x{VH}: long sentence -> {len(pieces)} captions, each fits at the normal size")
+    ok(" ".join(pieces) == " ".join(LONG.split()), f"{VW}x{VH}: nothing lost, changed or reordered")
+    lens = [len(p) for p in pieces]
+    ok(min(lens) >= max(lens) * 0.4, f"{VW}x{VH}: pieces about even ({lens}), no tiny tail")
+    ok(r.split_to_fit("မင်္ဂလာပါ။", fits) == ["မင်္ဂလာပါ။"], f"{VW}x{VH}: a short sentence stays one caption")
+    nospace = "ကာကွယ်ထားတဲ့သစ်ပင်ဖြစ်တာကြောင့်ခုတ်လိုက်ရင်တော့ထမင်းအိုးကွဲသွားမှာဖြစ်ပါတယ်" * 3
+    np_ = r.split_to_fit(nospace, fits)
+    ok("".join(np_) == nospace and all(fits(p) for p in np_), f"{VW}x{VH}: text without spaces is cut at syllables ({len(np_)} captions)")
+sc = r.Scene(0, 10, out_len=10)
+sc.audio_index, sc.text, sc.out_start, sc.audio_len = 0, LONG, 0.0, 9.0
+cues = r.caption_cues([sc], 1.0, False, r.caption_fit(r.EffectOptions(caption_px=60), 1920, 1920, 1080, 1080))
+ok(len(cues) >= 3 and cues[0][0] == 0.0 and all(abs(cues[i][1] - cues[i + 1][0]) < 1e-6 for i in range(len(cues) - 1)),
+   f"cues follow each other with no gap ({len(cues)} cues, the voice time shared by length)")
+print("ALL OK")

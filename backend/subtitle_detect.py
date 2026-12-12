@@ -205,14 +205,31 @@ def to_pixels(rect, w: int, h: int, pad_x: float = 0.03, pad_y: float = 0.012):
     return px, py, max(pw, 2), max(ph, 2)
 
 
+def sizes_to_pixels(sizes: dict, w: int, h: int) -> dict:
+    """subtitle_scan's sizes with pixel (x, y, w, h) rects, a little padding so letter edges and outlines stay covered."""
+    return {"rects": [list(to_pixels(r, w, h, 0.02, 0.01)) for r in sizes["rects"]], "spans": [list(s) for s in sizes["spans"]]}
+
+
 SCAN_LAYOUTS = ((8, 3), (8, 2))   # (rows, columns) of band images per detector call; a sample counts when ANY layout sees text
 SCAN_THREADS = int(os.getenv("SUBTITLE_SCAN_THREADS", "4"))
 
 
 def subtitle_windows(video_path: str, duration: float, rect, step: float | None = None, stack: int = 8,
                      pad: float | None = None) -> list[tuple[float, float]] | None:
-    """When is there really a subtitle in the band `rect` (fractions)? Returns merged (start, end) windows in SOURCE
-    seconds, or None when the scan could not run (the caller then blurs the band the whole time).
+    """When is there really a subtitle in the band `rect` (fractions)? Merged (start, end) windows in SOURCE seconds, or None."""
+    return subtitle_scan(video_path, duration, rect, step, stack, pad)[0]
+
+
+MAX_SIZES = 3   # at most this many blur-box sizes per video (each one is an extra crop + overlay in the render)
+
+
+def subtitle_scan(video_path: str, duration: float, rect, step: float | None = None, stack: int = 8,
+                  pad: float | None = None):
+    """When is there really a subtitle in the band `rect` (fractions), and how big is it then?
+    Returns (windows, sizes): windows = merged (start, end) in SOURCE seconds, or None when the scan could not run (the caller
+    then blurs the band the whole time); sizes = {"rects": [(x0, y0, x1, y1) fractions], "spans": [(start, end, k)]} = the
+    blur box that fits the subtitle on screen at that time (owner 2026-12-12: a 2-line subtitle got the 3-line box of the
+    biggest one in the video), or None. Times outside every span keep the whole band.
     Samples the band only (ffmpeg crop, `1/step` fps), stacks `stack` band images into one picture and runs the text
     detector (no recognition) once per picture: ~0.04 s per sampled frame instead of 0.25 s."""
     import subprocess
@@ -235,11 +252,11 @@ def subtitle_windows(video_path: str, duration: float, rect, step: float | None 
         raw = subprocess.run(cmd, capture_output=True, timeout=max(120, duration * 0.5)).stdout
         n = len(raw) // (out_w * out_h * 3)
         if n == 0:
-            return None
+            return None, None
         frames = np.frombuffer(raw[: n * out_w * out_h * 3], np.uint8).reshape(n, out_h, out_w, 3)
     except Exception as exc:
         print(f"  subtitle window scan failed ({exc})", flush=True)
-        return None
+        return None, None
 
     # Text detection on the samples. The band images are tiled into GRIDS (several columns), not one narrow column: the
     # detector enlarges a narrow picture ~3x before looking at it, which made one call cost 0.8 s (70 s for a 10-minute film,
@@ -249,6 +266,7 @@ def subtitle_windows(video_path: str, duration: float, rect, step: float | None 
     # column found 13 of 23 real subtitles with 13 false alarms, the two grids 21 of 23 with none, in 17 s instead of 70 s.
     gap = 16
     present = [False] * n
+    ext = [None] * n   # per sample: (x0, y0, x1, y1) of the text found, in pixels of one band image
     eng = _engine()
 
     def scan(rows: int, cols: int):
@@ -270,20 +288,22 @@ def subtitle_windows(video_path: str, duration: float, rect, step: float | None 
                 q = int(((max(xs) + min(xs)) / 2) // (out_w + gap))
                 k = q * rows + r
                 if 0 <= r < rows and 0 <= q < cols and k < len(group):
-                    hit.append(s0 + k)
+                    ox, oy = q * (out_w + gap), r * (out_h + gap)
+                    hit.append((s0 + k, (max(0, min(xs) - ox), max(0, min(ys) - oy), min(out_w, max(xs) - ox), min(out_h, max(ys) - oy))))
             return hit
 
         with ThreadPoolExecutor(max_workers=SCAN_THREADS) as pool:   # the detector runs outside the GIL; same result as one thread
             for hit in pool.map(one, range(0, n, per)):
-                for i in hit:
+                for i, e in hit:
                     present[i] = True
+                    ext[i] = e if ext[i] is None else (min(ext[i][0], e[0]), min(ext[i][1], e[1]), max(ext[i][2], e[2]), max(ext[i][3], e[3]))
 
     try:
         for rows, cols in SCAN_LAYOUTS:
             scan(rows, cols)
     except Exception as exc:
         print(f"  subtitle window scan failed ({exc})", flush=True)
-        return None
+        return None, None
     wins: list[list[float]] = []
     for i, ok in enumerate(present):
         if not ok:
@@ -293,4 +313,93 @@ def subtitle_windows(video_path: str, duration: float, rect, step: float | None 
             wins[-1][1] = b
         else:
             wins.append([a, b])
-    return [(round(a, 2), round(b, 2)) for a, b in wins]
+    sizes = None
+    try:
+        frac = [None if e is None else (x0 + e[0] / out_w * (x1 - x0), y0 + e[1] / out_h * (y1 - y0),
+                                        x0 + e[2] / out_w * (x1 - x0), y0 + e[3] / out_h * (y1 - y0)) for e in ext]
+        sizes = _size_spans(frac, step, pad, duration)
+    except Exception as exc:   # sizes are a nicety: without them the whole band is blurred, as before
+        print(f"  subtitle size scan failed ({exc})", flush=True)
+    return [(round(a, 2), round(b, 2)) for a, b in wins], sizes
+
+
+def _area(r) -> float:
+    return max(0.0, r[2] - r[0]) * max(0.0, r[3] - r[1])
+
+
+def _union(a, b):
+    return (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
+
+
+def _contains(a, b) -> bool:
+    return a[0] <= b[0] and a[1] <= b[1] and a[2] >= b[2] and a[3] >= b[3]
+
+
+def _size_spans(frac: list, step: float, pad: float, duration: float):
+    """Group the per-sample text boxes into <= MAX_SIZES box sizes (each the union of its members) and say which size is on
+    screen when. Two neighbouring samples' time ranges overlap; there the bigger box is used (or the whole band when neither
+    box holds the other), so a change of subtitle between two samples never shows text outside the box."""
+    q = lambda v: round(v * 100) / 100
+    count: dict = {}
+    for f in frac:
+        if f is not None:
+            b = (q(f[0]), q(f[1]), q(f[2]), q(f[3]))
+            count[b] = count.get(b, 0) + 1
+    groups = [[b] for b in count]
+    rects = list(count)
+    n = [count[b] for b in rects]
+    while len(rects) > 1:
+        # merge the two sizes that cost the least extra blur (extra area x time on screen): a size seen for a moment joins
+        # its neighbour first; stop when few sizes are left and every merge would blur a lot of picture for nothing
+        best = None
+        for i in range(len(rects)):
+            for j in range(i + 1, len(rects)):
+                u = _union(rects[i], rects[j])
+                extra = (_area(u) - _area(rects[i])) * n[i] + (_area(u) - _area(rects[j])) * n[j]
+                rel = 1 - min(_area(rects[i]), _area(rects[j])) / max(_area(u), 1e-9)   # extra blur the smaller one would get
+                if best is None or extra < best[0]:
+                    best = (extra, rel, i, j, u)
+        extra, rel, i, j, u = best
+        if len(rects) <= MAX_SIZES and rel > 0.2:
+            break
+        rects[i], groups[i], n[i] = u, groups[i] + groups[j], n[i] + n[j]
+        del rects[j], groups[j], n[j]
+    if not rects:
+        return None
+    of = {b: k for k, g in enumerate(groups) for b in g}
+    cls = [None if f is None else of[(q(f[0]), q(f[1]), q(f[2]), q(f[3]))] for f in frac]
+
+    spans: list[list] = []   # [a, b, k]; k = -1: the whole band
+    for i, k in enumerate(cls):
+        if k is None:
+            continue
+        a, b = max(0.0, i * step - pad), min(duration, i * step + pad)
+        if spans and a < spans[-1][1]:   # overlap with the sample before
+            pa, pb, pk = spans[-1]
+            if pk == k:
+                spans[-1][1] = b
+                continue
+            if pk >= 0 and _contains(rects[pk], rects[k]):
+                big = pk
+            elif pk >= 0 and _contains(rects[k], rects[pk]):
+                big = k
+            else:
+                big = -1
+            spans[-1][1] = a
+            spans.append([a, pb, big])
+            a = pb
+        spans.append([a, b, k])
+    merged: list[list] = []
+    for a, b, k in spans:
+        if b - a < 1e-6:
+            continue
+        if merged and merged[-1][2] == k and a <= merged[-1][1] + 1e-6:
+            merged[-1][1] = b
+        else:
+            merged.append([a, b, k])
+    used = sorted({k for _, _, k in merged if k >= 0})
+    if not used:
+        return None
+    ren = {k: n for n, k in enumerate(used)}
+    return {"rects": [tuple(round(v, 4) for v in rects[k]) for k in used],
+            "spans": [(round(a, 2), round(b, 2), ren[k]) for a, b, k in merged if k >= 0]}
