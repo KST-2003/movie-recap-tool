@@ -1512,6 +1512,36 @@ def delete_my_video(job_id: str, user: User = Depends(auth.current_user)):
     return {"deleted": True}
 
 
+SOURCE_KINDS = {"source": "input_key", "logo": "logo_key"}
+_SOURCE_TYPES = {".mp4": "video/mp4", ".mov": "video/quicktime", ".m4v": "video/mp4", ".webm": "video/webm", ".mkv": "video/x-matroska",
+                 ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif"}
+
+
+def source_file_url(job: Job, kind: str) -> str | None:
+    """A signed, expiring link to a job's stored UPLOAD (kind "source") or logo, for the admin's Video details (a <video> cannot send the login).
+    Only the admin job detail hands these out. None when the file is gone (keeping time over, deleted by the user)."""
+    key = getattr(job, SOURCE_KINDS[kind], None)
+    if not storage.source_exists(key):
+        return None
+    if storage.BACKEND == "s3":
+        return storage.presigned_url(key)
+    exp, sig = auth.sign_file(f"src-{job.id}-{kind}", SIGNED_URL_SECONDS)
+    return f"/api/source-files/{job.id}/{kind}?exp={exp}&sig={sig}"
+
+
+@app.get("/api/source-files/{job_id}/{kind}")
+def get_source_file(request: Request, job_id: str, kind: str, exp: int, sig: str):
+    if kind not in SOURCE_KINDS or not auth.check_signature(f"src-{job_id}-{kind}", exp, sig):
+        raise HTTPException(status_code=403, detail="Link expired. Reload the page to get a new one.")
+    with Session() as s:
+        job = s.get(Job, job_id)
+        key = getattr(job, SOURCE_KINDS[kind], None) if job else None
+    if not key or not os.path.isfile(key):
+        raise HTTPException(status_code=404, detail="File not found: it was removed after the keeping time.")
+    media_type = _SOURCE_TYPES.get(os.path.splitext(key)[1].lower(), "application/octet-stream")
+    return ranged.file_response(request, key, media_type, None)
+
+
 @app.get("/api/files/{filename}")
 def get_file(request: Request, filename: str, exp: int, sig: str, dl: int = 0):
     name = os.path.basename(filename)

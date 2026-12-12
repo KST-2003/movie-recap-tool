@@ -1607,6 +1607,7 @@ Owner: background upload means users leave the app, so the progress must be visi
 
 ## 8. Changelog
 
+- 2026-12-12: admin Video details shows the user's upload and our result side by side, and the settings on the user's own (locked) screens with their real video in the preview.
 - 2026-12-11: Gemini key test tries all own-key models (a busy first model no longer refuses a working key), retries 3.5 Flash-Lite without "thinking off", own message for "limit: 0".
 - 2026-12-08: Text to Audio reads PDF, voice tones, audio free, story video drawn on the phone (colours / size / place in a live preview, code animations + loop video backgrounds); admin banners for the Studio Tools page; Telegram label; tool pictures no longer cut off.
 - 2026-12-08: back swipe: Android back gesture and an iPhone left-edge swipe (app only, JS, OTA) go back inside a page first (an open Studio Tools tool -> the grid, preset editor closes; `backStack.js useBack`), then to Create / the previous step.
@@ -1693,6 +1694,17 @@ Owner: background upload means users leave the app, so the progress must be visi
 - 2026-12-03: plans Free / Plus / Pro (voices per plan on the server, Plus never falls back to the Pro voices, prices in Settings), a shared free login with 2 minutes per device + a per-IP day cap, Profile page replacing My usage (branch feature/plans, not deployed).
 - 2026-12-03: Standard quality gets 6 voices: Azure Nilar / Thiha + 4 Nara Mini voices on our CPU (0 THB, native speed, English words spoken, all 6 in the editor, no engine switch mid-video, Nara queue slots, admin per-voice counts, optional heard-back score). Deployed to Contabo (NARA_THREADS=1, NARA_MAX_PARALLEL=4, NARA_MAX_JOBS=3).
 - 2026-12-02: cost research (competitor Studio99, Flash-Lite vs 3.5 Flash-Lite, budget plan 0.71 THB/min, open-source Burmese voices); owner picked Nara Mini for a free-plan voice on the server CPU. See "Cost research 2026-12-02".
+
+### Admin Video details: the user's upload, our result, and the settings on the user's own screens (2026-12-12)
+Admin -> Jobs (or a user's Details -> latest videos) -> a video. **Files**: the user's upload and our result side by side (players, "Open the upload", the logo, "Download video",
+"Subtitles (.srt)", a device render's sound track when the picture was never uploaded); each says why when its file is gone (14-day keeping time, deleted, never made).
+Links: `admin/routes._job_files` -> `main.source_file_url(job, "source"|"logo")` = signed, expiring `GET /api/source-files/<job>/<kind>?exp&sig` (signature covers job + kind,
+range answers for seeking; s3 = presigned) and `main._file_url` for results. Only the admin job detail hands the source links out. **Settings as the user saw them**: the user
+app's `PresetEditor` in a new `readOnly` mode (admin copy via `sync-preset.mjs`): the preview plays the user's REAL upload with their logo (place + size), hand-drawn blur boxes,
+pan, format, grading, zoom, border and subtitle style (`preview_extra` + `settings` = `presets.settings_from_params`), can be tried out locally ("Reset to what the user chose",
+nothing saved); every other control is locked (`<fieldset disabled>`). Story recap shows as a third video type; a Nara voice the server does not list still shows by name.
+Not in those screens (still in the word list below them): background music, timing options, device render, story minutes. The 8 s refresh keeps the first links until the
+status changes (players do not reload). Test: `test_admin_job_files.py`; checked by screenshot in headless Chrome (local test server). NOT checked on a phone; Burmese AI-written.
 
 ### Reviews: admin can watch the reviewed video (2026-12-01)
 `reviews._video` adds `video_url` = a signed, expiring link (`main._file_url`) while the result file is still on the server (14 days; a device render only after

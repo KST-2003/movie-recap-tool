@@ -2,6 +2,23 @@
 // Merged into MY by i18n.jsx (a key that already exists there keeps its old text).
 // NOTE: written by an AI assistant: have a native Burmese speaker review the wording before launch.
 export const ADMIN_MY = {
+  // Video details: files + settings shown on the user's screens (2026-12-12, AI-written)
+  "Files": "ဖိုင်များ",
+  "Uploaded by the user": "အသုံးပြုသူ တင်ထားသော ဗီဒီယို",
+  "Result": "ရလဒ်",
+  "Open the upload": "တင်ထားသော ဖိုင်ကို ဖွင့်ရန်",
+  "Logo": "လိုဂို",
+  "Download video": "ဗီဒီယို ဒေါင်းလုဒ်",
+  "Subtitles (.srt)": "စာတန်းထိုး (.srt)",
+  "Sound track (device render)": "အသံဖိုင် (ဖုန်းပေါ်တွင် ပြုလုပ်)",
+  "No longer on the server (keeping time over, or deleted by the user).": "ဆာဗာပေါ်တွင် မရှိတော့ပါ (သိမ်းထားချိန် ကုန်သွားပြီ သို့မဟုတ် အသုံးပြုသူ ဖျက်ထားသည်)။",
+  "Made on the user's device and not uploaded to the server.": "အသုံးပြုသူ၏ ဖုန်းပေါ်တွင် ပြုလုပ်ထားပြီး ဆာဗာသို့ မတင်ထားပါ။",
+  "No result video on the server (not finished, failed, or removed after the keeping time).": "ဆာဗာပေါ်တွင် ရလဒ်ဗီဒီယို မရှိပါ (မပြီးသေး၊ မအောင်မြင်ပါ သို့မဟုတ် သိမ်းထားချိန် ကုန်၍ ဖျက်ပြီး)။",
+  "Settings as the user saw them": "အသုံးပြုသူ မြင်ခဲ့သည့်အတိုင်း ဆက်တင်များ",
+  "The same screens the user had in the app, filled in with this video's choices. Locked: only the preview can be tried out.": "အသုံးပြုသူ app ထဲတွင် မြင်ခဲ့သော မျက်နှာပြင်များကို ဤဗီဒီယို၏ ရွေးချယ်မှုများဖြင့် ပြထားသည်။ ပြင်၍ မရပါ၊ နမူနာကိုသာ စမ်းကြည့်နိုင်သည်။",
+  "Reset to what the user chose": "အသုံးပြုသူ ရွေးခဲ့သည့်အတိုင်း ပြန်ထားရန်",
+  "The user's own upload with the settings they chose. You can play it and try things here; nothing is saved.": "အသုံးပြုသူ တင်ထားသော ဗီဒီယိုကို သူရွေးခဲ့သည့် ဆက်တင်များဖြင့် ပြထားသည်။ ဖွင့်ကြည့်၊ စမ်းကြည့်နိုင်သည်၊ ဘာမှ မသိမ်းပါ။",
+  "The upload is no longer on the server, so a sample clip is shown with the user's settings.": "တင်ထားသော ဗီဒီယို ဆာဗာပေါ်တွင် မရှိတော့သဖြင့် နမူနာဗီဒီယိုကို အသုံးပြုသူ၏ ဆက်တင်များဖြင့် ပြထားသည်။",
   // User detail page + Pause uploads switch (2026-12-06, AI-written)
   "All kinds": "အမျိုးအစားအားလုံး",
   "Full movie": "ရုပ်ရှင်အပြည့်",

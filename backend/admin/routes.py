@@ -875,7 +875,8 @@ def job_detail(job_id: str):
         result.pop("transcript", None)
         result.pop("timeline", None)
         result.pop("device_plan", None)
-        for k in ("video_file", "subtitle_file"):
+        files = _job_files(job, data.get("result") or {})
+        for k in ("video_file", "subtitle_file", "audio_file"):
             result.pop(k, None)
         table, rate = usage_log.prices(), runtime_settings.usd_thb()
         cost = usage_log.cost_thb(data.get("usage"), table, rate) if data.get("usage") else None
@@ -890,7 +891,46 @@ def job_detail(job_id: str):
             "result": result or None, "result_lines": len(project["lines"]) if isinstance(project, dict) and isinstance(project.get("lines"), list) else None,
             "source_kept": storage.source_exists(job.input_key), "has_logo": bool(job.logo_key),
             "voice_check": project.get("voice_check") if isinstance(project, dict) else None,   # Nara heard-back scores (VOICE_CHECK=1)
+            "files": files, "settings": _settings(params), "preview_extra": _preview_extra(params),
         }
+
+
+def _job_files(job: Job, result: dict) -> dict:
+    """Signed, expiring links to what the user uploaded (video, logo) and what we made (video, subtitles, device-render sound), so the owner can
+    watch both and judge the result. A link is None when that file is gone (14-day keeping time, deleted by the user, never made)."""
+    import main   # late import: main imports this module
+    out = {"source_url": main.source_file_url(job, "source"), "logo_url": main.source_file_url(job, "logo")}
+    for key, name, dl in (("video_file", "video_url", False), ("video_file", "download_url", True), ("subtitle_file", "subtitle_url", True), ("audio_file", "audio_url", False)):
+        f = result.get(key)
+        out[name] = main._file_url(f, dl) if f and storage.output_exists(f) else None
+    return out
+
+
+def _settings(params: dict) -> dict:
+    import presets   # late import: presets imports this module
+    return presets.settings_from_params(params)
+
+
+def _preview_extra(params: dict) -> dict:
+    """What a preset does not store but the preview needs to show THIS video as the user set it up: logo place + size, hand-drawn blur boxes, pan."""
+    p = params or {}
+    num = lambda v, d: float(v) if isinstance(v, (int, float)) else d
+    out = {"logoSize": num(p.get("logo_size"), 0.15), "logoPosition": p.get("logo_position") or "top-right", "logoOnTop": bool(p.get("logo_above_subtitle")),
+           "panX": num(p.get("pan_x"), 0.5), "panY": num(p.get("pan_y"), 0.5), "blurBoxes": [], "logoXY": None}
+    lx, ly = num(p.get("logo_x"), -1), num(p.get("logo_y"), -1)
+    if lx >= 0 and ly >= 0:
+        out["logoXY"] = [lx, ly]
+    boxes = p.get("manual_blurs")
+    if isinstance(boxes, str):
+        try:
+            import json
+            boxes = json.loads(boxes)
+        except ValueError:
+            boxes = []
+    for b in boxes if isinstance(boxes, list) else []:
+        if isinstance(b, (list, tuple)) and len(b) == 4 and all(isinstance(v, (int, float)) for v in b):
+            out["blurBoxes"].append({"x": b[0], "y": b[1], "w": b[2], "h": b[3]})
+    return out
 
 
 @router.post("/jobs/{job_id}/cancel")

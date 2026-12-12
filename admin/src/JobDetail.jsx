@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
-import { Copy } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import axios from 'axios';
+import { Copy, Download } from 'lucide-react';
+import PresetEditor from './preset/PresetEditor.jsx';
 import { useI18n } from './i18n.jsx';
 import { fmtTime, Badge, Sheet, useApi, ErrorBox, btnGhost } from './ui.jsx';
 
@@ -26,6 +28,13 @@ export default function JobDetail({ id, onClose }) {
   const { tr, trs } = useI18n();
   const { data: d, error, reload } = useApi(`/api/admin/jobs/${id}`, { every: 8000 });
   const [copied, setCopied] = useState(false);
+  // The page re-reads the job every 8 s; the file links are signed anew each time, which would reload the players. Keep the first set of
+  // links (and the settings) until the video's status changes (e.g. a running video finishes and gets its result).
+  const [snap, setSnap] = useState(null);
+  useEffect(() => {
+    if (d && (!snap || snap.status !== d.status)) setSnap({ status: d.status, files: d.files || {}, settings: d.settings, extra: d.preview_extra });
+  }, [d, snap]);
+  const abs = (u) => (u && u.startsWith('/') ? `${axios.defaults.baseURL || ''}${u}` : u);
 
   const show = (v) => {
     if (v === null || v === undefined || v === '') return '–';
@@ -98,6 +107,16 @@ export default function JobDetail({ id, onClose }) {
             ]} />
           </Section>
 
+          {snap && <Files f={snap.files} params={d.params} tr={tr} abs={abs} Section={Section} />}
+
+          {snap?.settings && (
+            <Section title={tr('Settings as the user saw them')}>
+              <p className="mb-2 text-xs text-ink-faint">{tr('The same screens the user had in the app, filled in with this video\'s choices. Locked: only the preview can be tried out.')}</p>
+              <PresetEditor key={`${d.id}-${snap.status}`} readOnly initial={{ settings: snap.settings }}
+                previewSrc={abs(snap.files.source_url) || ''} previewLogo={abs(snap.files.logo_url) || null} previewExtra={snap.extra} />
+            </Section>
+          )}
+
           <Section title={tr('What the user chose')}>
             <div className="space-y-3">
               {GROUPS.map(([g, keys]) => rows(keys).length > 0 && (
@@ -135,5 +154,38 @@ export default function JobDetail({ id, onClose }) {
         </div>
       )}
     </Sheet>
+  );
+}
+
+// What the user uploaded next to what we made, so the owner can judge the result. Files are kept for the keeping time (14 days), then gone.
+function Files({ f, params, tr, abs, Section }) {
+  const Player = ({ title, url, note, children }) => (
+    <div className="min-w-0 rounded-2xl border border-violet-100 p-2">
+      <p className="mb-1 px-1 text-xs font-semibold text-ink-soft">{title}</p>
+      {url ? <video className="max-h-[60vh] w-full rounded-xl bg-black" src={abs(url)} controls playsInline preload="metadata" />
+        : <p className="rounded-xl bg-page px-3 py-8 text-center text-xs text-ink-faint">{note}</p>}
+      {children && <div className="mt-2 flex flex-wrap gap-2 px-1">{children}</div>}
+    </div>
+  );
+  const link = (url, label) => url && (
+    <a href={abs(url)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-xl border border-violet-200 bg-white px-2.5 py-1 text-xs text-ink-soft"><Download size={12} />{label}</a>
+  );
+  const device = params?.device_render;
+  return (
+    <Section title={tr('Files')}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Player title={tr('Uploaded by the user')} url={f.source_url} note={tr('No longer on the server (keeping time over, or deleted by the user).')}>
+          {link(f.source_url, tr('Open the upload'))}
+          {f.logo_url && <a href={abs(f.logo_url)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-xl border border-violet-200 bg-white px-2 py-1 text-xs text-ink-soft">
+            <img src={abs(f.logo_url)} alt="" className="h-5 w-5 rounded object-contain" />{tr('Logo')}</a>}
+        </Player>
+        <Player title={tr('Result')} url={f.video_url}
+          note={device && !f.video_url ? tr('Made on the user\'s device and not uploaded to the server.') : tr('No result video on the server (not finished, failed, or removed after the keeping time).')}>
+          {link(f.download_url, tr('Download video'))}
+          {link(f.subtitle_url, tr('Subtitles (.srt)'))}
+          {!f.video_url && link(f.audio_url, tr('Sound track (device render)'))}
+        </Player>
+      </div>
+    </Section>
   );
 }
