@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- dark system theme: lighter violet so the percent and the bar track still read -->
+<resources>
+    <color name="recat_live_accent">#C4A6FF</color>
+    <color name="recat_live_track">#40C4A6FF</color>
+</resources>

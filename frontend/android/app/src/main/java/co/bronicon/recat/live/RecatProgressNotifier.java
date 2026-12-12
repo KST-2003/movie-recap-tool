@@ -22,8 +22,9 @@ import co.bronicon.recat.R;
 
 /**
  * The Android twin of the iPhone Live Activity (owner, 2026-12-07): ONE ongoing notification showing the video being made.
- * Every Android version: our own dark Recat card (layouts recat_progress_small / _big), drawn like the iPhone Live Activity: glow, the cat
- * with a done / failed badge, two-colour RECAT STUDIO, a progress bar and an icon per stage (upload, translate, voice, render).
+ * Every Android version: a simple card (layouts recat_progress_small / _big) INSIDE the system's notification frame: headline, step, percent,
+ * the Recat violet -> blush bar, the title and the time left. (2026-12-08 to 12-12 it was a dark iPhone-like card with its own cat and stage
+ * icons; Android 12+ always wraps custom content in its own frame + app icon, so on Samsung it showed two cats: owner chose the simple card.)
  * (Android 16's system "Live Update" style was dropped on 2026-12-08: it showed grey squares and the file id; the status-bar chip went with it.)
  * Moved by the app while it is open (RecatLiveActivityPlugin) and by the server's Firebase data messages while it is closed
  * (RecatMessagingService). State keys = backend/live_activity.py and the iPhone ContentState: phase, progress, step, etaEnd, queuePos, part, parts.
@@ -100,49 +101,28 @@ public final class RecatProgressNotifier {
         // never stuck for ever: a card nobody moves any more goes away by itself (app and server both refresh it while a video is made)
         b.setTimeoutAfter("done".equals(phase) ? 4L * 3600 * 1000 : finished ? 3600L * 1000 : "device".equals(phase) ? 2L * 3600 * 1000 : 45L * 60 * 1000);
 
-        // our own Recat card on every Android version (owner, 2026-12-08: the Android 16 system progress style looked nothing like iPhone's)
+        // Simple card inside the system frame (owner, 2026-12-12). Android 12+ always wraps a custom notification in its own frame (Samsung: a
+        // bubble with the app icon), so our former dark card with its own cat showed two cats and a card inside a card. Now: text in the system's
+        // notification styles, the percent and the violet -> blush bar in Recat colours, no background and no picture of our own.
         RemoteViews small = new RemoteViews(c.getPackageName(), R.layout.recat_progress_small);
         RemoteViews big = new RemoteViews(c.getPackageName(), R.layout.recat_progress_big);
         String pctText = "done".equals(phase) ? "🍿" : "failed".equals(phase) ? "" : "queued".equals(phase) ? (s.has("queuePos") ? "#" + s.optInt("queuePos") : "…") : pct + "%";
         for (RemoteViews v : new RemoteViews[]{small, big}) {
-            v.setInt(R.id.card, "setBackgroundResource", "done".equals(phase) ? R.drawable.recat_card_bg_done : R.drawable.recat_card_bg);
             v.setTextViewText(R.id.headline, headline);
             v.setTextViewText(R.id.step, step);
             v.setTextViewText(R.id.percent, pctText);
-            v.setTextColor(R.id.percent, "done".equals(phase) ? POPCORN : BLUSH);
             v.setProgressBar(R.id.bar, 1000, (int) Math.round(Math.max(0.03, progress) * 1000), false);
             v.setViewVisibility(R.id.bar, "done".equals(phase) ? View.GONE : View.VISIBLE);
             v.setViewVisibility(R.id.bar_done, "done".equals(phase) ? View.VISIBLE : View.GONE);
-            if (finished) {   // done / failed badge on the cat, like iPhone
-                v.setViewVisibility(R.id.badge, View.VISIBLE);
-                v.setInt(R.id.badge, "setBackgroundResource", "done".equals(phase) ? R.drawable.recat_badge_done : R.drawable.recat_badge_failed);
-                v.setImageViewResource(R.id.badge, "done".equals(phase) ? R.drawable.recat_icon_check : R.drawable.recat_icon_alert);
-                v.setInt(R.id.badge, "setColorFilter", NIGHT);
-            } else {
-                v.setViewVisibility(R.id.badge, View.GONE);
-            }
         }
         big.setTextViewText(R.id.title, title == null ? "" : title);
+        big.setViewVisibility(R.id.title, title == null || title.isEmpty() ? View.GONE : View.VISIBLE);
         int parts = s.optInt("parts", 0);
-        if (parts > 1) {   // Long video: "●●◉○○ 2/5" instead of the four stages
-            big.setViewVisibility(R.id.stage_row, View.GONE);
+        if (parts > 1) {   // Long video: "●●◉○○ 2/5"
             big.setViewVisibility(R.id.stages, View.VISIBLE);
             big.setTextViewText(R.id.stages, l.stages(s));
         } else {
-            big.setViewVisibility(R.id.stage_row, View.VISIBLE);
             big.setViewVisibility(R.id.stages, View.GONE);
-            int now = l.milestone(s);
-            int[] icons = {R.id.stage0_icon, R.id.stage1_icon, R.id.stage2_icon, R.id.stage3_icon};
-            int[] labels = {R.id.stage0_label, R.id.stage1_label, R.id.stage2_label, R.id.stage3_label};
-            String[] names = l.stageNames();
-            for (int i = 0; i < 4; i++) {
-                boolean done = i < now, active = i == now && !finished;
-                big.setInt(icons[i], "setBackgroundResource", done ? ("done".equals(phase) ? R.drawable.recat_chip_ready : R.drawable.recat_chip_done)
-                        : active ? R.drawable.recat_chip_now : R.drawable.recat_chip_wait);
-                big.setInt(icons[i], "setColorFilter", done ? Color.WHITE : active ? VIOLET : 0x80C4A6FF);
-                big.setTextViewText(labels[i], names[i]);
-                big.setTextColor(labels[i], active ? Color.WHITE : done ? 0xE6C4A6FF : 0x80C4A6FF);
-            }
         }
         if (showEta) {
             big.setViewVisibility(R.id.eta_box, View.VISIBLE);

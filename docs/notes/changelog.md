@@ -3,6 +3,7 @@
 
 ## 8. Changelog
 
+- 2026-12-12: Android progress notification = a simple card inside the system frame (no own background / cat: Samsung showed two cats); Android 1.1.4 (7).
 - 2026-12-11: subtitle detection runs alongside transcription (was before it; ~30 s on a 99 s video), joined just before the render (`pipeline.py`, `test_detect_parallel.py`); a fit round with <= 3 lines is skipped in round 1 too (`FIT_LAST_ROUND_MIN`; a 99 s video spent 27 s rewriting one line).
 - 2026-12-11: gemini-3.6-flash added as the 4th model for users' own Gemini keys (free tier, already in our paid backup chain).
 - 2026-12-11: Gemini key test tries all own-key models (a busy first model no longer refuses a working key), retries 3.5 Flash-Lite without "thinking off", own message for "limit: 0".
