@@ -65,3 +65,16 @@ input[type="checkbox"]:not(.sr-only):disabled { cursor: not-allowed; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* Gift claimed celebration (NotificationsPage.jsx, 2026-12-12): confetti falls, the card pops in, the gift wiggles. */
+@keyframes recat-confetti-fall {
+  0% { transform: translate3d(0, -10vh, 0) rotate(0deg); opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translate3d(var(--drift, 0), 105vh, 0) rotate(720deg); opacity: 0; }
+}
+.recat-confetti { position: absolute; top: 0; display: block; animation-name: recat-confetti-fall; animation-timing-function: cubic-bezier(0.25, 0.6, 0.5, 1); animation-iteration-count: 2; animation-fill-mode: both; }
+@keyframes recat-pop { 0% { transform: scale(0.6); opacity: 0; } 60% { transform: scale(1.06); opacity: 1; } 100% { transform: scale(1); } }
+.recat-pop { animation: recat-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; }
+@keyframes recat-gift { 0%, 100% { transform: rotate(0) scale(1); } 20% { transform: rotate(-12deg) scale(1.1); } 40% { transform: rotate(10deg) scale(1.1); } 60% { transform: rotate(-6deg); } 80% { transform: rotate(4deg); } }
+.recat-gift { animation: recat-gift 1.2s ease-in-out 0.35s 2; }
+@media (prefers-reduced-motion: reduce) { .recat-confetti { display: none; } .recat-pop, .recat-gift { animation: none; } }

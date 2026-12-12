@@ -159,7 +159,12 @@ function AccountBox({ account, onLogout, onDeleteAccount, onReferral, onInvite, 
   );
 }
 
-export default function Shell({ view, setView, account, onLogout, onDeleteAccount, onReferral, onInvite, children, menuOpen, onMenuChange }) {
+// Number badge (new notifications on the Profile tab, owner 2026-12-12)
+export function NavBadge({ n, className = '' }) {
+  return <span className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-pink-500 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white ${className}`} data-testid="nav-badge">{n > 9 ? '9+' : n}</span>;
+}
+
+export default function Shell({ view, setView, account, onLogout, onDeleteAccount, onReferral, onInvite, children, menuOpen, onMenuChange, badges = {} }) {
   const { tr } = useI18n();
   const [internalOpen, setInternalOpen] = useState(false);
   const open = menuOpen ?? internalOpen;
@@ -185,7 +190,7 @@ export default function Shell({ view, setView, account, onLogout, onDeleteAccoun
   }, []);
   const trial = !!account?.is_trial;
   const left = account && !trial ? Math.floor(account.remaining_seconds / 60) : null;   // trial: time per device instead
-  const navOn = (key) => view === key || (key === 'profile' && view === 'usage') || (key === 'history' && view === 'thumbs');   // the usage details belong to the profile
+  const navOn = (key) => view === key || (key === 'profile' && (view === 'usage' || view === 'notifications')) || (key === 'history' && view === 'thumbs');   // the usage details belong to the profile
   const initial = (account?.email || '?').slice(0, 1).toUpperCase();
 
   return (
@@ -201,6 +206,7 @@ export default function Shell({ view, setView, account, onLogout, onDeleteAccoun
                 : 'text-ink-soft hover:bg-violet-50 hover:text-violet-600'}`}>
               <span className={`flex h-8 w-8 items-center justify-center rounded-xl transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6 ${navOn(key) ? 'bg-white/20' : 'bg-violet-50 text-violet-500'}`}><Icon name={key} className="h-4 w-4" /></span>
               {tr(label)}
+              {badges[key] > 0 && <NavBadge n={badges[key]} className="ml-auto" />}
             </button>
           ))}
         </nav>
@@ -235,7 +241,8 @@ export default function Shell({ view, setView, account, onLogout, onDeleteAccoun
         {TABS.map(([key, label, short]) => (
           <button key={key} type="button" onClick={() => setView(key)} aria-label={tr(label)} aria-current={navOn(key) ? 'page' : undefined}
             className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-medium ${navOn(key) ? 'bg-violet-100 text-violet-600' : 'text-ink-faint'}`}>
-            <Icon name={key} className={`h-5 w-5 transition-transform duration-300 ${navOn(key) ? 'scale-110 -translate-y-0.5' : ''}`} />
+            <span className="relative"><Icon name={key} className={`h-5 w-5 transition-transform duration-300 ${navOn(key) ? 'scale-110 -translate-y-0.5' : ''}`} />
+              {badges[key] > 0 && <NavBadge n={badges[key]} className="absolute -right-2.5 -top-1.5" />}</span>
             <span className="max-w-full truncate">{tr(short)}</span>
           </button>
         ))}

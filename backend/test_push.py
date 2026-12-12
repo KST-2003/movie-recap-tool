@@ -28,7 +28,7 @@ def ok(cond, msg):
 SENT = []
 
 
-def fake_send(token, title, body, push_id):
+def fake_send(token, title, body, push_id, platform="", data=None):
     SENT.append((token, title, body))
     return "dead" if token.startswith("dead") else ("failed" if token.startswith("bad") else "ok")
 
@@ -84,14 +84,14 @@ r = c.post("/api/admin/push", headers=A, json={"title": "Batch", "body": "Two of
 ok(r.status_code == 200 and sorted(t for t, *_ in SENT) == ["bad-cho", "tok-aye-1", "tok-aye-2"] and r.json()["target_label"] == "2 users", "a batch goes to the chosen users")
 d = c.get(f"/api/admin/push/{r.json()['id']}", headers=A).json()
 ok(sorted(d["recipients"]) == ["aye", "cho"], "the detail lists who it was for")
-ok(c.post("/api/admin/push", headers=A, json={"title": "x", "body": "y", "target": "user", "user_ids": [ids["bo"]]}).status_code == 409,
-   "a user without the app / notifications: 409")
+r = c.post("/api/admin/push", headers=A, json={"title": "x", "body": "y", "target": "user", "user_ids": [ids["bo"]]})
+ok(r.status_code == 200 and r.json()["devices"] == 0, "a user without the app / notifications: saved (Notifications page), 0 phones")
 ok(c.post("/api/admin/push", headers=A, json={"title": "", "body": "y"}).status_code == 400, "a title is needed")
 ok(c.post("/api/admin/push", headers=A, json={"title": "t" * 101, "body": "y"}).status_code == 400, "title over 100 characters refused")
 ok(c.post("/api/admin/push", headers=A, json={"title": "t", "body": "y" * 501}).status_code == 400, "message over 500 characters refused")
 ok(c.post("/api/admin/push", headers=A, json={"title": "t", "body": "y", "target": "batch"}).status_code == 400, "a batch needs users")
 lst = c.get("/api/admin/push?page=1&per_page=2", headers=A).json()
-ok(lst["total"] == 3 and len(lst["items"]) == 2 and lst["items"][0]["title"] == "Batch", "history is newest first, paged")
+ok(lst["total"] == 4 and len(lst["items"]) == 2 and lst["items"][0]["title"] == "x", "history is newest first, paged")
 
 # log out removes the token; message JSON
 ok(c.request("DELETE", "/api/push/token", headers=U1, json={"token": "tok-aye-1"}).status_code == 200, "log out removes the phone's token")

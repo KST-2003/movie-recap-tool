@@ -10,7 +10,7 @@ const MAX_TITLE = 100;
 const MAX_BODY = 500;
 const TARGETS = [['all', 'All active users'], ['user', 'Single user'], ['batch', 'Multiple users (batch)']];
 
-function UserPicker({ multi, chosen, setChosen }) {
+export function UserPicker({ multi, chosen, setChosen }) {
   const { tr } = useI18n();
   const [q, setQ] = useState('');
   const [hits, setHits] = useState([]);

@@ -26,6 +26,8 @@ import PresetsPage from './PresetsPage.jsx';
 import FaqPage from './FaqPage.jsx';
 import DeleteAccountDialog from './DeleteAccountDialog.jsx';
 import { dropPush, initPush } from './push.js';
+import NotificationsPage from './NotificationsPage.jsx';
+import { listenServiceWorker, refreshWebPush, takeOpenFromUrl, unreadCount } from './notifications.js';
 import GoogleButton, { googleAvailable } from './GoogleButton.jsx';
 import AppleButton, { useAppleReady } from './AppleButton.jsx';
 import PresetPicker from './PresetPicker.jsx';
@@ -346,6 +348,19 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     setAccount(data);
   };
   useEffect(() => { if (account?.email) { initPush(API_BASE); initLiveActivity(API_BASE); } }, [account?.email]);   // phone app: ask for notifications once, save this phone's token
+  // Notifications page badge (owner 2026-12-12): new admin messages / gifts. Checked at login, on every page change, every 2 minutes and
+  // when the app comes back to the front. The browser's push token is saved again for this user if it already allowed us.
+  const [unread, setUnread] = useState(0);
+  const refreshUnread = () => { if (localStorage.getItem('token')) unreadCount(API_BASE).then(setUnread).catch(() => {}); };
+  useEffect(() => { if (account?.email) refreshWebPush(API_BASE, lang); }, [account?.email]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (account?.email && view !== 'notifications') refreshUnread(); }, [account?.email, view]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!account?.email) return undefined;
+    const t = setInterval(() => { if (!document.hidden) refreshUnread(); }, 120000);
+    const vis = () => { if (!document.hidden) refreshUnread(); };
+    document.addEventListener('visibilitychange', vis);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis); };
+  }, [account?.email]); // eslint-disable-line react-hooks/exhaustive-deps
   const wasBlocked = useRef(false);
   const [justUnlocked, setJustUnlocked] = useState(false);   // an admin approved the review request while the pause card was showing
   const refreshAccount = () => axios.get(`${API_BASE}/api/auth/me`).then((r) => {
@@ -1442,6 +1457,26 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     }
   };
 
+  // A tapped notification (phone push, browser push, or a /?open= link from the browser's service worker) opens its page.
+  const openFromPush = useRef(null);
+  openFromPush.current = (d) => {
+    if (!d?.open) return;
+    if (d.open === 'notifications') setView('notifications');
+    else if (d.open === 'job' && d.job_id) openJob(d.job_id);
+    else if (d.open === 'job' || d.open === 'history') setView('history');
+    else return;
+    refreshUnread();
+  };
+  useEffect(() => {
+    if (!account?.email) return undefined;
+    const fromUrl = takeOpenFromUrl();
+    if (fromUrl) openFromPush.current(fromUrl);
+    const on = (e) => openFromPush.current(e.detail);
+    window.addEventListener('recat-open', on);
+    const stop = listenServiceWorker();
+    return () => { window.removeEventListener('recat-open', on); stop(); };
+  }, [account?.email]);
+
   // One "back" for the Android back button / back swipe and the iPhone left-edge swipe: closes what is on top, then a screen inside the page
   // (a tool in Studio Tools: backStack.js), then goes back to Create / the previous step. -> false when there is nowhere to go back to.
   const goBack = () => {
@@ -1450,6 +1485,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     else if (showLibrary) setShowLibrary(false);
     else if (menuOpen) setMenuOpen(false);
     else if (runBack()) { /* a screen inside the page went back */ }
+    else if (view === 'notifications') setView('profile');
     else if (view !== 'create') setView('create');
     else if (step > 1) setStep((n) => n - 1);
     else return false;
@@ -1483,7 +1519,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
 
   const makeInvite = async () => { const { data } = await axios.post(`${API_BASE}/api/referral/mine`); setAccount((a) => (a ? { ...a, my_invite: data } : a)); };
   return (
-    <Shell view={view} setView={setView} menuOpen={menuOpen} onMenuChange={setMenuOpen} account={account} onLogout={() => logout()} onDeleteAccount={() => setShowDelete(true)}
+    <Shell view={view} setView={setView} badges={{ profile: unread }} menuOpen={menuOpen} onMenuChange={setMenuOpen} account={account} onLogout={() => logout()} onDeleteAccount={() => setShowDelete(true)}
       onInvite={makeInvite}>
       {showDelete && <DeleteAccountDialog apiBase={API_BASE} noPassword={account?.google?.has_password === false} onClose={() => setShowDelete(false)} onDeleted={() => { setShowDelete(false); logout(tr('Your account was deleted. Thank you for using Recat.')); }} />}
       {splash && <Splash onDone={() => setSplash(false)} />}
@@ -2243,9 +2279,12 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       {view === 'help' && <FaqPage />}
       {(view === 'profile' || visitedPages.profile) && <div hidden={view !== 'profile'}>
         <ProfilePage apiBase={API_BASE} account={account} active={view === 'profile'} refreshKey={usageKey} onUsage={() => setView('usage')} onHelp={() => setView('help')}
-          onLogout={() => logout()} onDeleteAccount={() => setShowDelete(true)} onInvite={makeInvite} onAccountChanged={refreshAccount}>
+          onLogout={() => logout()} onDeleteAccount={() => setShowDelete(true)} onInvite={makeInvite} onAccountChanged={refreshAccount}
+          unread={unread} onNotifications={() => setView('notifications')}>
           {account && !account.is_admin && <ReferralBox account={account} />}
         </ProfilePage></div>}
+      {view === 'notifications' && <NotificationsPage apiBase={API_BASE} onBack={() => setView('profile')} onUnread={setUnread}
+        onClaimed={() => { refreshAccount(); setUsageKey((k) => k + 1); }} />}
       {(view === 'usage' || visitedPages.usage) && <div hidden={view !== 'usage'}>
         <button type="button" onClick={() => setView('profile')} className="mb-3 text-sm font-medium text-violet-600 hover:underline">← {tr('Profile')}</button>
         <UsageDashboard apiBase={API_BASE} active={view === 'usage'} refreshKey={usageKey} expiresAt={account?.expires_at || null} /></div>}

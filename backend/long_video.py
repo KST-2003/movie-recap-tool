@@ -308,8 +308,14 @@ def join(long_id: str):
             lv = s.get(LongVideo, long_id)
             lv.status, lv.finished_at, lv.error = "done", utcnow(), None
             lv.data = {**(lv.data or {}), "video_file": video_key, "subtitle_file": srt_key, "duration": round(total, 2)}
+            owner_id = lv.user_id
             s.commit()
         _card(long_id)
+        try:   # "your video is ready" in the browser
+            import push
+            push.video_ready(None, user_id=owner_id, long_id=long_id)
+        except Exception as exc:
+            print(f"[push] video ready: {str(exc)[:150]}", flush=True)
         print(f"[long video {long_id}] joined {len(files)} parts, {total:.0f}s", flush=True)
     finally:
         shutil.rmtree(work, ignore_errors=True)

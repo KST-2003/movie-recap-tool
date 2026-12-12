@@ -7,6 +7,8 @@ import axios from 'axios';
 import { LangSwitch, useI18n } from './i18n.jsx';
 import { isNative, nativeVersionLabel } from './native.js';
 import { initPush, pushAvailable, pushPermission } from './push.js';
+import { enableWebPush, webPushState } from './notifications.js';
+import { NavBadge } from './Shell.jsx';
 
 // Profile (owner, 2026-12-03): replaces "My usage" in the menu. A short usage summary (the full page is one tap away: "Usage details"),
 // the plan + the three plans we sell, limits, language, policy guidelines and account actions. Texts carry both languages here
@@ -112,13 +114,34 @@ function Bar({ label, used, limit, unit }) {
 
 // Connect / disconnect Google sign-in (backend/google_login.py). Website: Google's button; phone app: the native plugin (GoogleButton.jsx).
 // Phone app: are notifications on for this phone? A button asks for permission and shows the real error if registration fails.
+// Push notifications on this device: the phone app (push.js) or, on the website, the browser (notifications.js; only when the server has
+// the web push keys, and on iPhone only for the Home Screen web app).
 function NotificationsCard({ apiBase, L }) {
+  const { lang } = useI18n();
   const [perm, setPerm] = useState(null);
   const [res, setRes] = useState(null);
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState('');
-  useEffect(() => { pushPermission().then(setPerm); }, []);
-  if (!isNative) return null;
+  useEffect(() => { (isNative ? pushPermission() : webPushState(apiBase)).then(setPerm); }, [apiBase]);
+  if (!isNative) {
+    if (!perm || perm === 'unsupported') return null;
+    const turnOnWeb = async () => { setBusy(true); setRes(null); const r = await enableWebPush(apiBase, lang); setRes(r); setPerm(await webPushState(apiBase)); setBusy(false); };
+    const state = res?.state || (perm === 'granted' ? 'on' : perm);
+    const text = state === 'on' ? L('Notifications are on in this browser.', 'ဤ browser တွင် အကြောင်းကြားချက်များ ဖွင့်ထားပါသည်။')
+      : state === 'denied' ? L('Notifications are blocked for this site. Allow them in the browser settings (the lock icon next to the address), then come back.', 'ဤဆိုက်အတွက် အကြောင်းကြားချက်များ ပိတ်ထားသည်။ Browser ဆက်တင် (လိပ်စာဘေးရှိ သော့ပုံ) တွင် ခွင့်ပြုပြီး ပြန်လာပါ။')
+      : state === 'error' ? L('Could not turn on notifications. Please try again.', 'အကြောင်းကြားချက် ဖွင့်၍ မရပါ။ ထပ်ကြိုးစားပါ။')
+      : L('Get gifts, news and "your video is ready" in this browser, even when Recat is closed.', 'လက်ဆောင်၊ သတင်းနှင့် "ဗီဒီယို အသင့်ဖြစ်ပြီ" ကို Recat ပိတ်ထားချိန်တွင်ပါ ဤ browser တွင် ရယူပါ။');
+    return (
+      <Card title={L('Push notifications', 'Push အကြောင်းကြားချက်များ')}>
+        <p className={`text-sm ${state === 'error' ? 'text-rose-600' : 'text-ink-soft'}`} data-testid="push-status">{text}</p>
+        {state !== 'on' && state !== 'denied' && (
+          <button type="button" disabled={busy} onClick={turnOnWeb} className="mt-3 rounded-2xl bg-violet-500 px-4 py-2.5 text-sm font-semibold text-white shadow-pop disabled:opacity-60" data-testid="web-push-on">
+            {busy ? '…' : L('Turn on notifications', 'အကြောင်းကြားချက်များ ဖွင့်ရန်')}
+          </button>
+        )}
+      </Card>
+    );
+  }
   const turnOn = async () => {
     setBusy(true); setRes(null);
     const r = await initPush(apiBase, { force: true, onStep: setStep });
@@ -132,7 +155,7 @@ function NotificationsCard({ apiBase, L }) {
     : state === 'granted' ? L('Allowed on this phone. Tap the button once to connect it.', 'ဤဖုန်းတွင် ခွင့်ပြုထားသည်။ ချိတ်ဆက်ရန် ခလုတ်ကို တစ်ကြိမ်နှိပ်ပါ။')
     : L('Get news and updates from Recat Studio on this phone.', 'Recat Studio ၏ သတင်းနှင့် အပ်ဒိတ်များကို ဤဖုန်းတွင် ရယူပါ။');
   return (
-    <Card title={L('Notifications', 'အကြောင်းကြားချက်များ')}>
+    <Card title={L('Push notifications', 'Push အကြောင်းကြားချက်များ')}>
       <p className={`text-sm ${state === 'error' ? 'text-rose-600 break-words' : 'text-ink-soft'}`} data-testid="push-status">{text}</p>
       {pushAvailable() && state !== 'on' && (
         <button type="button" disabled={busy} onClick={turnOn} className="mt-3 rounded-2xl bg-violet-500 px-4 py-2.5 text-sm font-semibold text-white shadow-pop disabled:opacity-60">
@@ -141,6 +164,23 @@ function NotificationsCard({ apiBase, L }) {
       )}
       {busy && step && <p className="mt-2 text-xs text-ink-faint">{L('Step', 'အဆင့်')}: {step}…</p>}
     </Card>
+  );
+}
+
+// Profile -> Notifications page (owner 2026-12-12), with the number of new ones.
+function InboxRow({ unread, onOpen, L }) {
+  return (
+    <button type="button" onClick={onOpen} data-testid="open-notifications"
+      className="flex w-full items-center gap-3 rounded-3xl border border-violet-100 bg-white p-4 text-left shadow-card transition-colors hover:bg-violet-50 sm:p-5">
+      <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500 to-pink-400 text-xl text-white shadow-pop">
+        🔔{unread > 0 && <NavBadge n={unread} className="absolute -right-1.5 -top-1.5" />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-semibold text-ink">{L('Notifications', 'အကြောင်းကြားချက်များ')}</span>
+        <span className="block truncate text-xs text-ink-soft">{unread > 0 ? L(`${unread} new`, `အသစ် ${unread} ခု`) : L('News and gifts', 'သတင်းနှင့် လက်ဆောင်များ')}</span>
+      </span>
+      <span className="text-lg text-violet-400" aria-hidden="true">›</span>
+    </button>
   );
 }
 
@@ -176,7 +216,7 @@ function GoogleCard({ apiBase, info, onChanged, L }) {
   );
 }
 
-export default function ProfilePage({ apiBase, account, active = true, refreshKey, onUsage, onHelp, onLogout, onDeleteAccount, onInvite, onAccountChanged, children }) {
+export default function ProfilePage({ apiBase, account, active = true, refreshKey, onUsage, onHelp, onLogout, onDeleteAccount, onInvite, onAccountChanged, unread = 0, onNotifications, children }) {
   const { tr, lang } = useI18n();
   const my = lang === 'my';
   const L = (en, mm) => (my ? mm : en);
@@ -215,6 +255,8 @@ export default function ProfilePage({ apiBase, account, active = true, refreshKe
           </div>
         </div>
       </section>
+
+      {onNotifications && <InboxRow unread={unread} onOpen={onNotifications} L={L} />}
 
       <PlanEndNotice account={account} />
 

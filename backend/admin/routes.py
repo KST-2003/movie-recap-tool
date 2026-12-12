@@ -650,6 +650,9 @@ def purge_user_data(s, user: User, busy_message: str):
         s.delete(pt)
     for la in s.execute(select(LiveActivity).where(LiveActivity.user_id == user.id)).scalars().all():
         s.delete(la)
+    from db import Notification
+    for nt in s.execute(select(Notification).where(Notification.user_id == user.id)).scalars().all():
+        s.delete(nt)
     clones = s.execute(select(VoiceClone).where(VoiceClone.user_id == user.id)).scalars().all()
     for vc in clones:
         s.delete(vc)

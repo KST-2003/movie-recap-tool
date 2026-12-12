@@ -22,7 +22,7 @@ async function pluginModule() {
 async function save(apiBase, token) {
   if (!token) return;
   localStorage.setItem(KEY, token);
-  await axios.post(`${apiBase}/api/push/token`, { token, platform: Capacitor.getPlatform(), device_id: localStorage.getItem('device_id') || '' });
+  await axios.post(`${apiBase}/api/push/token`, { token, platform: Capacitor.getPlatform(), device_id: localStorage.getItem('device_id') || '', lang: localStorage.getItem('lang') === 'my' ? 'my' : 'en' });
 }
 
 // Called when a logged-in account is shown, and by the Profile "Turn on notifications" button (force = ask again, report errors).
@@ -45,7 +45,15 @@ export async function initPush(apiBase, { force = false, onStep } = {}) {
     if (receive === 'prompt' || receive === 'prompt-with-rationale') { at('ask permission'); ({ receive } = await within(FM.requestPermissions(), step, 45000)); }
     if (receive !== 'granted') return { state: 'denied' };
     at('listen');
-    if (!listening) { listening = true; await within(FM.addListener('tokenReceived', (e) => { save(apiBase, e?.token).catch(() => {}); }), step, 15000); }
+    if (!listening) {
+      listening = true;
+      await within(FM.addListener('tokenReceived', (e) => { save(apiBase, e?.token).catch(() => {}); }), step, 15000);
+      // a tapped notification opens its page (gift / news -> Notifications), App.jsx listens for "recat-open"
+      await within(FM.addListener('notificationActionPerformed', (e) => {
+        const d = e?.notification?.data || {};
+        if (d.open) window.dispatchEvent(new CustomEvent('recat-open', { detail: d }));
+      }), step, 15000).catch(() => {});
+    }
     at('get token');
     const { token } = await within(FM.getToken(), step, 30000);
     if (!token) return { state: 'error', step, error: 'No token from the phone' };

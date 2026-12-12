@@ -266,7 +266,8 @@ class PushToken(Base):
     id = Column(Integer, primary_key=True)
     token = Column(String(512), unique=True, nullable=False)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
-    platform = Column(String(12))                     # ios | android
+    platform = Column(String(12))                     # ios | android | web (a browser, owner 2026-12-12)
+    lang = Column(String(4))                          # en | my: the language of "video ready" pushes to this device
     device_id = Column(String(128))
     created_at = Column(DateTime(timezone=True), default=utcnow)
     updated_at = Column(DateTime(timezone=True), default=utcnow, index=True)
@@ -290,6 +291,41 @@ class PushMessage(Base):
     error = Column(String(500))
     admin_id = Column(Integer)
     admin_email = Column(String(255))
+    created_at = Column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class GiftBatch(Base):
+    """Free credits an admin gave (inbox.py, owner 2026-12-12): one row per "Give" press; each user gets a Notification to claim it."""
+    __tablename__ = "gift_batches"
+    id = Column(Integer, primary_key=True)
+    title = Column(String(100), nullable=False)
+    body = Column(String(500), nullable=False)
+    credits = Column(Integer, nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)   # not claimed by then = gone
+    target = Column(String(12), nullable=False)        # all | filter | selected
+    target_label = Column(String(255))
+    users = Column(Integer, default=0)
+    push = Column(Boolean, default=False)              # a push notification was sent with it
+    push_message_id = Column(Integer)
+    admin_id = Column(Integer)
+    admin_email = Column(String(255))
+    created_at = Column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class Notification(Base):
+    """One item in a user's Notifications page (inbox.py): an admin message (kind "message") or a credit gift to claim (kind "gift")."""
+    __tablename__ = "notifications"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    kind = Column(String(12), nullable=False)          # message | gift
+    title = Column(String(100), nullable=False)
+    body = Column(String(500), nullable=False)
+    credits = Column(Integer, default=0)               # gift: credits added to the user's bought credits when claimed
+    expires_at = Column(DateTime(timezone=True))       # gift: claim before this
+    claimed_at = Column(DateTime(timezone=True))
+    read_at = Column(DateTime(timezone=True))
+    gift_id = Column(Integer, index=True)
+    push_message_id = Column(Integer, index=True)
     created_at = Column(DateTime(timezone=True), default=utcnow, index=True)
 
 
@@ -473,6 +509,10 @@ for _col, _ddl in (("long_id", "long_id VARCHAR(32)"), ("title", "title VARCHAR(
         with engine.begin() as _conn:
             _conn.execute(text(f"ALTER TABLE live_activities ADD COLUMN {_ddl}"))
 
+if "lang" not in {c["name"] for c in inspect(engine).get_columns("push_tokens")}:
+    with engine.begin() as _conn:
+        _conn.execute(text("ALTER TABLE push_tokens ADD COLUMN lang VARCHAR(4)"))
+
 if "placement" not in {c["name"] for c in inspect(engine).get_columns("posts")}:
     with engine.begin() as _conn:
         _conn.execute(text("ALTER TABLE posts ADD COLUMN placement VARCHAR(12) NOT NULL DEFAULT 'create'"))
@@ -525,6 +565,12 @@ def update_job(job_id: str, **fields) -> bool:
                 live_activity.job_changed(job_id)
             except Exception as exc:
                 print(f"[live activity] {str(exc)[:150]}", flush=True)
+        if fields.get("status") == "done" and not (job.params or {}).get("long_id"):   # "your video is ready" in the browser (push.py)
+            try:
+                import push
+                push.video_ready(job)
+            except Exception as exc:
+                print(f"[push] video ready: {str(exc)[:150]}", flush=True)
         if fields.get("status") in ("done", "error", "cancelled") and (job.params or {}).get("long_id"):   # a part of a Long video ended
             try:
                 import long_video
