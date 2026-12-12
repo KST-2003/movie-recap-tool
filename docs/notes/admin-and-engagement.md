@@ -150,6 +150,17 @@ Play data-safety "contains ads", `app-ads.txt` on the website. Old app builds la
   phone top bar is sticky again too. Thumbnail Maker: the "Describe your poster" box is removed (the backend still accepts `prompt`, the app
   no longer sends it). Profile Gemini key card shortened to 3 short points + status, key, requests left, "Get a free key".
 
+### Admin Video details: the user's upload, our result, and the settings on the user's own screens (2026-12-12)
+Admin -> Jobs (or a user's Details -> latest videos) -> a video. **Files**: the user's upload and our result side by side (players, "Open the upload", the logo, "Download video",
+"Subtitles (.srt)", a device render's sound track when the picture was never uploaded); each says why when its file is gone (14-day keeping time, deleted, never made).
+Links: `admin/routes._job_files` -> `main.source_file_url(job, "source"|"logo")` = signed, expiring `GET /api/source-files/<job>/<kind>?exp&sig` (signature covers job + kind,
+range answers for seeking; s3 = presigned) and `main._file_url` for results. Only the admin job detail hands the source links out. **Settings as the user saw them**: the user
+app's `PresetEditor` in a new `readOnly` mode (admin copy via `sync-preset.mjs`): the preview plays the user's REAL upload with their logo (place + size), hand-drawn blur boxes,
+pan, format, grading, zoom, border and subtitle style (`preview_extra` + `settings` = `presets.settings_from_params`), can be tried out locally ("Reset to what the user chose",
+nothing saved); every other control is locked (`<fieldset disabled>`). Story recap shows as a third video type; a Nara voice the server does not list still shows by name.
+Not in those screens (still in the word list below them): background music, timing options, device render, story minutes. The 8 s refresh keeps the first links until the
+status changes (players do not reload). Test: `test_admin_job_files.py`; checked by screenshot in headless Chrome (local test server). NOT checked on a phone; Burmese AI-written.
+
 ### Reviews: admin can watch the reviewed video (2026-12-01)
 `reviews._video` adds `video_url` = a signed, expiring link (`main._file_url`) while the result file is still on the server (14 days; a device render only after
 its upload), else None. Admin Reviews card: "▶ Watch the video" opens an inline player, or "no longer on the server". Test: `test_reviews.py`.

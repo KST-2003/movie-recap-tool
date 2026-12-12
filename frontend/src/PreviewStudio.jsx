@@ -142,6 +142,7 @@ export default function PreviewStudio({ src, logoFile, fx, onChange, simple = fa
 
   useEffect(() => {
     if (!logoFile) { setLogoUrl(''); return undefined; }
+    if (typeof logoFile === 'string') { setLogoUrl(logoFile); return undefined; }   // a link (admin Video details shows the user's stored logo)
     const url = URL.createObjectURL(logoFile);
     setLogoUrl(url);
     return () => URL.revokeObjectURL(url);
