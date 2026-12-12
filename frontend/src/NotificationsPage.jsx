@@ -64,57 +64,53 @@ export function Celebration({ credits, title, onClose, L }) {
   );
 }
 
+// Compact cards (owner 2026-12-12: "more impact, less space"): one header row (icon, title, credits pill), the text in at most 2 lines,
+// one footer row (Claim / status + date).
 function GiftCard({ n, isNew, busy, onClaim, L, my }) {
   const left = n.state === 'open' ? timeLeft(n.expires_at, L) : null;
   const open = n.state === 'open' && left;
   return (
-    <div className={`relative overflow-hidden rounded-3xl p-4 sm:p-5 ${open ? 'bg-gradient-to-br from-violet-500 via-violet-500 to-pink-400 text-white shadow-pop' : 'border border-violet-100 bg-white text-ink shadow-card'}`} data-testid="gift-item">
-      {open && <div aria-hidden="true" className="pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full bg-white/15" />}
-      <div className="relative flex items-start gap-3">
-        <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-2xl ${open ? 'bg-white/20' : 'bg-violet-50'}`}>🎁</div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <p className="truncate font-bold">{n.title}</p>
-            {isNew && <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${open ? 'bg-white text-violet-600' : 'bg-pink-100 text-pink-600'}`}>{L('New', 'အသစ်')}</span>}
-          </div>
-          <p className={`mt-1 whitespace-pre-wrap text-sm ${open ? 'text-white/90' : 'text-ink-soft'}`}>{n.body}</p>
-          <p className={`mt-2 text-2xl font-extrabold ${open ? '' : 'text-violet-600'}`}>+{n.credits} <span className="text-sm font-semibold">{L('credits', 'ခရက်ဒစ်')}</span></p>
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            {open ? (
-              <>
-                <button type="button" disabled={busy} onClick={() => onClaim(n)} data-testid="claim"
-                  className="rounded-2xl bg-white px-6 py-2.5 text-sm font-bold text-violet-700 shadow-lg transition-transform hover:scale-[1.03] active:scale-95 disabled:opacity-60">
-                  {busy ? '…' : L('Claim', 'ရယူရန်')}
-                </button>
-                <span className="text-xs text-white/85">⏳ {left}</span>
-              </>
-            ) : n.state === 'claimed' ? (
-              <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">✓ {L('Claimed', 'ရယူပြီး')}{n.claimed_at ? ` · ${when(n.claimed_at, my)}` : ''}</span>
-            ) : (
-              <span className="rounded-full bg-page px-3 py-1 text-xs font-semibold text-ink-faint">{L('Expired', 'သက်တမ်းကုန်သွားပြီ')}</span>
-            )}
-          </div>
-        </div>
+    <div className={`relative overflow-hidden rounded-2xl px-3.5 py-3 ${open ? 'bg-gradient-to-r from-violet-600 via-violet-500 to-pink-500 text-white shadow-pop' : 'border border-violet-100 bg-white text-ink shadow-card'}`} data-testid="gift-item">
+      {open && <div aria-hidden="true" className="pointer-events-none absolute -right-5 -top-8 h-20 w-20 rounded-full bg-white/15" />}
+      <div className="relative flex items-center gap-2.5">
+        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-lg ${open ? 'bg-white/20' : 'bg-violet-50'}`}>🎁</span>
+        <p className="min-w-0 flex-1 truncate text-sm font-bold">{n.title}</p>
+        {isNew && open && <span className="h-2 w-2 shrink-0 rounded-full bg-popcorn" aria-label={L('New', 'အသစ်')} />}
+        <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-base font-extrabold ${open ? 'bg-white text-violet-700 shadow' : n.state === 'claimed' ? 'bg-emerald-50 text-emerald-700' : 'bg-page text-ink-faint line-through'}`}>
+          +{n.credits}<span className="ml-0.5 text-[11px] font-semibold">{L('credits', 'ခရက်ဒစ်')}</span>
+        </span>
       </div>
-      <p className={`relative mt-2 text-right text-[11px] ${open ? 'text-white/70' : 'text-ink-faint'}`}>{when(n.created_at, my)}</p>
+      {n.body && <p className={`relative mt-1.5 line-clamp-2 text-xs ${open ? 'text-white/90' : 'text-ink-soft'}`}>{n.body}</p>}
+      <div className="relative mt-2 flex items-center gap-2">
+        {open ? (
+          <>
+            <button type="button" disabled={busy} onClick={() => onClaim(n)} data-testid="claim"
+              className="rounded-xl bg-white px-4 py-1.5 text-sm font-bold text-violet-700 shadow-lg transition-transform hover:scale-[1.03] active:scale-95 disabled:opacity-60">
+              {busy ? '…' : L('Claim', 'ရယူရန်')}
+            </button>
+            <span className="min-w-0 truncate text-[11px] text-white/85">⏳ {left}</span>
+          </>
+        ) : n.state === 'claimed' ? (
+          <span className="text-xs font-semibold text-emerald-700">✓ {L('Claimed', 'ရယူပြီး')}</span>
+        ) : (
+          <span className="text-xs font-semibold text-ink-faint">{L('Expired', 'သက်တမ်းကုန်သွားပြီ')}</span>
+        )}
+        <span className={`ml-auto shrink-0 text-[10px] ${open ? 'text-white/70' : 'text-ink-faint'}`}>{when(n.claimed_at || n.created_at, my)}</span>
+      </div>
     </div>
   );
 }
 
 function MessageCard({ n, isNew, my, L }) {
   return (
-    <div className="rounded-3xl border border-violet-100 bg-white p-4 shadow-card sm:p-5" data-testid="message-item">
-      <div className="flex items-start gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-violet-50 text-lg">🔔</div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <p className="truncate font-semibold text-ink">{n.title}</p>
-            {isNew && <span className="h-2 w-2 shrink-0 rounded-full bg-pink-500" aria-label={L('New', 'အသစ်')} />}
-          </div>
-          <p className="mt-1 whitespace-pre-wrap text-sm text-ink-soft">{n.body}</p>
-          <p className="mt-2 text-[11px] text-ink-faint">{when(n.created_at, my)}</p>
-        </div>
+    <div className="rounded-2xl border border-violet-100 bg-white px-3.5 py-3 shadow-card" data-testid="message-item">
+      <div className="flex items-center gap-2.5">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-base">🔔</span>
+        <p className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{n.title}</p>
+        {isNew && <span className="h-2 w-2 shrink-0 rounded-full bg-pink-500" aria-label={L('New', 'အသစ်')} />}
+        <span className="shrink-0 text-[10px] text-ink-faint">{when(n.created_at, my)}</span>
       </div>
+      <p className="mt-1.5 whitespace-pre-wrap text-xs text-ink-soft">{n.body}</p>
     </div>
   );
 }
@@ -172,7 +168,7 @@ export default function NotificationsPage({ apiBase, active = true, onBack, onUn
           <p className="mt-1 text-sm text-ink-soft">{L('News and gifts from Recat Studio will show up here.', 'Recat Studio ၏ သတင်းနှင့် လက်ဆောင်များ ဤနေရာတွင် ပေါ်လာပါမည်။')}</p>
         </div>
       )}
-      <div className="space-y-3">
+      <div className="space-y-2.5">
         {(items || []).map((n) => (n.kind === 'gift'
           ? <GiftCard key={n.id} n={n} isNew={fresh.has(n.id)} busy={busy === n.id} onClaim={claim} L={L} my={my} />
           : <MessageCard key={n.id} n={n} isNew={fresh.has(n.id)} my={my} L={L} />))}

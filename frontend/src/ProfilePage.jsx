@@ -147,7 +147,8 @@ function NotificationsCard({ apiBase, L }) {
     const r = await initPush(apiBase, { force: true, onStep: setStep });
     setRes(r); setPerm(await pushPermission()); setBusy(false);
   };
-  const state = res?.state || (perm === 'granted' ? 'granted' : perm);
+  // Allowed once = allowed for good: the app saves this phone's token by itself at every login (App.jsx initPush), so no button again.
+  const state = res?.state || (perm === 'granted' ? 'on' : perm);
   const text = !pushAvailable() ? L('This app version cannot get notifications yet. Update the app from the store.', 'ဤ app ဗားရှင်းတွင် အကြောင်းကြားချက် မရသေးပါ။ Store မှ app ကို update လုပ်ပါ။')
     : state === 'on' ? L('Notifications are on for this phone.', 'ဤဖုန်းအတွက် အကြောင်းကြားချက်များ ဖွင့်ထားပါသည်။')
     : state === 'denied' ? L('Notifications are blocked. Turn them on in your phone Settings → Apps → Recat Studio → Notifications, then come back.', 'အကြောင်းကြားချက်များ ပိတ်ထားသည်။ ဖုန်း Settings → Apps → Recat Studio → Notifications တွင် ဖွင့်ပြီး ပြန်လာပါ။')
