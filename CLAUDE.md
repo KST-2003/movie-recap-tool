@@ -1140,6 +1140,12 @@ Not built: music in the preset builder / editor, ducking under the voice, more t
   (5xx, 429, no answer) for ~5 min, then says "We lost contact with the server. Your video is still being made" and leaves the card to the
   server. When the app is opened again and is not following a video it asks `POST /api/live-activity/state {activity_id}` (`{state, title, kind}` |
   `{pending}` | `{ended}`) and puts the card right (`liveActivity.laSync`, also on every return from the background).
+- **REPLACED 2026-12-12 (owner, Android 1.1.4 / versionCode 7): simple card inside the system frame.** Android 12+ always wraps a custom notification
+  in the system's own frame (Samsung One UI: a bubble with the APP ICON on the left), so the dark card with its own cat showed two cats and a card inside a
+  card on a Samsung (owner's photos). An iPhone-like card is NOT possible on Android. Now `recat_progress_small/_big` have no background and no picture:
+  headline + step in the system notification text styles (light / dark mode), percent in violet (`res/values(-night)/recat_live_colors.xml`), the
+  violet -> blush bar on a faint violet track, the title and time left when expanded, "●●◉○○ 2/5" for Long videos; the 4 stage icons are gone. Android
+  native only (iOS untouched). Seen only as a compiled debug APK: NOT yet on a phone. The paragraph below describes the 2026-12-08 card.
 - **Android card = the iPhone card (issue 1, owner):** our own card on EVERY Android version (the Android 16 system progress style with its grey
   squares is gone, and with it the status-bar % chip): glow background, cat with a done / failed badge, two-colour RECAT STUDIO, title, bar, and an
   ICON per stage (upload, translate, voice, render: done = gradient chip, now = white chip, later = faint) + time left. iPhone's stage dots became
@@ -1607,6 +1613,7 @@ Owner: background upload means users leave the app, so the progress must be visi
 
 ## 8. Changelog
 
+- 2026-12-12: Android progress notification = a simple card inside the system frame (no own background / cat: Samsung showed two cats); Android 1.1.4 (7).
 - 2026-12-11: subtitle detection runs alongside transcription (was before it; ~30 s on a 99 s video), joined just before the render (`pipeline.py`, `test_detect_parallel.py`); a fit round with <= 3 lines is skipped in round 1 too (`FIT_LAST_ROUND_MIN`; a 99 s video spent 27 s rewriting one line).
 - 2026-12-11: gemini-3.6-flash added as the 4th model for users' own Gemini keys (free tier, already in our paid backup chain).
 - 2026-12-11: Gemini key test tries all own-key models (a busy first model no longer refuses a working key), retries 3.5 Flash-Lite without "thinking off", own message for "limit: 0".

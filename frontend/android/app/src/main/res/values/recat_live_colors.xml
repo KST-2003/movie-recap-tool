@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- progress notification (simple card inside the system frame, 2026-12-12): colours that read on the system's own background -->
+<resources>
+    <color name="recat_live_accent">#7C3AED</color>
+    <color name="recat_live_track">#2E8B5CF6</color>
+</resources>
