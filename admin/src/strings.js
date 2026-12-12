@@ -4,6 +4,8 @@
 export const ADMIN_MY = {
   // Video details: files + settings shown on the user's screens (2026-12-12, AI-written)
   "Files": "ဖိုင်များ",
+  "See result": "ရလဒ် ကြည့်ရန်",
+  "This file could not be played here. Close and open the video again, or use the button below.": "ဤဖိုင်ကို ဤနေရာတွင် ဖွင့်၍ မရပါ။ ပိတ်ပြီး ပြန်ဖွင့်ပါ သို့မဟုတ် အောက်ပါ ခလုတ်ကို သုံးပါ။",
   "Uploaded by the user": "အသုံးပြုသူ တင်ထားသော ဗီဒီယို",
   "Result": "ရလဒ်",
   "Open the upload": "တင်ထားသော ဖိုင်ကို ဖွင့်ရန်",

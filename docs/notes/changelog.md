@@ -3,6 +3,7 @@
 
 ## 8. Changelog
 
+- 2026-12-12: admin Video details split into two views (Video details | See result); fixed the upload / result players going black every 8 s (rebuilt on each refresh).
 - 2026-12-12: admin Video details shows the user's upload and our result side by side, and the settings on the user's own (locked) screens with their real video in the preview (`test_admin_job_files.py`).
 - 2026-12-12: Android progress notification = a simple card inside the system frame (no own background / cat: Samsung showed two cats); Android 1.1.4 (7).
 - 2026-12-11: subtitle detection runs alongside transcription (was before it; ~30 s on a 99 s video), joined just before the render (`pipeline.py`, `test_detect_parallel.py`); a fit round with <= 3 lines is skipped in round 1 too (`FIT_LAST_ROUND_MIN`; a 99 s video spent 27 s rewriting one line).

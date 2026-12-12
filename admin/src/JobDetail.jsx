@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
-import { Copy, Download } from 'lucide-react';
+import { ArrowLeft, Copy, Download, PlayCircle } from 'lucide-react';
 import PresetEditor from './preset/PresetEditor.jsx';
 import { useI18n } from './i18n.jsx';
 import { fmtTime, Badge, Sheet, useApi, ErrorBox, btnGhost } from './ui.jsx';
@@ -24,10 +24,26 @@ const LABELS = {
   reserved_model: 'Reserved voice model', reserved_requests: 'Reserved voice requests',
 };
 
+// Defined OUTSIDE the page on purpose: a component declared inside another is a NEW type on every render, so React rebuilt everything under it
+// (the video players stopped and went black) each time the page re-read the job.
+const Section = ({ title, children }) => <section className="mt-5"><h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-soft">{title}</h4>{children}</section>;
+const Rows = ({ list }) => (
+  <dl className="divide-y divide-violet-100 rounded-2xl border border-violet-100 text-sm">
+    {list.map(([k, v]) => <div key={k} className="flex justify-between gap-4 px-3 py-2"><dt className="flex-shrink-0 text-ink-soft">{k}</dt><dd className="break-all text-right">{v}</dd></div>)}
+  </dl>
+);
+const LIVE = ['queued', 'running'];
+
 export default function JobDetail({ id, onClose }) {
   const { tr, trs } = useI18n();
-  const { data: d, error, reload } = useApi(`/api/admin/jobs/${id}`, { every: 8000 });
+  // Re-read every 8 s only while the video is still being made; a finished one does not change.
+  const [poll, setPoll] = useState(8000);
+  const { data: d, error, reload } = useApi(`/api/admin/jobs/${id}`, { every: poll });
+  useEffect(() => { if (d && !LIVE.includes(d.status)) setPoll(0); }, [d]);
   const [copied, setCopied] = useState(false);
+  const [view, setView] = useState('details');   // 'details' | 'result' (the user's upload, our result, and the settings on the user's screens)
+  const topRef = React.useRef(null);
+  useEffect(() => { topRef.current?.closest('.overflow-y-auto')?.scrollTo({ top: 0 }); }, [view]);
   // The page re-reads the job every 8 s; the file links are signed anew each time, which would reload the players. Keep the first set of
   // links (and the settings) until the video's status changes (e.g. a running video finishes and gets its result).
   const [snap, setSnap] = useState(null);
@@ -59,15 +75,10 @@ export default function JobDetail({ id, onClose }) {
   const copy = async () => {
     try { await navigator.clipboard.writeText(report()); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch (e) { /* clipboard blocked: the text can still be selected by hand */ }
   };
-  const Section = ({ title, children }) => <section className="mt-5"><h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-soft">{title}</h4>{children}</section>;
-  const Rows = ({ list }) => (
-    <dl className="divide-y divide-violet-100 rounded-2xl border border-violet-100 text-sm">
-      {list.map(([k, v]) => <div key={k} className="flex justify-between gap-4 px-3 py-2"><dt className="flex-shrink-0 text-ink-soft">{k}</dt><dd className="break-all text-right">{v}</dd></div>)}
-    </dl>
-  );
 
   return (
-    <Sheet wide title={tr('Video details')} onClose={onClose}>
+    <Sheet wide title={view === 'result' ? tr('Result') : tr('Video details')} onClose={onClose}>
+      <div ref={topRef} />
       <ErrorBox error={error} onRetry={reload} />
       {!d ? (!error && <p className="py-6 text-center text-sm text-ink-faint">{tr('Loading…')}</p>) : (
         <div>
@@ -75,8 +86,30 @@ export default function JobDetail({ id, onClose }) {
             <Badge status={d.status} />
             <span className="break-all text-sm">{d.user.email}</span>
             <span className="text-xs text-ink-faint">· {d.id}</span>
-            <button className={`${btnGhost} ml-auto !px-2.5 !py-1.5 text-xs`} onClick={copy}><Copy size={13} />{copied ? tr('Copied') : tr('Copy all details')}</button>
+            {view === 'details' ? (
+              <span className="ml-auto flex flex-wrap gap-2">
+                <button className={`${btnGhost} !px-2.5 !py-1.5 text-xs`} onClick={copy}><Copy size={13} />{copied ? tr('Copied') : tr('Copy all details')}</button>
+                <button className="inline-flex items-center gap-1.5 rounded-xl bg-violet-500 px-3 py-1.5 text-xs font-semibold text-white shadow-pop" onClick={() => setView('result')}><PlayCircle size={14} />{tr('See result')}</button>
+              </span>
+            ) : (
+              <button className={`${btnGhost} ml-auto !px-2.5 !py-1.5 text-xs`} onClick={() => setView('details')}><ArrowLeft size={13} />{tr('Video details')}</button>
+            )}
           </div>
+
+          {view === 'result' && (snap ? (
+            <>
+              <Files f={snap.files} params={d.params} tr={tr} abs={abs} />
+              {snap.settings && (
+                <Section title={tr('Settings as the user saw them')}>
+                  <p className="mb-2 text-xs text-ink-faint">{tr('The same screens the user had in the app, filled in with this video\'s choices. Locked: only the preview can be tried out.')}</p>
+                  <PresetEditor key={`${d.id}-${snap.status}`} readOnly initial={{ settings: snap.settings }}
+                    previewSrc={abs(snap.files.source_url) || ''} previewLogo={abs(snap.files.logo_url) || null} previewExtra={snap.extra} />
+                </Section>
+              )}
+            </>
+          ) : <p className="py-6 text-center text-sm text-ink-faint">{tr('Loading…')}</p>)}
+
+          {view === 'details' && (<>
 
           {d.status === 'error' && (
             <Section title={tr('Error')}>
@@ -106,16 +139,6 @@ export default function JobDetail({ id, onClose }) {
               [tr('Source video still kept'), show(d.source_kept)], [tr('Logo uploaded'), show(d.has_logo)],
             ]} />
           </Section>
-
-          {snap && <Files f={snap.files} params={d.params} tr={tr} abs={abs} Section={Section} />}
-
-          {snap?.settings && (
-            <Section title={tr('Settings as the user saw them')}>
-              <p className="mb-2 text-xs text-ink-faint">{tr('The same screens the user had in the app, filled in with this video\'s choices. Locked: only the preview can be tried out.')}</p>
-              <PresetEditor key={`${d.id}-${snap.status}`} readOnly initial={{ settings: snap.settings }}
-                previewSrc={abs(snap.files.source_url) || ''} previewLogo={abs(snap.files.logo_url) || null} previewExtra={snap.extra} />
-            </Section>
-          )}
 
           <Section title={tr('What the user chose')}>
             <div className="space-y-3">
@@ -151,6 +174,7 @@ export default function JobDetail({ id, onClose }) {
           {d.result?.warnings?.length > 0 && (
             <Section title={tr('Warnings')}><ul className="list-disc space-y-1 pl-5 text-xs text-amber-700">{d.result.warnings.map((w, i) => <li key={i}>{trs(w)}</li>)}</ul></Section>
           )}
+          </>)}
         </div>
       )}
     </Sheet>
@@ -158,15 +182,22 @@ export default function JobDetail({ id, onClose }) {
 }
 
 // What the user uploaded next to what we made, so the owner can judge the result. Files are kept for the keeping time (14 days), then gone.
-function Files({ f, params, tr, abs, Section }) {
-  const Player = ({ title, url, note, children }) => (
+// A player for one file. Fixed 9:16-ish height so a tall phone video and a wide one both fit; when the link fails (expired after an hour,
+// file removed meanwhile) it says so instead of staying black.
+function Player({ title, url, note, tr, children }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [url]);
+  return (
     <div className="min-w-0 rounded-2xl border border-violet-100 p-2">
       <p className="mb-1 px-1 text-xs font-semibold text-ink-soft">{title}</p>
-      {url ? <video className="max-h-[60vh] w-full rounded-xl bg-black" src={abs(url)} controls playsInline preload="metadata" />
-        : <p className="rounded-xl bg-page px-3 py-8 text-center text-xs text-ink-faint">{note}</p>}
+      {url && !failed ? <video className="h-[55vh] max-h-[520px] w-full rounded-xl bg-black object-contain" src={url} controls playsInline preload="metadata" onError={() => setFailed(true)} />
+        : <p className="rounded-xl bg-page px-3 py-8 text-center text-xs text-ink-faint">{url ? tr('This file could not be played here. Close and open the video again, or use the button below.') : note}</p>}
       {children && <div className="mt-2 flex flex-wrap gap-2 px-1">{children}</div>}
     </div>
   );
+}
+
+function Files({ f, params, tr, abs }) {
   const link = (url, label) => url && (
     <a href={abs(url)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-xl border border-violet-200 bg-white px-2.5 py-1 text-xs text-ink-soft"><Download size={12} />{label}</a>
   );
@@ -174,12 +205,12 @@ function Files({ f, params, tr, abs, Section }) {
   return (
     <Section title={tr('Files')}>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Player title={tr('Uploaded by the user')} url={f.source_url} note={tr('No longer on the server (keeping time over, or deleted by the user).')}>
+        <Player tr={tr} title={tr('Uploaded by the user')} url={abs(f.source_url)} note={tr('No longer on the server (keeping time over, or deleted by the user).')}>
           {link(f.source_url, tr('Open the upload'))}
           {f.logo_url && <a href={abs(f.logo_url)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-xl border border-violet-200 bg-white px-2 py-1 text-xs text-ink-soft">
             <img src={abs(f.logo_url)} alt="" className="h-5 w-5 rounded object-contain" />{tr('Logo')}</a>}
         </Player>
-        <Player title={tr('Result')} url={f.video_url}
+        <Player tr={tr} title={tr('Result')} url={abs(f.video_url)}
           note={device && !f.video_url ? tr('Made on the user\'s device and not uploaded to the server.') : tr('No result video on the server (not finished, failed, or removed after the keeping time).')}>
           {link(f.download_url, tr('Download video'))}
           {link(f.subtitle_url, tr('Subtitles (.srt)'))}
