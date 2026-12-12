@@ -1,0 +1,235 @@
+{"type": "word", "category": "numeral_classifier", "written": "တစ်ယောက်", "spoken": "တယောက်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်ဦး", "spoken": "တဦး", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်ခု", "spoken": "တခု", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်ခါ", "spoken": "တခါ", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်ကြိမ်", "spoken": "တကြိမ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်ရက်", "spoken": "တရက်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်ပတ်", "spoken": "တပတ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်လ", "spoken": "တလ", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်နှစ်", "spoken": "တနှစ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်နာရီ", "spoken": "တနာရီ", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်မိနစ်", "spoken": "တမိနစ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်နေ့", "spoken": "တနေ့", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်ထောင်", "spoken": "တထောင်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်သောင်း", "spoken": "တသောင်း", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်သိန်း", "spoken": "တသိန်း", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်သန်း", "spoken": "တသန်း", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်ရာ", "spoken": "တရာ", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်ဆယ်", "spoken": "တဆယ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်ကျပ်", "spoken": "တကျပ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်လုံး", "spoken": "တလုံး", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်ခွက်", "spoken": "တခွက်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်ပွဲ", "spoken": "တပွဲ", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်ကောင်", "spoken": "တကောင်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်အုပ်", "spoken": "တအုပ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်စီး", "spoken": "တစီး", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်ရွက်", "spoken": "တရွက်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်ပုံ", "spoken": "တပုံ", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်ခန်း", "spoken": "တခန်း", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်ချပ်", "spoken": "တချပ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်ဘက်", "spoken": "တဘက်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "တစ်ဖက်", "spoken": "တဖက်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်ယောက်", "spoken": "နယောက်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်ဦး", "spoken": "နဦး", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်ခု", "spoken": "နခု", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်ခါ", "spoken": "နခါ", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်ကြိမ်", "spoken": "နကြိမ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်ရက်", "spoken": "နရက်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်ပတ်", "spoken": "နပတ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်လ", "spoken": "နလ", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်နှစ်", "spoken": "နနှစ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်နာရီ", "spoken": "နနာရီ", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်မိနစ်", "spoken": "နမိနစ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်နေ့", "spoken": "နနေ့", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်ထောင်", "spoken": "နထောင်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်သောင်း", "spoken": "နသောင်း", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်သိန်း", "spoken": "နသိန်း", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်သန်း", "spoken": "နသန်း", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်ရာ", "spoken": "နရာ", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်ဆယ်", "spoken": "နဆယ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်ကျပ်", "spoken": "နကျပ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်လုံး", "spoken": "နလုံး", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်ခွက်", "spoken": "နခွက်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်ပွဲ", "spoken": "နပွဲ", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်ကောင်", "spoken": "နကောင်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်အုပ်", "spoken": "နအုပ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်စီး", "spoken": "နစီး", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်ရွက်", "spoken": "နရွက်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်ပုံ", "spoken": "နပုံ", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်ခန်း", "spoken": "နခန်း", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်ချပ်", "spoken": "နချပ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်ဘက်", "spoken": "နဘက်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "နှစ်ဖက်", "spoken": "နဖက်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်ယောက်", "spoken": "ခုနယောက်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်ဦး", "spoken": "ခုနဦး", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်ခု", "spoken": "ခုနခု", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်ခါ", "spoken": "ခုနခါ", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်ကြိမ်", "spoken": "ခုနကြိမ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်ရက်", "spoken": "ခုနရက်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်ပတ်", "spoken": "ခုနပတ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်လ", "spoken": "ခုနလ", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်နှစ်", "spoken": "ခုနနှစ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်နာရီ", "spoken": "ခုနနာရီ", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်မိနစ်", "spoken": "ခုနမိနစ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်နေ့", "spoken": "ခုနနေ့", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်ထောင်", "spoken": "ခုနထောင်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်သောင်း", "spoken": "ခုနသောင်း", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်သိန်း", "spoken": "ခုနသိန်း", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်သန်း", "spoken": "ခုနသန်း", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်ရာ", "spoken": "ခုနရာ", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်ဆယ်", "spoken": "ခုနဆယ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်ကျပ်", "spoken": "ခုနကျပ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်လုံး", "spoken": "ခုနလုံး", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်ခွက်", "spoken": "ခုနခွက်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်ပွဲ", "spoken": "ခုနပွဲ", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်ကောင်", "spoken": "ခုနကောင်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်အုပ်", "spoken": "ခုနအုပ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်စီး", "spoken": "ခုနစီး", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်ရွက်", "spoken": "ခုနရွက်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်ပုံ", "spoken": "ခုနပုံ", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်ခန်း", "spoken": "ခုနခန်း", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်ချပ်", "spoken": "ခုနချပ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်ဘက်", "spoken": "ခုနဘက်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ခုနစ်ဖက်", "spoken": "ခုနဖက်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်ယောက်", "spoken": "ဘယ်နယောက်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်ဦး", "spoken": "ဘယ်နဦး", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်ခု", "spoken": "ဘယ်နခု", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်ခါ", "spoken": "ဘယ်နခါ", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်ကြိမ်", "spoken": "ဘယ်နကြိမ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်ရက်", "spoken": "ဘယ်နရက်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်ပတ်", "spoken": "ဘယ်နပတ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်လ", "spoken": "ဘယ်နလ", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်နှစ်", "spoken": "ဘယ်နနှစ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်နာရီ", "spoken": "ဘယ်နနာရီ", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်မိနစ်", "spoken": "ဘယ်နမိနစ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်နေ့", "spoken": "ဘယ်နနေ့", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်ထောင်", "spoken": "ဘယ်နထောင်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်သောင်း", "spoken": "ဘယ်နသောင်း", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်သိန်း", "spoken": "ဘယ်နသိန်း", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်သန်း", "spoken": "ဘယ်နသန်း", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်ရာ", "spoken": "ဘယ်နရာ", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်ဆယ်", "spoken": "ဘယ်နဆယ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်ကျပ်", "spoken": "ဘယ်နကျပ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်လုံး", "spoken": "ဘယ်နလုံး", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်ခွက်", "spoken": "ဘယ်နခွက်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်ပွဲ", "spoken": "ဘယ်နပွဲ", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်ကောင်", "spoken": "ဘယ်နကောင်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်အုပ်", "spoken": "ဘယ်နအုပ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်စီး", "spoken": "ဘယ်နစီး", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်ရွက်", "spoken": "ဘယ်နရွက်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်ပုံ", "spoken": "ဘယ်နပုံ", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်ခန်း", "spoken": "ဘယ်နခန်း", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်ချပ်", "spoken": "ဘယ်နချပ်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်ဘက်", "spoken": "ဘယ်နဘက်", "confidence": "high"}
+{"type": "word", "category": "numeral_classifier", "written": "ဘယ်နှစ်ဖက်", "spoken": "ဘယ်နဖက်", "confidence": "high"}
+{"type": "word", "category": "kinship_pronoun", "written": "အစ်ကို", "spoken": "အကို", "confidence": "high"}
+{"type": "word", "category": "kinship_pronoun", "written": "အစ်ကိုကြီး", "spoken": "အကိုကြီး", "confidence": "high"}
+{"type": "word", "category": "kinship_pronoun", "written": "အစ်ကိုလေး", "spoken": "အကိုလေး", "confidence": "high"}
+{"type": "word", "category": "kinship_pronoun", "written": "အစ်ကိုရေ", "spoken": "အကိုရေ", "confidence": "high"}
+{"type": "word", "category": "kinship_pronoun", "written": "အစ်ကိုတို့", "spoken": "အကိုတို့", "confidence": "high"}
+{"type": "word", "category": "kinship_pronoun", "written": "အစ်မ", "spoken": "အမ", "confidence": "high", "ok": true, "note": "story mode since 2026-12-06 (Nara read it letter by letter)"}
+{"type": "word", "category": "kinship_pronoun", "written": "အစ်မကြီး", "spoken": "အမကြီး", "confidence": "high"}
+{"type": "word", "category": "kinship_pronoun", "written": "အစ်မလေး", "spoken": "အမလေး", "confidence": "high"}
+{"type": "word", "category": "kinship_pronoun", "written": "အစ်မရေ", "spoken": "အမရေ", "confidence": "high"}
+{"type": "word", "category": "kinship_pronoun", "written": "အစ်မတို့", "spoken": "အမတို့", "confidence": "high"}
+{"type": "word", "category": "kinship_pronoun", "written": "ညီအစ်ကို", "spoken": "ညီအကို", "confidence": "high"}
+{"type": "word", "category": "kinship_pronoun", "written": "ကျွန်တော်", "spoken": "ကျနော်", "confidence": "high"}
+{"type": "word", "category": "kinship_pronoun", "written": "ကျွန်တော်တို့", "spoken": "ကျနော်တို့", "confidence": "high"}
+{"type": "word", "category": "kinship_pronoun", "written": "ကျွန်တော့်", "spoken": "ကျနော့်", "confidence": "high"}
+{"type": "word", "category": "kinship_pronoun", "written": "ကျွန်မ", "spoken": "ကျမ", "confidence": "high"}
+{"type": "word", "category": "kinship_pronoun", "written": "ကျွန်မတို့", "spoken": "ကျမတို့", "confidence": "high"}
+{"type": "word", "category": "kinship_pronoun", "written": "ကျွန်မ့်", "spoken": "ကျမ့်", "confidence": "high"}
+{"type": "word", "category": "kinship_pronoun", "written": "သူငယ်ချင်း", "spoken": "သငယ်ချင်း", "confidence": "medium"}
+{"type": "word", "category": "kinship_pronoun", "written": "သူငယ်ချင်းတွေ", "spoken": "သငယ်ချင်းတွေ", "confidence": "medium"}
+{"type": "word", "category": "kinship_pronoun", "written": "ခင်ဗျား", "spoken": "ခင်များ", "confidence": "medium", "ok": true, "note": "owner listened 2026-12-12 (clip D)"}
+{"type": "word", "category": "kinship_pronoun", "written": "ခင်ဗျားတို့", "spoken": "ခင်များတို့", "confidence": "medium"}
+{"type": "word", "category": "word_reduction", "written": "လက်ဖက်ရည်", "spoken": "လက်ဖေ့ရေ", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "မြန်မာ", "spoken": "မြမာ", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "မြန်မာစာ", "spoken": "မြမာစာ", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "မြန်မာလူမျိုး", "spoken": "မြမာလူမျိုး", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "မန္တလေး", "spoken": "မန်းတလေး", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "တစ်ခါတစ်လေ", "spoken": "တခါတလေ", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "တစ်ခုခု", "spoken": "တခုခု", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "တစ်ခုတည်း", "spoken": "တခုတည်း", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "တစ်ယောက်တည်း", "spoken": "တယောက်တည်း", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "နှစ်ယောက်တည်း", "spoken": "နယောက်တည်း", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "တစ်ခြား", "spoken": "တခြား", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "တစ်ဖန်", "spoken": "တဖန်", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "တစ်ချိန်", "spoken": "တချိန်", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "တစ်လျှောက်", "spoken": "တလျှောက်", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "တစ်ပါတည်း", "spoken": "တပါတည်း", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "တစ်စုံတစ်ရာ", "spoken": "တစုံတရာ", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "တစ်စုံတစ်ယောက်", "spoken": "တစုံတယောက်", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "တစ်ခုလုံး", "spoken": "တခုလုံး", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "တစ်ကိုယ်လုံး", "spoken": "တကိုယ်လုံး", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "တစ်နိုင်ငံလုံး", "spoken": "တနိုင်ငံလုံး", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "တစ်မျိုး", "spoken": "တမျိုး", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "တစ်ပိုင်း", "spoken": "တပိုင်း", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "တစ်ဝက်", "spoken": "တဝက်", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "တစ်ကိုယ်တည်း", "spoken": "တကိုယ်တည်း", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "တစ်ခုချင်း", "spoken": "တခုချင်း", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "တစ်ယောက်ချင်း", "spoken": "တယောက်ချင်း", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "တစ်ဆင့်", "spoken": "တဆင့်", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "တစ်ချက်", "spoken": "တချက်", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "တစ်ဖက်သတ်", "spoken": "တဖက်သတ်", "confidence": "high"}
+{"type": "word", "category": "word_reduction", "written": "တစ်ခြားသူ", "spoken": "တခြားသူ", "confidence": "high"}
+{"type": "word", "category": "no_change", "written": "တစ်", "spoken": "တစ်", "confidence": "high"}
+{"type": "word", "category": "no_change", "written": "နှစ်", "spoken": "နှစ်", "confidence": "high"}
+{"type": "word", "category": "no_change", "written": "ခုနစ်", "spoken": "ခုနစ်", "confidence": "high"}
+{"type": "word", "category": "no_change", "written": "သုံးယောက်", "spoken": "သုံးယောက်", "confidence": "high"}
+{"type": "word", "category": "no_change", "written": "လေးယောက်", "spoken": "လေးယောက်", "confidence": "high"}
+{"type": "word", "category": "no_change", "written": "ငါးယောက်", "spoken": "ငါးယောက်", "confidence": "high"}
+{"type": "word", "category": "no_change", "written": "ခြောက်ယောက်", "spoken": "ခြောက်ယောက်", "confidence": "high"}
+{"type": "word", "category": "no_change", "written": "ကိုးယောက်", "spoken": "ကိုးယောက်", "confidence": "high"}
+{"type": "word", "category": "no_change", "written": "သုံးခု", "spoken": "သုံးခု", "confidence": "high"}
+{"type": "word", "category": "no_change", "written": "လေးခု", "spoken": "လေးခု", "confidence": "high"}
+{"type": "word", "category": "no_change", "written": "ငါးခု", "spoken": "ငါးခု", "confidence": "high"}
+{"type": "word", "category": "no_change", "written": "ခြောက်ခု", "spoken": "ခြောက်ခု", "confidence": "high"}
+{"type": "word", "category": "no_change", "written": "ကိုးခု", "spoken": "ကိုးခု", "confidence": "high"}
+{"type": "word", "category": "no_change", "written": "ဆယ်ယောက်", "spoken": "ဆယ်ယောက်", "confidence": "high"}
+{"type": "word", "category": "no_change", "written": "ကျောင်းသား", "spoken": "ကျောင်းသား", "confidence": "high"}
+{"type": "word", "category": "no_change", "written": "အမေ", "spoken": "အမေ", "confidence": "high"}
+{"type": "word", "category": "no_change", "written": "အဖေ", "spoken": "အဖေ", "confidence": "high"}
+{"type": "word", "category": "no_change", "written": "နှစ်ပတ်လည်", "spoken": "နှစ်ပတ်လည်", "confidence": "high"}
+{"type": "word", "category": "no_change", "written": "ခင်များ", "spoken": "ခင်များ", "confidence": "high"}
+{"type": "word", "category": "register_formal_to_colloquial", "written": "၏", "spoken": "ရဲ့", "confidence": "high"}
+{"type": "word", "category": "register_formal_to_colloquial", "written": "သည်", "spoken": "တယ်", "confidence": "high", "where": "sentence_end"}
+{"type": "word", "category": "register_formal_to_colloquial", "written": "နှင့်", "spoken": "နဲ့", "confidence": "high", "where": "word_end"}
+{"type": "word", "category": "register_formal_to_colloquial", "written": "တွင်", "spoken": "မှာ", "confidence": "high", "where": "word_end"}
+{"type": "word", "category": "register_formal_to_colloquial", "written": "ပါသည်", "spoken": "ပါတယ်", "confidence": "high"}
+{"type": "word", "category": "register_formal_to_colloquial", "written": "ဖြစ်သည်", "spoken": "ဖြစ်တယ်", "confidence": "high"}
+{"type": "word", "category": "register_formal_to_colloquial", "written": "မည်", "spoken": "မယ်", "confidence": "high", "where": "sentence_end"}
+{"type": "word", "category": "register_formal_to_colloquial", "written": "ပါမည်", "spoken": "ပါမယ်", "confidence": "high"}
+{"type": "word", "category": "register_formal_to_colloquial", "written": "ယနေ့", "spoken": "ဒီနေ့", "confidence": "high"}
+{"type": "word", "category": "register_formal_to_colloquial", "written": "ယခု", "spoken": "အခု", "confidence": "high"}
+{"type": "word", "category": "register_formal_to_colloquial", "written": "ဤ", "spoken": "ဒီ", "confidence": "high"}
+{"type": "word", "category": "register_formal_to_colloquial", "written": "များ", "spoken": "တွေ", "confidence": "high", "where": "word_end"}
+{"type": "word", "category": "register_formal_to_colloquial", "written": "လျှင်", "spoken": "ရင်", "confidence": "high", "where": "word_end"}
+{"type": "word", "category": "register_formal_to_colloquial", "written": "ထို့ကြောင့်", "spoken": "ဒါကြောင့်", "confidence": "high"}
+{"type": "sentence", "category": "mixed", "written": "သူတို့ နှစ်ယောက် ကျောင်းသွားတယ်။", "spoken": "သူတို့ နယောက် ကျောင်းသွားတယ်။", "confidence": "high"}
+{"type": "sentence", "category": "mixed", "written": "အစ်ကိုက ဘယ်သွားမလဲ။", "spoken": "အကိုက ဘယ်သွားမလဲ။", "confidence": "high"}
+{"type": "sentence", "category": "mixed", "written": "အစ်မ ဘယ်မှာလဲ။", "spoken": "အမ ဘယ်မှာလဲ။", "confidence": "high"}
+{"type": "sentence", "category": "mixed", "written": "ကျွန်တော် မနက်ဖြန် လာမယ်။", "spoken": "ကျနော် မနက်ဖြန် လာမယ်။", "confidence": "high"}
+{"type": "sentence", "category": "mixed", "written": "ကျွန်မ ထမင်းစားပြီးပြီ။", "spoken": "ကျမ ထမင်းစားပြီးပြီ။", "confidence": "high"}
+{"type": "sentence", "category": "mixed", "written": "တစ်ခါတစ်လေ ကျွန်တော် လာတယ်။", "spoken": "တခါတလေ ကျနော် လာတယ်။", "confidence": "high"}
+{"type": "sentence", "category": "mixed", "written": "ဒီနေ့ နှစ်နာရီမှာ တွေ့မယ်။", "spoken": "ဒီနေ့ နနာရီမှာ တွေ့မယ်။", "confidence": "high"}
+{"type": "sentence", "category": "mixed", "written": "လက်ဖက်ရည် တစ်ခွက် ပေးပါ။", "spoken": "လက်ဖေ့ရေ တခွက် ပေးပါ။", "confidence": "high"}
+{"type": "sentence", "category": "mixed", "written": "လူ ဘယ်နှစ်ယောက် လာမလဲ။", "spoken": "လူ ဘယ်နယောက် လာမလဲ။", "confidence": "high"}
+{"type": "sentence", "category": "mixed", "written": "ဒီစာအုပ် နှစ်ထောင်ပါ။", "spoken": "ဒီစာအုပ် နထောင်ပါ။", "confidence": "high"}
+{"type": "sentence", "category": "mixed", "written": "ကျွန်တော်တို့ တစ်နာရီလောက် စောင့်ခဲ့တယ်။", "spoken": "ကျနော်တို့ တနာရီလောက် စောင့်ခဲ့တယ်။", "confidence": "high"}
+{"type": "sentence", "category": "mixed", "written": "မန္တလေးကို သွားမယ်။", "spoken": "မန်းတလေးကို သွားမယ်။", "confidence": "high"}
+{"type": "sentence", "category": "mixed", "written": "မြန်မာစကား ပြောတတ်လား။", "spoken": "မြမာစကား ပြောတတ်လား။", "confidence": "high"}
+{"type": "sentence", "category": "mixed", "written": "သူငယ်ချင်း နှစ်ယောက် လာတယ်။", "spoken": "သငယ်ချင်း နယောက် လာတယ်။", "confidence": "high"}
+{"type": "sentence", "category": "mixed", "written": "တစ်ယောက်တည်း နေတယ်။", "spoken": "တယောက်တည်း နေတယ်။", "confidence": "high"}
+{"type": "sentence", "category": "mixed", "written": "သူ့မှာ ညီအစ်ကို နှစ်ယောက် ရှိတယ်။", "spoken": "သူ့မှာ ညီအကို နယောက် ရှိတယ်။", "confidence": "high"}
+{"type": "sentence", "category": "mixed", "written": "ပိုက်ဆံ တစ်သောင်း ပေးရမယ်။", "spoken": "ပိုက်ဆံ တသောင်း ပေးရမယ်။", "confidence": "high"}
+{"type": "sentence", "category": "mixed", "written": "အစ်မကြီးက ဆရာမပါ။", "spoken": "အမကြီးက ဆရာမပါ။", "confidence": "high"}
+{"type": "sentence", "category": "mixed", "written": "တစ်ပတ်လောက် နေမယ်။", "spoken": "တပတ်လောက် နေမယ်။", "confidence": "high"}
+{"type": "sentence", "category": "mixed", "written": "အစ်ကိုရေ ဒီမှာ လာပါဦး။", "spoken": "အကိုရေ ဒီမှာ လာပါဦး။", "confidence": "high"}
+{"type": "sentence", "category": "mixed", "written": "ကျွန်မ့်သူငယ်ချင်း ခုနစ်ယောက် လာမယ်။", "spoken": "ကျမ့်သငယ်ချင်း ခုနယောက် လာမယ်။", "confidence": "high"}
+{"type": "sentence", "category": "mixed", "written": "ဒီလ နှစ်ရက်နေ့မှာ ဖွင့်မယ်။", "spoken": "ဒီလ နရက်နေ့မှာ ဖွင့်မယ်။", "confidence": "high"}
+{"type": "sentence", "category": "mixed", "written": "တစ်ခုခု စားချင်တယ်။", "spoken": "တခုခု စားချင်တယ်။", "confidence": "high"}
+{"type": "sentence", "category": "mixed", "written": "ကျွန်တော့်ကို ခေါ်ပါ။", "spoken": "ကျနော့်ကို ခေါ်ပါ။", "confidence": "high"}
+{"type": "sentence", "category": "no_change", "written": "အဲဒီမှာ ကလေး သုံးယောက် ရှိတယ်။", "spoken": "အဲဒီမှာ ကလေး သုံးယောက် ရှိတယ်။", "confidence": "high"}
+{"type": "sentence", "category": "mixed", "written": "ကျွန်တော်တို့ နှစ်ခါ သွားဖူးတယ်။", "spoken": "ကျနော်တို့ နခါ သွားဖူးတယ်။", "confidence": "high"}
+{"type": "sentence", "category": "mixed", "written": "သူက ကျွန်မ၏ အစ်မဖြစ်သည်။", "spoken": "သူက ကျမရဲ့ အမဖြစ်တယ်။", "confidence": "high"}

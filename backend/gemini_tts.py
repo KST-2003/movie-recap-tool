@@ -169,6 +169,7 @@ def get_text_client():
 
 
 def synthesize_to_file(text: str, path: str, voice: str | None = None, retries: int = 3, model: str | None = None) -> None:
+    from spoken_burmese import spoken as said
     voice = voice or DEFAULT_VOICE
     model = model or MODEL
     if blocked_for(model) > 0:
@@ -194,7 +195,7 @@ def synthesize_to_file(text: str, path: str, voice: str | None = None, retries: 
             client = _get_client()
             future = _pool.submit(lambda: client.interactions.create(
                 model=model,
-                input=f"{STYLE}\n\n{text}" if STYLE else text,
+                input=f"{STYLE}\n\n{said(text)}" if STYLE else said(text),   # how Burmese is SAID (spoken_burmese.py); Azure / Cloud convert in their own synthesize
                 response_format={"type": "audio"},
                 generation_config={"speech_config": [{"voice": voice}]},
             ))

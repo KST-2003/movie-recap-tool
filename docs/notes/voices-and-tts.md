@@ -292,3 +292,23 @@ Same day (owner's go): (5) Standard-voice full movies (Moe Moe / Ko Ko / Nara: v
 (~1-2 min of audio request BEFORE the parts) and use per-part labels merged by one text request (`gemini_dub.dub(speaker_mode="unify")`);
 High quality keeps the roster; (6) server `.env` `NARA_MAX_PARALLEL` 4 -> 6 (backup `/opt/movie-recap/env.bak-2026-12-04-nara6`; 6 lines measured
 4.6x vs 3.1x real time; up to 6 of the 8 cores for all Nara videos together). Test: `test_nara_time.py`.
+
+### Written -> spoken Burmese for every voice; stressed final လား (owner, 2026-12-12)
+The owner's table `backend/pronunciation/burmese_written_to_spoken_pairs.jsonl` (moved from docs/) lists how written Burmese is SAID: numeral + classifier
+(တစ်ယောက် -> တယောက်), pronouns / kinship (ကျွန်တော် -> ကျနော်, အစ်မ -> အမ), reductions (လက်ဖက်ရည် -> လက်ဖေ့ရေ), formal particles (၏ -> ရဲ့).
+**Listening test on Nara (Kaung), 2026-12-12: every respelled "after" clip was WRONG, the written "before" clips right** (Nara's own frontend already says
+written Burmese correctly). So a row is APPLIED only with `"ok": true` (the owner listened to it); the rest stay in the file as ideas. Approved today:
+ခင်ဗျား -> **ခင်များ** (was ခများ in the table; clip D) and အစ်မ -> အမ (story mode since 2026-12-06; kept so story mode does not change, owner may remove).
+`backend/spoken_burmese.py` `spoken(text)` applies the approved rows in code right before EVERY voice engine, exactly once (Nara `render` = videos / Text to
+Audio / story, Azure, Cloud, Gemini's own request, GPU voices); subtitles keep the spelling. NOT in the AI prompt (decided 2026-12-12): 0 tokens, ~1 ms a
+line, the same every time; in the prompt it would add thousands of tokens per transcription part, slow the answers, be followed unreliably and put spoken
+spellings on screen. Matching: longest first; never part of a syllable (တွင် does not hit အတွင်း); optional `"where": "word_end" | "sentence_end"` for short
+particles that live inside other words (set on သည်, မည်: sentence_end; များ, တွင်, လျှင်, နှင့်: word_end); `no_change` rows protect a longer word and always
+apply (added: နှစ်ပတ်လည်, ခင်များ). `type: sentence` rows are examples checked by `test_spoken_burmese.py` against the WHOLE table (`spoken(t, every_row=True)`).
+The file is re-read when it changes (no restart; a broken line is skipped); `SPOKEN_BURMESE=0` turns it off.
+**To approve / change a word: make a before / after clip, listen, set `"ok": true`, run `venv/bin/python test_spoken_burmese.py`, deploy the backend.**
+**Stressed question word (Nara only):** `nara_tts.stress_final` lengthens the sounds of a `NARA_STRESS_WORDS` word (default လား) that ENDS a piece, x
+`NARA_STRESS_FACTOR` (1.6, clip D; 1 = off). Nara has no per-word loudness / pitch and "?" makes no sound in its frontend, so length is the only knob. A လား
+elsewhere (လားရှိုး) is untouched. Other particles (သလဲ, နည်း) not tried. Clips: `research/spoken_ab/` (not in git).
+Clip cache keys stay on the written text: lines voiced BEFORE a change keep their old audio on editor re-renders. Azure / Gemini / GPU voices with the table: not
+listened to.

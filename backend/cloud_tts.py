@@ -62,7 +62,9 @@ def split_notes(text: str) -> tuple[str | None, str]:
 def synthesize(text: str, path: str, voice: str, model: str, timeout: float = 90.0) -> None:
     """Write a WAV. Failures raise RuntimeError whose text starts with the HTTP status (429 -> the caller's retry / block logic)."""
     model = model[len(PREFIX):] if is_cloud(model) else model
+    from spoken_burmese import spoken as said
     style, spoken = split_notes(text)
+    spoken = said(spoken)   # how Burmese is SAID (spoken_burmese.py); subtitles keep the spelling
     body = {"input": {"text": spoken, **({"prompt": style} if style else {})},
             "voice": {"languageCode": LANGUAGE, "name": voice, "modelName": model},
             "audioConfig": {"audioEncoding": "LINEAR16", "sampleRateHertz": 24000}}

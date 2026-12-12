@@ -263,15 +263,11 @@ ID_RE = re.compile(r"(?<![A-Za-z])C\d+(?!\d)")
 LATIN_RE = re.compile(r"[A-Za-z]{2,}")
 HOOK_BEAT = 1000          # the hook's line number while it is checked on its own
 PRONOUN_RE = re.compile(r"သူတို့|သူမ(?![\u102b-\u103e])")
-# What the voice must SAY differently from how it is written (story mode, captions keep the spelling). Nara reads အစ်မ letter by
-# letter; spoken Burmese says "ama" (owner, 2026-12-06).
-SPOKEN = [("အစ်မ", "အမ")]
-
-
+# What the voice must SAY differently from how it is written (captions keep the spelling): now one table for every mode and
+# voice, spoken_burmese.py (the owner's pronunciation/burmese_written_to_spoken_pairs.jsonl; it includes အစ်မ -> အမ).
 def spoken(text: str) -> str:
-    for written, said in SPOKEN:
-        text = text.replace(written, said)
-    return text
+    import spoken_burmese
+    return spoken_burmese.spoken(text)
 
 
 def intro_issues(lines: list[dict], labels: dict) -> list[dict]:
@@ -739,7 +735,7 @@ class StoryRun:
         clips = os.path.join(self.work, "clips")
         os.makedirs(clips, exist_ok=True)
         chooser = None     # Nara (or the fake voice in a dry run): no voice-service model to choose
-        texts = [spoken(t) for t in texts]      # captions keep the written text; the voice says it the spoken way
+        # captions keep the written text; every voice engine says it the spoken way itself (spoken_burmese.py, applied once there)
         names = [pipeline.clip_name(t, pipeline.clip_voice(self.voice)) for t in texts]
         paths = [os.path.join(clips, n) for n in names]
         todo = [i for i, p in enumerate(paths) if not (os.path.exists(p) or storage.fetch_clip(names[i], p))]

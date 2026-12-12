@@ -239,6 +239,32 @@ def _get(voice_id: str) -> _Voice:
         return _voices[voice_id]
 
 
+# A question that ENDS in one of these words gets it said longer = stressed (owner listened 2026-12-12: လား at 1.6x, clip D). Nara has no
+# loudness / pitch control per word, and "?" makes no sound in its frontend, so the length of the word's sounds is the only knob.
+STRESS_WORDS = [w for w in os.getenv("NARA_STRESS_WORDS", "လား").split(",") if w.strip()]
+STRESS_FACTOR = float(os.getenv("NARA_STRESS_FACTOR", "1.6"))
+STRESS_TAIL = 3   # the word may be followed by at most this many end-of-sentence tokens
+
+
+def stress_final(d, tokens: list[int], vocab: dict):
+    """Lengthen the phonemes of a STRESS_WORDS word that ends the piece. `d` = durations incl. the start / end pad tokens."""
+    import numpy as np
+    if STRESS_FACTOR == 1.0 or not STRESS_WORDS:
+        return d
+    for word in STRESS_WORDS:
+        w = phonemes(word.strip(), vocab)
+        n = len(w)
+        if not n:
+            continue
+        hits = [i for i in range(len(tokens) - n + 1) if tokens[i:i + n] == w and i + n >= len(tokens) - STRESS_TAIL]
+        if hits:
+            i = hits[-1] + 1   # +1: the start pad
+            d = np.asarray(d).copy()
+            d[i:i + n] = np.maximum(1, np.rint(d[i:i + n] * STRESS_FACTOR)).astype(d.dtype)
+            return d
+    return d
+
+
 def _piece_audio(v: _Voice, tokens: list[int], speed: float):
     import numpy as np
     index = int(np.argmin(np.abs(v.centers - len(tokens))))
@@ -248,6 +274,7 @@ def _piece_audio(v: _Voice, tokens: list[int], speed: float):
     d = np.asarray(durations[0])
     if d.size == 0 or d.min() < 1 or not 1 <= d.sum() <= 20000:
         raise NaraError("Nara predicted invalid durations")
+    d = stress_final(d, tokens, v.vocab)
     if abs(speed - 1.0) > 1e-3:   # speed WITHOUT changing the pitch: fewer / more frames per phoneme
         d = scale_durations(d, speed)
     samples = v.decoder.run(None, {"prosody": np.repeat(prosody, d, axis=2), "text": np.repeat(encoded, d, axis=2),
@@ -301,6 +328,8 @@ def render(text: str, voice: str, speed: float = 1.0):
     """-> (float32 samples in [-1, 1] at 24 kHz, seconds the engine was busy). Raises NoSpeech / NaraError."""
     import numpy as np
     from nara_frontend.my_numbers import verbalize
+    from spoken_burmese import spoken as said
+    text = said(text)   # how Burmese is SAID (တစ်ယောက် -> တယောက်, အစ်မ -> အမ); subtitles keep the spelling
     if not (text or "").strip():
         raise NoSpeech("empty text")
     speed = min(max(float(speed or 1.0), SPEED_MIN), SPEED_MAX)

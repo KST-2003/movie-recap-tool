@@ -14,6 +14,7 @@ Settings (server .env only, never in git): RUNPOD_API_KEY (Serverless Read + Wri
 VOXCPM=0 turns it off, VOXCPM_TIMEOUT (seconds a voice step may wait, default 240), VOXCPM_CHUNK_LINES (lines per job, 200: a whole film, all characters, in one job).
 Cost: GPU seconds are recorded per video as "gpu_s" (usage.py, price = USD per 1M GPU-seconds, RTX 4090 $0.000372/s)."""
 import base64
+import spoken_burmese
 import hashlib
 import json
 import os
@@ -300,7 +301,7 @@ def voice_all(texts: list[str], voices, paths: list[str], check=None, progress=N
     for g in groups:
         # a line names its own voice only when it differs from the job's (a user's voice is a whole clip: sent once per job, not per line)
         body = {"input": {"task": "voice", "voice": endpoint_voice(voices[g[0]]), "mode": "A", "format": "ogg",
-                          "lines": [{"id": str(i), "text": texts[i], "seed": _seed(texts[i]),
+                          "lines": [{"id": str(i), "text": spoken_burmese.spoken(texts[i]), "seed": _seed(texts[i]),
                                      **({"voice": endpoint_voice(voices[i])} if voices[i] != voices[g[0]] or not is_clone(voices[i]) else {})}
                                     for i in g]}}
         r = _call("run", body, timeout=30)

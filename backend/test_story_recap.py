@@ -93,7 +93,7 @@ ok(s.replace_ids(ln, lab) == 2 and ln[0]["text"].startswith("ကျော်က�
 lw = s.latin_words([{"beat": 0, "text": "etiquette သင်တန်း 6 လ"}, {"beat": 1, "text": "၆ လ သင်တန်း"}])
 ok(len(lw) == 1 and lw[0]["claim"] == "etiquette", "English words in a Burmese line are flagged (digits are fine)")
 
-ok(s.spoken("ညီအစ်မနှစ်ယောက် အစ်မဖြစ်သူ") == "ညီအမနှစ်ယောက် အမဖြစ်သူ", "the voice says အစ်မ as အမ")
+ok(s.spoken("ညီအစ်မနှစ်ယောက် အစ်မဖြစ်သူ") == "ညီအမနှစ်ယောက် အမဖြစ်သူ", "the voice says အစ်မ as အမ (owner's table, approved row)")
 labs = {"C1": "ညီမလေး", "C2": "အစ်မဖြစ်သူ"}
 ii = s.intro_issues([{"beat": 0, "text": "သူတို့နှစ်ယောက် ရောက်လာတယ်။ ညီမလေးက"}], labs)
 ok(len(ii) == 1 and ii[0]["beat"] == 0, "a pronoun before anyone is introduced is flagged")

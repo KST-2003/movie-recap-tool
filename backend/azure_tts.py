@@ -131,7 +131,9 @@ def build_ssml(spoken: str, voice: str) -> str:
 def synthesize(text: str, path: str, gemini_voice: str | None, timeout: float = 60.0) -> None:
     """Write a 24 kHz mono WAV. Errors raise RuntimeError starting with the HTTP status (429 / 5xx are retried by the caller)."""
     from cloud_tts import split_notes
+    from spoken_burmese import spoken as said
     _, spoken = split_notes(text)   # style / emotion notes are not supported here: only the spoken text
+    spoken = said(spoken)           # how Burmese is SAID (spoken_burmese.py); subtitles keep the spelling
     ssml = build_ssml(spoken, azure_voice(gemini_voice)).encode("utf-8")
     model = MODEL
     r = None
