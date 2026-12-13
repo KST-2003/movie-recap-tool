@@ -535,7 +535,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   const [logoOnTop, setLogoOnTop] = useState(false);   // layer order: logo over the subtitle (default: subtitle over the logo)
   const [captionStyle, setCaptionStyle] = useState({ ...DEFAULT_CAPTION_STYLE });   // subtitle look chosen BEFORE generating
   const [deviceCap, setDeviceCap] = useState(null);     // can this phone/browser draw the video itself? (WebCodecs + WebGL + speed test)
-  const [useDevice, setUseDevice] = useState(!isNative);   // on by default on the website; OFF in the phone app (owner, 2026-12-08: it needs the screen kept open, while the app now uploads and works in the background); only shown / sent when this device passes the capability test. "Render on my device (faster, beta)"
+  const [useDevice, setUseDevice] = useState(true);   // ON by default everywhere when the device passes the test (owner, 2026-12-13; was OFF in the phone app since 2026-12-08); a phone that leaves the app mid-render hands it to the server for free; only shown / sent when this device passes the capability test. "Render on my device (faster, beta)"
   const [queue, setQueue] = useState(null);              // server queue: { busy, wait_seconds, premium_busy }
   const [srcSeconds, setSrcSeconds] = useState(null);    // length of the chosen video (read in the browser): the High-quality busy check uses it
   const lastDevice = useRef(false);                      // the shown result was drawn on this device (re-renders then do the same)
@@ -825,7 +825,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     setCaptionStyle({ ...DEFAULT_CAPTION_STYLE });
     setVoiceQuality(standardOk ? 'standard' : 'premium'); setVoiceGender('female'); setVoiceType(standardOk ? standardFor('female') : 'Kore'); setVoiceSet('a');
     setFilmMode('recap'); setStoryMinutes(2); setOutputKindRaw('dub'); setBgMode('separate'); setEmotionOn(true); setSoftMusic(false); setBgMusic(''); setBgMusicVolume(null);
-    setKeepBackground(false); setFitTranslation(true); setAllowVoiceSpeedup(true); setUseDevice(!isNative); setTrimRange(null); setLongMode(false);
+    setKeepBackground(false); setFitTranslation(true); setAllowVoiceSpeedup(true); setUseDevice(true); setTrimRange(null); setLongMode(false);
     setActivePreset('');
   };
   const doneWithVideo = () => { resetSettings(); startNewVideo(); };

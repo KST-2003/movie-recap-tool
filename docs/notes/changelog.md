@@ -246,3 +246,4 @@
 - 2026-12-13: device-render fallback no longer reports a false failure: a repeated server-copy request returns the copy already started (no 409), the app retries a lost request (job c0ad352cff54). See rendering-and-audio.md.
 - 2026-12-13: phone app: pull down to refresh (credits, Library, notifications, usage; the page itself is not reloaded). Sent by OTA with the device-fallback fix.
 - 2026-12-13: admin sees what the user was shown (client error reports, Phone side section, list marks, owner alert + push); Library 'Make it on my phone again' (free) for device videos the phone never drew. Sent by OTA.
+- 2026-12-13: 'Render on my device' is ticked by default in the phone app too (when the device passes the test; was off since 2026-12-08). Sent by OTA.

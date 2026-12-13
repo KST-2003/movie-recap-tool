@@ -173,3 +173,6 @@ own pull-to-refresh), not while the menu / delete dialog / splash is open. A ref
 editor stay): it re-reads the account (credits, plan), the unread count, bumps `usageKey` (Library, Profile, Usage reload) and remounts
 Notifications; a round ↻ under the status bar, spins at least 0.6 s. Test: `pullRefresh.test.js`. NOT tried on a real phone (iOS rubber-band
 scroll + this indicator together, Android WebView). Burmese 'Refreshing' AI-written.
+
+**Render on my device ON by default (owner, 2026-12-13):** `useDevice` starts true in the phone app too (was `!isNative` since 2026-12-08);
+still only shown / sent when the device passes the test. A phone that leaves the app mid-render hands the video to the server for free.
