@@ -163,3 +163,13 @@ Owner: background upload means users leave the app, so the progress must be visi
   OTA and work with the old native card. Tests: `test_live_fixes.py`, `src/videoTitle.test.js`. Android card NOT yet seen on a phone (compiled
   only); iPhone card checked in the simulator (both languages); Dynamic Island compact view not seen (ring smaller with room on both sides,
   brighter empty part, percent shown also while the phone draws).
+
+### Pull down to refresh (owner, 2026-12-13, phone app only, by OTA)
+Owner: "like Facebook", instead of closing the app from recents to see new credits / videos. `src/pullRefresh.js` (window touch listeners,
+like `backStack.edgeSwipe`): starts only with the page at the top, one finger, not from the left 24 px (back swipe), not on inputs / video /
+canvas / sliders / `[data-no-pull]`, not inside something already scrolled; the indicator moves at half the finger's speed, refresh when it
+passes 70 px (`PULL_TRIGGER`) on release; a sideways move or scrolling up cancels. `App.jsx`: only when `isNative` (Chrome on Android has its
+own pull-to-refresh), not while the menu / delete dialog / splash is open. A refresh does NOT reload the page (a video being made, an open
+editor stay): it re-reads the account (credits, plan), the unread count, bumps `usageKey` (Library, Profile, Usage reload) and remounts
+Notifications; a round ↻ under the status bar, spins at least 0.6 s. Test: `pullRefresh.test.js`. NOT tried on a real phone (iOS rubber-band
+scroll + this indicator together, Android WebView). Burmese 'Refreshing' AI-written.

@@ -5,6 +5,7 @@ import { bgUploadAvailable, cancelBgUpload, cleanLongPartWhenDone, cleanLongPart
 import { initLiveActivity, laActive, laEnd, laFollowJob, laStart, laSync, laUpdate, stateFromProgress } from './liveActivity.js';
 import { videoTitle } from './videoTitle.js';
 import { edgeSwipe, runBack } from './backStack.js';
+import { pullToRefresh, PULL_TRIGGER } from './pullRefresh.js';
 import axios from 'axios';
 import Editor from './Editor.jsx';
 import Mascot from './Mascot.jsx';
@@ -1521,6 +1522,34 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     if (!isNative || Capacitor.getPlatform() !== 'ios' || !token) return undefined;
     return edgeSwipe(() => goBackRef.current(), setEdgeDrag);
   }, [token]);
+  // Phone app: pull the page down to refresh (credits, Library, notifications, usage), like Facebook; the page is NOT reloaded, so a video
+  // being made or an open editor stays as it is.
+  const [pullDrag, setPullDrag] = useState(0);
+  const [pullBusy, setPullBusy] = useState(false);
+  const [pullKey, setPullKey] = useState(0);
+  const pullBlocked = useRef(false);
+  pullBlocked.current = menuOpen || showDelete || splash || pullBusy;
+  const pullFns = useRef(null);
+  pullFns.current = { refreshAccount, refreshUnread };   // the newest ones (the listener is set up once per sign-in)
+  useEffect(() => {
+    if (!isNative || !token) return undefined;
+    return pullToRefresh({
+      canStart: () => !pullBlocked.current,
+      onDrag: setPullDrag,
+      onRefresh: async () => {
+        setPullBusy(true);
+        const t0 = Date.now();
+        try {
+          await Promise.allSettled([pullFns.current.refreshAccount()]);
+          pullFns.current.refreshUnread();
+          setUsageKey((k) => k + 1);   // Library, Profile, Usage reload
+          setPullKey((k) => k + 1);    // Notifications reload
+        } finally {
+          setTimeout(() => setPullBusy(false), Math.max(0, 600 - (Date.now() - t0)));   // the spinner shows long enough to be seen
+        }
+      },
+    });
+  }, [token]);
 
   if (!token) return <AuthScreen onAuth={onAuth} notice={notice} />;
 
@@ -1538,6 +1567,15 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       {edgeDrag > 8 && (
         <div aria-hidden="true" className="pointer-events-none fixed left-0 top-1/2 z-[60] -translate-y-1/2" style={{ transform: `translate(${Math.min(edgeDrag, 90) * 0.5 - 20}px, -50%)`, opacity: Math.min(1, edgeDrag / 80) }}>
           <div className={`flex h-10 w-10 items-center justify-center rounded-full text-lg font-bold shadow-pop ${edgeDrag > 80 ? 'bg-violet-500 text-white' : 'bg-white text-violet-600'}`}>←</div>
+        </div>
+      )}
+      {(pullDrag > 0 || pullBusy) && (
+        <div aria-hidden={!pullBusy} role={pullBusy ? 'status' : undefined} aria-label={pullBusy ? tr('Refreshing') : undefined}
+          className="pointer-events-none fixed inset-x-0 z-[60] flex justify-center"
+          style={{ top: `calc(var(--safe-top) + ${pullBusy ? 56 : Math.max(0, pullDrag - 14)}px)`, opacity: pullBusy ? 1 : Math.min(1, pullDrag / PULL_TRIGGER) }}>
+          <div className={`flex h-10 w-10 items-center justify-center rounded-full bg-white text-lg font-bold shadow-pop ${pullBusy || pullDrag >= PULL_TRIGGER ? 'text-violet-600' : 'text-violet-300'}`}>
+            <span className={pullBusy ? 'animate-spin' : ''} style={pullBusy ? undefined : { display: 'inline-block', transform: `rotate(${pullDrag * 3}deg)` }}>↻</span>
+          </div>
         </div>
       )}
       {dragOver && view === 'create' && (
@@ -2295,7 +2333,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
           unread={unread} onNotifications={() => setView('notifications')}>
           {account && !account.is_admin && <ReferralBox account={account} />}
         </ProfilePage></div>}
-      {view === 'notifications' && <NotificationsPage apiBase={API_BASE} onBack={() => setView('profile')} onUnread={setUnread}
+      {view === 'notifications' && <NotificationsPage key={pullKey} apiBase={API_BASE} onBack={() => setView('profile')} onUnread={setUnread}
         onClaimed={() => { refreshAccount(); setUsageKey((k) => k + 1); }} />}
       {(view === 'usage' || visitedPages.usage) && <div hidden={view !== 'usage'}>
         <button type="button" onClick={() => setView('profile')} className="mb-3 text-sm font-medium text-violet-600 hover:underline">← {tr('Profile')}</button>

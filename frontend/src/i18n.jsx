@@ -588,6 +588,7 @@ const MY = {
   '{h} h {m} min': '{h} နာရီ {m} မိနစ်',
   '{m} min': '{m} မိနစ်',
   'We could not complete this just now. Our team has been notified. Please try again a little later.': 'ယခုအချိန်တွင် မပြီးစီးနိုင်ပါ။ ကျွန်ုပ်တို့အဖွဲ့ကို အကြောင်းကြားပြီးဖြစ်သည်။ ခဏနေမှ ပြန်ကြိုးစားပါ။',
+  'Refreshing': 'ပြန်လည်ဆန်းသစ်နေသည်',
   'Remove logo': 'လိုဂိုကို ဖယ်ရှားမည်',
   'Render on my device (faster)': 'စက်ပေါ်တွင် ပြုလုပ်မည် (ပိုမြန်သည်)',
   "Rendered with your phone's own processor. Keep the screen open.": 'သင့်ဖုန်း၏ ကိုယ်ပိုင် ပရိုဆက်ဆာဖြင့် ပြုလုပ်သည်။ app ဖွင့်ထားပါ။',

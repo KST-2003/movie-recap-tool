@@ -244,3 +244,4 @@
 - 2026-12-12: Notifications cards made compact (one header row with a credits pill, text in 2 lines, one footer row); the push card no longer asks again once notifications are allowed (allowed = on; the token is saved at every login).
 - 2026-12-13: Text to Audio limit 12,000 -> 110,000 characters (~120 min of Nara voice; ~25-30 min to make on a quiet server).
 - 2026-12-13: device-render fallback no longer reports a false failure: a repeated server-copy request returns the copy already started (no 409), the app retries a lost request (job c0ad352cff54). See rendering-and-audio.md.
+- 2026-12-13: phone app: pull down to refresh (credits, Library, notifications, usage; the page itself is not reloaded). Sent by OTA with the device-fallback fix.
