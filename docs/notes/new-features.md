@@ -4,7 +4,7 @@
 ### Text to Audio + Tools page redesign (owner, 2026-12-07, BUILT)
 - **Text to Audio** (Tools -> "Text to Audio", `frontend/src/TextToAudio.jsx`, backend `backend/text_audio.py`, table `text_audios` = `db.TextAudio`, made by
   `create_all`): text pasted or read from a .txt / .md / .srt / .docx file (`POST /api/text-audio/read`, 2 MB, nothing stored; NO PDF: no PDF library on the
-  server), up to `TEXT_AUDIO_MAX_CHARS` 12,000 characters, read aloud by one of the 4 Nara voices (speed 0.8-1.4x). Text is cut into sentences / caption-sized
+  server), up to `TEXT_AUDIO_MAX_CHARS` 110,000 characters (~120 min of voice; was 12,000 until 2026-12-13; on the server ~25-30 min to voice 120 min when no other Nara work runs, 40-60 min while Nara videos run, and those videos run about half speed meanwhile; joined audio ~1.4 GB RAM), read aloud by one of the 4 Nara voices (speed 0.8-1.4x). Text is cut into sentences / caption-sized
   chunks (<= ~130 chars: at ၊, spaces, then Burmese syllable starts), each voiced by Nara (6 at once, the Nara semaphore still limits CPU), joined with
   0.35 s pauses (0.8 s between paragraphs). Result: **Audio** = MP3 (+ looped background music from the Sound library if chosen) + .srt; **Story video** =
   9:16 / 16:9 / 1:1, ffmpeg animated `gradients` background in Recat colours (drawn at 1/4 size), two drifting glows, the bobbing cat

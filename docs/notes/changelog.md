@@ -242,3 +242,4 @@
 - 2026-12-12: Notifications page (Profile, number badge), admin Gift credits (all / filter / chosen users, claim deadline, optional push, claim -> bought credits + celebration), browser push (off until FIREBASE_WEB_CONFIG + FIREBASE_VAPID_KEY are in .env), "video ready" push to browsers.
 - 2026-12-12: Android 1.1.4 (versionCode 8): microphone marked not required (RECORD_AUDIO hid the app from devices without one; Play warned about 19 devices with versionCode 7).
 - 2026-12-12: Notifications cards made compact (one header row with a credits pill, text in 2 lines, one footer row); the push card no longer asks again once notifications are allowed (allowed = on; the token is saved at every login).
+- 2026-12-13: Text to Audio limit 12,000 -> 110,000 characters (~120 min of Nara voice; ~25-30 min to make on a quiet server).

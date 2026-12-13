@@ -57,7 +57,7 @@ export default function TextToAudio({ apiBase, active = true }) {
   }, [running, current?.id, apiBase, load]);
   useEffect(() => () => sample.current?.pause(), []);
 
-  const max = info?.max_chars || 12000;
+  const max = info?.max_chars || 110000;
   const loops = info?.loops || [];
   const v = VOICES.find((x) => x[0] === voice) || VOICES[0];
   const seconds = text.trim() ? text.trim().length / (v[4] * speed * (TONE_SPEED[tone] || 1)) : 0;

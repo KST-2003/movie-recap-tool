@@ -46,7 +46,7 @@ from db import Session, TextAudio, User, admission_session, used_seconds_month, 
 
 router = APIRouter()
 
-MAX_CHARS = int(os.getenv("TEXT_AUDIO_MAX_CHARS", "12000"))   # ~13 min of voice at normal speed
+MAX_CHARS = int(os.getenv("TEXT_AUDIO_MAX_CHARS", "110000"))   # ~120 min of voice at normal speed (owner 2026-12-13; was 12,000 = ~13 min)
 MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_PDF_BYTES = 15 * 1024 * 1024
 LOOPS = Path(__file__).resolve().parent / "story_loops"   # loop videos for story backgrounds (prepare_loops.py makes them from docs/*loop*.mp4)
