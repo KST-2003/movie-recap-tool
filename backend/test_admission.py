@@ -128,7 +128,10 @@ with Session() as s:
     free = made is not None and (made.charged_seconds, made.credit_seconds) == (0, 0)
 check(r.status_code == 200 and free, "3. the REAL fallback (phone-made video, nothing changed) still works and is free")
 check(price("kodevice0001")["free_left"] == 3, "3. ... and it does not use up one of the 3")
-check(rerender("kodevice0001", {"segments": same, "device_render": False, "fallback": True}) == 409, "3. ... but it can be used only once for that video")
+n_before = len(jobs_of("ko"))
+r2 = c.post("/api/jobs/kodevice0001/rerender", headers=H["ko"], json={"segments": same, "device_render": False, "fallback": True})
+check(r2.status_code == 200 and made is not None and r2.json().get("job_id") == made.id and len(jobs_of("ko")) == n_before,
+      "3. ... but it is made only once: asking again returns the same copy (no second job, no charge)")
 
 # ---------------------------------------------------------------- 4. started-then-stopped re-renders still count
 edit = {"edit": {"segments": []}}

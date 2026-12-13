@@ -73,6 +73,18 @@ row = next(i for i in c.get("/api/jobs", headers=U1).json()["items"] if i["id"] 
 ok(row["finished_status"] == "done" and row["video_available"], "when the copy is done the row can be opened (opens the copy)")
 ok(c.get("/api/jobs/orig1", headers=U1).json()["title"] == "Video 8 Dec 16:48", "the job view carries the short title")
 
+# 2b. the free fallback asked again (the phone lost the first answer) returns the copy already made, never an error
+main.jobs_queue.enqueue = lambda *a, **k: None
+with Session() as s:
+    j = s.get(Job, "orig1")
+    j.input_key = "in-orig1"
+    j.data = {"result": {"device_plan": {"scenes": []}, "project": {"segments": [{"id": 1, "start": 0.0, "text": "a", "source_text": "a"}],
+                                                                     "fx": {}, "source_duration": 5.0}}}
+    s.get(Job, "copy1").input_key = "in-orig1"
+    s.commit()
+r = c.post("/api/jobs/orig1/rerender", headers=U1, json={"segments": [{"id": 1, "start": 0.0, "text": "a", "source_text": "a"}], "device_render": False, "fallback": True})
+ok(r.status_code == 200 and r.json().get("job_id") == "copy1", f"a repeated fallback returns the existing copy ({r.status_code} {r.text[:150]})")
+
 # 3. card state for an app opened again
 with Session() as s:
     s.add(LiveActivity(activity_id="and-1", user_id=ids["aye"], token="t", env="fcm", job_id="copy1", title="Video 8 Dec 16:48", kind="recap"))

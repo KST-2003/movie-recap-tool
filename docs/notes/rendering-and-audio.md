@@ -81,3 +81,18 @@ Not built: music in the preset builder / editor, ducking under the voice, more t
   real card, the bundle upload time for a 10-minute part (~100-200 MB each way through our server).
 - **No native build needed:** the web bundle only uses plugins through `Capacitor.isPluginAvailable` checks; store builds without the
   uploader plugin upload the parts in the page.
+
+### False "could not complete" after a device render fell back to the server (2026-12-13, fixed on branch `fix/device-fallback-false-failure`, NOT deployed)
+Owner's iPhone, job `2161b75664f9` (Render on my device) -> server copy `c0ad352cff54` (`fallback_source`), which finished DONE in 395 s, while
+the app showed "We could not complete this just now" and the lock-screen card "We couldn't finish this one" ~2 min after the copy started.
+**Likely cause (from the code + job log; the server's nginx log / DB were NOT read):** the device render stops when the page is hidden
+(`finishOnDevice` `onHide`), then the app sends `POST /rerender {fallback:true}` (`renderOnServer`). iOS cut that request while the app was
+in the background: the server had already made the copy, the app got a network error with no answer, and `showError` turned it into the
+generic notice + `laEnd('failed')`. Asking again would have hit 409 "already been used" (also shown as the generic notice). The polling loop
+already survives lost answers (2026-12-08 fix); this one request did not.
+**Fix:** `main._fallback_copy`: a repeated fallback request returns the copy already started (`{"job_id": ...}`, checked first, before
+maintenance / the 2-active-videos limit / the voice limit, and again inside the admission session for two requests at the same moment);
+the 409 is gone. `renderOnServer` asks again up to 8 times (1.5-10 s apart) on no answer / 5xx / 429; after that it is the "lost contact,
+it will be in Library" notice, never "failed". Credits: the fallback is free (`charged 0`); the original video's credits were charged once
+and the video WAS delivered (Library opens the copy), so nothing was owed. Tests: `test_live_fixes.py` 2b, `test_admission.py` 3.
+NOT verified on a phone. Phone app gets the web part by OTA only on the owner's go-ahead.

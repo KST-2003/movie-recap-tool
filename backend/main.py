@@ -1728,16 +1728,28 @@ def edit_price(job_id: str, user: User = Depends(auth.current_user)):
         return rerender_quote(s, user.id, job, project)
 
 
+def _fallback_copy(s, user_id: str, job: Job) -> str | None:
+    """The server's free copy of a device video, if it was already started. The fallback is once per video and asking again is safe:
+    2026-12-13 iOS cut the app's request while it was in the background, the server had started the copy and finished it, but the app
+    said "could not complete". The phone now asks again and gets this copy (never a second one, never an error)."""
+    rows = s.execute(select(Job.id, Job.params).where(Job.user_id == user_id, Job.input_key == job.input_key)
+                     .order_by(Job.created_at)).all()
+    return next((pid for pid, p in rows if (p or {}).get("fallback_source") == job.id), None)
+
+
 @app.post("/api/jobs/{job_id}/rerender")
 def rerender(job_id: str, body: RerenderBody, user: User = Depends(auth.current_user)):
     """New job from a finished one: same source video and settings, edited lines. Unchanged lines reuse their
     cached voice clips, so only edited lines cost a TTS request."""
-    if runtime_settings.maintenance():
-        raise HTTPException(status_code=503, detail="We're temporarily not accepting new work. Please try again later.")
     with Session() as s:
         job = s.get(Job, job_id)
         if job is None or not owns(job, user):
             raise HTTPException(status_code=404, detail="Unknown job")
+        if body.fallback and (copy_id := _fallback_copy(s, user.id, job)):
+            return {"job_id": copy_id}   # asked again (the first answer was lost): the copy already made, before any other check
+    if runtime_settings.maintenance():
+        raise HTTPException(status_code=503, detail="We're temporarily not accepting new work. Please try again later.")
+    with Session() as s:
         if active_jobs(s, user.id) >= MAX_ACTIVE_JOBS_PER_USER:
             raise HTTPException(status_code=429, detail="You already have videos processing. Wait for one to finish.")
     project = ((job.data or {}).get("result") or {}).get("project")
@@ -1852,13 +1864,11 @@ def rerender(job_id: str, body: RerenderBody, user: User = Depends(auth.current_
         params["fallback"] = True
         params["fallback_source"] = job_id
     with admission_session() as s:
+        if body.fallback and (copy_id := _fallback_copy(s, user.id, job)):
+            return {"job_id": copy_id}   # two requests at the same moment: the second gets the first one's copy
         if active_jobs(s, user.id) >= MAX_ACTIVE_JOBS_PER_USER:
             raise HTTPException(status_code=429, detail="You already have videos processing. Wait for one to finish.")
         user = s.get(User, user.id)
-        if body.fallback:
-            previous = s.execute(select(Job.params).where(Job.user_id == user.id, Job.input_key == job.input_key)).scalars()
-            if any((p or {}).get("fallback_source") == job_id for p in previous):
-                raise HTTPException(status_code=409, detail="The free fallback for this video has already been used.")
         cost = 0.0 if body.fallback else float(rerender_quote(s, user.id, job, project, params)["cost_seconds"])
         charged = credit_part = 0.0
         if cost > 0:   # after the free re-renders: allowance first, then bought minutes (same order as a new video)

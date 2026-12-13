@@ -1311,8 +1311,20 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   // The same video drawn by the server instead of a device (free, once per video: backend main.rerender `fallback`): voice clips are cached.
   const renderOnServer = async (id, result) => {
     const lines = (result.project?.segments || []).map((g) => ({ id: g.id, start: g.start, text: g.text, source_text: g.source_text || '', tempo: g.tempo || null, speaker: g.speaker || null }));
-    const { data } = await axios.post(`${API_BASE}/api/jobs/${id}/rerender`, { segments: lines, device_render: false, fallback: true });
-    return data.job_id;
+    // Asked again when the answer is lost (2026-12-13: iOS cut this request while the app was in the background, the server had already
+    // started the copy and finished it, but the app said "could not complete"). Safe: the server returns the copy it already started.
+    for (let tries = 1; ; tries++) {
+      try {
+        const { data } = await axios.post(`${API_BASE}/api/jobs/${id}/rerender`, { segments: lines, device_render: false, fallback: true });
+        return data.job_id;
+      } catch (error) {
+        if (cancelled.current) throw Object.assign(new Error('Cancelled'), { cancelled: true });
+        const st = error.response?.status;
+        if (st && st < 500 && st !== 429) throw error;   // a real answer (e.g. the video changed): show it
+        if (tries >= 8) throw Object.assign(new Error('offline'), { offline: true });   // Library offers "Get my video" later
+        await new Promise((resolve) => setTimeout(resolve, Math.min(10000, 1500 * tries)));
+      }
+    }
   };
 
   // Poll a job until it finishes, then show its result (used for new videos and for editor re-renders).
