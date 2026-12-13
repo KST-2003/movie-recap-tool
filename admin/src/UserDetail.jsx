@@ -146,7 +146,7 @@ export default function UserDetail({ id, superadmin, onClose, onManage, onAllVid
           )}
         </div>
       )}
-      {job && <JobDetail id={job} onClose={() => setJob(null)} />}
+      {job && <JobDetail key={job} id={job} onClose={() => setJob(null)} onOpenJob={setJob} />}
     </Sheet>
   );
 }

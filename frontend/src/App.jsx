@@ -1219,7 +1219,18 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     }
   };
 
-  const showError = (error) => {
+  // Every error notice the user SEES is reported to the server (admin Video details "Phone side" + an alert to the owner), with the real
+  // cause, so a video that is Done on the server but failed on the phone is visible to the admin (2026-12-13). Never throws.
+  const reportShown = (shownText, error, where, jobIdHint) => {
+    try {
+      const cause = error ? [error.code, error.message, typeof error.response?.data?.detail === 'string' ? error.response.data.detail : '']
+        .filter(Boolean).join(' | ').slice(0, 300) : '';
+      axios.post(`${API_BASE}/api/client-errors`, { job_id: jobIdHint || activeJob.current || null, shown: String(shownText).slice(0, 400),
+        cause, status: error?.response?.status || null, where: where || (activeJob.current ? 'follow' : 'upload') }).catch(() => {});
+    } catch (e) { /* reporting must never break the app */ }
+  };
+
+  const showError = (error, where) => {
     if (error.cancelled) {
       setErrorMessage('');
       setNotes(resultVideoUrl ? tr('Cancelled. Your previous video is unchanged.') : '');
@@ -1227,6 +1238,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     }
     if (error.offline) {
       setErrorMessage(tr('We lost contact with the server. Your video is still being made: you will find it in Library when it is ready.'));
+      reportShown('We lost contact with the server. Your video is still being made: you will find it in Library when it is ready.', error, where || error.where);
       return;
     }
     console.error('Processing error:', error);
@@ -1235,7 +1247,9 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     const detail = error.response?.data?.detail;
     const userText = typeof detail === 'string' && [400, 402, 403, 413, 429, 503].includes(status) ? detail : (!error.response && error.message && /busy|refunded|minutes|credits/i.test(error.message) ? error.message : '');
     const shown = isNative ? userText.replace(/\s*Please top up (?:minutes|credits) to make it\./, '') : userText;   // the store app has no top-up: no call to buy
-    setErrorMessage(shown ? trs(shown) : tr('We could not complete this just now. Our team has been notified. Please try again a little later.'));
+    const generic = 'We could not complete this just now. Our team has been notified. Please try again a little later.';
+    setErrorMessage(shown ? trs(shown) : tr(generic));
+    reportShown(shown || generic, error, where || error.where);
   };
 
   // A video drawn on this device is kept in two places for the keeping time: this browser's storage (opens at once, no download)
@@ -1264,7 +1278,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   };
 
   // Draw the video on this device from the server's plan. Returns the video's blob URL, or null after handing the job to the server.
-  const finishOnDevice = async (job, result) => {
+  const finishOnDevice = async (job, result, source = videoFile, logo = customLogo) => {   // source / logo: from Library, downloaded again
     const signal = { aborted: false };
     activeRenderSignal.current = signal;
     // Phones and tablets suspend a hidden page (the decoder dies), so the render is stopped and the server takes over.
@@ -1274,7 +1288,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     let lock = null, ok = false, error = '', stats = null;
     const t0 = Date.now();
     try {
-      if (!videoFile) throw new Error('The original video is not on this device any more');
+      if (!source) throw new Error('The original video is not on this device any more');
       setDeviceJob(true);
       setProgress({ pct: 0, device: true, stage: tr('Making the picture on your device: keep this screen open') });
       document.addEventListener('visibilitychange', onHide);
@@ -1283,7 +1297,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       if (!audioResponse.ok) throw new Error(`Audio download failed (${audioResponse.status})`);
       const audioBlob = await audioResponse.blob();
       const { renderFromPlan } = await loadDeviceRender();
-      const run = () => renderFromPlan(videoFile, result.device_plan, audioBlob, customLogo, {
+      const run = () => renderFromPlan(source, result.device_plan, audioBlob, logo, {
         signal,
         onProgress: (p) => { if (cancelled.current) signal.aborted = true; setProgress({ pct: Math.round(p * 100), device: true, stage: tr('Making the picture on your device: keep this screen open') }); },
       });
@@ -1305,7 +1319,9 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     axios.post(`${API_BASE}/api/jobs/${job.id}/device-log`, { ok: false, error, fell_back: true, seconds: (Date.now() - t0) / 1000, info: { cores: deviceCap?.cores, memory: deviceCap?.memory, fps: deviceCap?.fps, ua: deviceCap?.ua } }).catch(() => {});
     setDeviceJob(false);
     setProgress({ pct: 0, stage: tr('Your device could not make it, so the server is doing it') });
-    await followJob(await renderOnServer(job.id, result));
+    let copyId;
+    try { copyId = await renderOnServer(job.id, result); } catch (e) { if (e && typeof e === 'object') e.where = e.where || 'fallback'; throw e; }
+    await followJob(copyId);
     return null;
   };
 
@@ -1372,8 +1388,17 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     if (result.device_plan) {   // the server made the sound + a plan: this device draws the picture (any problem -> the server renders instead)
       const done = await finishOnDevice(job, result);
       if (!done) return;   // fell back: a new server job is being followed
+      showFinished(job, result, done);
+      return;
+    }
+    showFinished(job, result, null);
+  };
+
+  // A finished video on screen (server video, or the blob URL a device render made).
+  const showFinished = (job, result, deviceUrl) => {
+    if (deviceUrl) {
       lastDevice.current = true;
-      setResultVideoUrl(done); setResultDownloadUrl(done);
+      setResultVideoUrl(deviceUrl); setResultDownloadUrl(deviceUrl);
     } else {
       lastDevice.current = false;
       setResultVideoUrl(absUrl(result.video_url));
@@ -1409,7 +1434,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       await followJob(data.job_id);
     } catch (error) {
       laOutcome = error?.cancelled || cancelled.current ? 'cancelled' : 'failed';
-      showError(error);
+      showError(error, 'edit');
     } finally {
       if (laActive()) laEnd(laOutcome);
       setLoading(false);
@@ -1440,7 +1465,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
           await followJob(newId);
         } catch (e) {
           laOutcome = e?.offline ? '' : e?.cancelled ? 'cancelled' : 'failed';
-          showError(e);
+          showError(e, 'fallback');
         } finally { if (laActive() && laOutcome) laEnd(laOutcome); setLoading(false); refreshAccount(); setUsageKey((k) => k + 1); }
         return;
       }
@@ -1466,8 +1491,53 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       window.scrollTo?.({ top: 0 });
     } catch (e) {
       setErrorMessage(tr('We could not complete this just now. Our team has been notified. Please try again a little later.'));
+      reportShown('We could not complete this just now. Our team has been notified. Please try again a little later.', e, 'open', id);
       setView('create');
     }
+  };
+
+  // Library: draw a device video on this phone AGAIN, free (owner, 2026-12-13): the server's part is done and paid; only the picture is
+  // missing. The original upload is downloaded from the server (the phone may not have the file any more), then the same plan is drawn.
+  // If the phone fails again, the server makes it (free, once) as before.
+  const fetchWithProgress = async (url, onPct) => {
+    const res = await fetch(url);
+    if (!res.ok) throw Object.assign(new Error(`Download failed (${res.status})`), { response: { status: res.status } });
+    const total = Number(res.headers.get('content-length')) || 0;
+    if (!res.body || !total) return res.blob();
+    const reader = res.body.getReader();
+    const parts = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (cancelled.current) { reader.cancel().catch(() => {}); throw Object.assign(new Error('Cancelled'), { cancelled: true }); }
+      parts.push(value); got += value.length;
+      onPct(Math.min(100, Math.round((100 * got) / total)));
+    }
+    return new Blob(parts, { type: res.headers.get('content-type') || 'video/mp4' });
+  };
+  const redrawOnDevice = async (id) => {
+    setView('create'); setErrorMessage(''); setNotes(''); setCopyNote('');
+    cancelled.current = false; activeJob.current = id;
+    setLoading(true); setResultVideoUrl(''); setTimeline([]); setProject(null);
+    setProgress({ pct: 0, device: true, stage: tr('Getting the original video: {n}%', { n: 0 }) });
+    window.scrollTo?.({ top: 0 });
+    try {
+      const { data: job } = await axios.get(`${API_BASE}/api/jobs/${id}`);
+      const result = job.result;
+      if (!result?.device_plan || result.expired) throw Object.assign(new Error('not a device video'), { response: { status: 400, data: { detail: 'This result has expired. Please generate it again.' } } });
+      const { data: link } = await axios.get(`${API_BASE}/api/jobs/${id}/source-link`);
+      const blob = await fetchWithProgress(absUrl(link.url), (n) => setProgress({ pct: n, device: true, stage: tr('Getting the original video: {n}%', { n }) }));
+      const source = new File([blob], 'source.mp4', { type: blob.type || 'video/mp4' });
+      let logo = null;
+      if (link.logo_url) {
+        try { const lb = await fetchWithProgress(absUrl(link.logo_url), () => {}); logo = new File([lb], 'logo.png', { type: lb.type || 'image/png' }); } catch (e) { /* drawn without the logo */ }
+      }
+      const done = await finishOnDevice(job, result, source, logo);
+      if (done) showFinished(job, result, done);   // null = the phone failed and the server is making it (followed inside)
+    } catch (e) {
+      showError(e, 'device');
+    } finally { setLoading(false); refreshAccount(); setUsageKey((k) => k + 1); }
   };
 
   // A tapped notification (phone push, browser push, or a /?open= link from the browser's service worker) opens its page.
@@ -2324,7 +2394,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
 
       </div>
       </div>
-      {(view === 'history' || visitedPages.history) && <div hidden={view !== 'history'}><HistoryPage apiBase={API_BASE} active={view === 'history'} refreshKey={usageKey} onOpen={openJob} tab={libraryTab} onTab={setLibraryTab} onMakeThumb={() => setView('presets')} /></div>}
+      {(view === 'history' || visitedPages.history) && <div hidden={view !== 'history'}><HistoryPage apiBase={API_BASE} active={view === 'history'} refreshKey={usageKey} onOpen={openJob} onRedraw={deviceCap?.ok && !loading ? redrawOnDevice : null} tab={libraryTab} onTab={setLibraryTab} onMakeThumb={() => setView('presets')} /></div>}
       {!isNative && (view === 'topup' || visitedPages.topup) && <div hidden={view !== 'topup'}><TopUpPage apiBase={API_BASE} active={view === 'topup'} onChanged={refreshAccount} /></div>}
       {view === 'help' && <FaqPage />}
       {(view === 'profile' || visitedPages.profile) && <div hidden={view !== 'profile'}>

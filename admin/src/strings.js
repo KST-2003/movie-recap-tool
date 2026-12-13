@@ -2,6 +2,26 @@
 // Merged into MY by i18n.jsx (a key that already exists there keeps its old text).
 // NOTE: written by an AI assistant: have a native Burmese speaker review the wording before launch.
 export const ADMIN_MY = {
+  'Phone side': 'ဖုန်းဘက်ခြမ်း',
+  'The user was shown an error ({n}×)': 'အသုံးပြုသူကို အမှားပြသခဲ့သည် ({n} ကြိမ်)',
+  'The user was shown an error': 'အသုံးပြုသူကို အမှားပြသခဲ့သည်',
+  'User saw an error': 'အသုံးပြုသူ အမှားမြင်ခဲ့',
+  'server status then: {s}': 'ထိုအချိန် ဆာဗာအခြေအနေ: {s}',
+  'cause': 'အကြောင်းရင်း',
+  'Phone render': 'ဖုန်းပေါ်တွင် ပြုလုပ်ခြင်း',
+  'OK in {s} s': '{s} စက္ကန့်ဖြင့် အောင်မြင်',
+  'FAILED after {s} s': '{s} စက္ကန့်အကြာတွင် မအောင်မြင်',
+  'handed to the server': 'ဆာဗာသို့ လွှဲပေးခဲ့',
+  'Server copy (free)': 'ဆာဗာမိတ္တူ (အခမဲ့)',
+  'Copy of the device video': 'ဖုန်းဗီဒီယို၏ မိတ္တူ',
+  'phone render failed': 'ဖုန်းပေါ်တွင် မအောင်မြင်',
+  'Errors shown on the device video': 'ဖုန်းဗီဒီယိုတွင် ပြသခဲ့သော အမှားများ',
+  'Phone render failed': 'ဖုန်းပေါ်တွင် မအောင်မြင်',
+  'Server copy': 'ဆာဗာမိတ္တူ',
+  'Waiting for the server': 'ဆာဗာကို စောင့်နေစဉ်',
+  'Handing over to the server': 'ဆာဗာသို့ လွှဲပေးစဉ်',
+  'Opening from Library': 'Library မှ ဖွင့်စဉ်',
+  'Editor re-render': 'Editor ပြန်လုပ်ခြင်း',
   // Gift credits page (2026-12-12, AI-written)
   "Gift credits": "လက်ဆောင် ခရက်ဒစ်",
   "Filter users": "အသုံးပြုသူများကို စစ်ထုတ်ရန်",

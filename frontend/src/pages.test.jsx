@@ -49,6 +49,30 @@ describe('history', () => {
     await waitFor(() => expect(axios.get).toHaveBeenCalledWith('/api/jobs?page=2&per_page=15'));
     confirm.mockRestore();
   });
+  it('a device video the phone never drew: server or phone, both free; the phone button only where the phone can draw', async () => {
+    const row = { id: 'dev1', title: 'Phone video', status: 'done', video_available: false, device: true, editable: true, created_at: new Date().toISOString(),
+      expires_at: null, kind: 'recap', minutes: 1, aspect: '9:16' };
+    axios.get.mockResolvedValue({ data: { items: [row], total: 1, per_page: 15, keep_result_days: 14, keep_source_days: 7 } });
+    const open = vi.fn(), redraw = vi.fn();
+    render(<HistoryPage apiBase="" onOpen={open} onRedraw={redraw} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Make it on my phone again' }));
+    expect(redraw).toHaveBeenCalledWith('dev1');
+    await userEvent.click(screen.getByRole('button', { name: 'Get my video' }));
+    expect(open).toHaveBeenCalledWith('dev1');
+    cleanup();
+    render(<HistoryPage apiBase="" onOpen={open} />);
+    expect(await screen.findByRole('button', { name: 'Get my video' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Make it on my phone again' })).toBeNull();
+  });
+  it('the server copy failed: the phone can still make it, free', async () => {
+    const row = { id: 'dev2', title: 'Phone video', status: 'done', video_available: false, device: true, editable: true, created_at: new Date().toISOString(),
+      expires_at: null, kind: 'recap', minutes: 1, aspect: '9:16', finished_by: 'copy2', finished_status: 'error' };
+    axios.get.mockResolvedValue({ data: { items: [row], total: 1, per_page: 15, keep_result_days: 14, keep_source_days: 7 } });
+    const redraw = vi.fn();
+    render(<HistoryPage apiBase="" onOpen={vi.fn()} onRedraw={redraw} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Make it on my phone again' }));
+    expect(redraw).toHaveBeenCalledWith('dev2');
+  });
   it('reports a deletion error while retaining the video', async () => {
     const row = { id: 'job1', title: 'Sample', status: 'done', video_available: true, created_at: '2026-01-01T00:00:00Z', expires_at: '2099-01-01T00:00:00Z', kind: 'recap', minutes: 1, aspect: 'original' };
     axios.get.mockResolvedValue({ data: { items: [row], total: 1, per_page: 15, keep_result_days: 14, keep_source_days: 7 } });

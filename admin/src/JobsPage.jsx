@@ -29,6 +29,17 @@ function ThumbDetail({ t, onClose }) {   // a Thumbnail Maker request: the pictu
   );
 }
 
+// Marks from the phone side (2026-12-13): the app showed the user an error, the phone's own render failed, or this is the server's free copy.
+function PhoneFlags({ j, tr }) {
+  return (
+    <>
+      {j.user_saw_error > 0 && <span className="ml-1 inline-block rounded-full bg-red-500/10 px-2 py-0.5 text-[11px] font-semibold text-rose-600" title={tr('The user was shown an error')}>⚠ {tr('User saw an error')}</span>}
+      {j.device_failed && <span className="ml-1 inline-block rounded-full bg-amber-50 px-2 py-0.5 text-[11px] text-amber-700">{tr('Phone render failed')}</span>}
+      {j.copy_of && <span className="ml-1 inline-block rounded-full bg-violet-50 px-2 py-0.5 text-[11px] text-ink-soft">{tr('Server copy')}</span>}
+    </>
+  );
+}
+
 export default function JobsPage({ userFilter, clearUser }) {
   const { tr, trs } = useI18n();
   const [status, setStatus] = useState('');
@@ -89,7 +100,7 @@ export default function JobsPage({ userFilter, clearUser }) {
           <tbody className="divide-y divide-violet-100">
             {items.map((j) => (
               <tr key={j.id} className="cursor-pointer hover:bg-violet-50/40" onClick={() => open(j)}>
-                <td className="px-4 py-3"><Badge status={j.status} /></td>
+                <td className="px-4 py-3"><Badge status={j.status} /><PhoneFlags j={j} tr={tr} /></td>
                 <td className="px-4 py-3"><div className="truncate" title={j.email}>{j.email}</div><div className="text-[11px] text-ink-faint">{mode(j)}</div></td>
                 <td className="px-4 py-3"><div className="line-clamp-2 break-words text-xs"><Stage j={j} /></div></td>
                 <td className="px-4 py-3 text-ink-soft">{j.video_minutes ? tr('{n} min', { n: j.video_minutes }) : '–'}{j.cost_thb != null && <span className="block text-xs text-ink-faint">{j.cost_thb} THB{j.cost_complete ? '' : ' *'}</span>}</td>
@@ -103,7 +114,7 @@ export default function JobsPage({ userFilter, clearUser }) {
         <ul className="divide-y divide-violet-100 md:hidden">
           {items.map((j) => (
             <li key={j.id} className="cursor-pointer p-4 active:bg-violet-50/40" onClick={() => open(j)}>
-              <div className="flex items-center justify-between gap-2"><Badge status={j.status} /><span className="text-xs text-ink-faint">{fmtTime(j.created_at)}</span></div>
+              <div className="flex items-center justify-between gap-2"><span className="flex flex-wrap items-center gap-1"><Badge status={j.status} /><PhoneFlags j={j} tr={tr} /></span><span className="text-xs text-ink-faint">{fmtTime(j.created_at)}</span></div>
               <div className="mt-1.5 break-all text-sm">{j.email} <span className="text-xs text-ink-faint">· {mode(j)}</span></div>
               <div className="mt-0.5 break-words text-xs"><Stage j={j} /></div>
               <div className="mt-2 flex items-center justify-between gap-2 text-xs text-ink-soft">
@@ -115,7 +126,7 @@ export default function JobsPage({ userFilter, clearUser }) {
         </ul>
         {!items.length && <p className="p-6 text-center text-sm text-ink-faint">{loading ? tr('Loading…') : tr('No videos.')}</p>}
       </Card>
-      {openId && <JobDetail id={openId} onClose={() => setOpenId(null)} />}
+      {openId && <JobDetail key={openId} id={openId} onClose={() => setOpenId(null)} onOpenJob={setOpenId} />}
       {openThumb && <ThumbDetail t={openThumb} onClose={() => setOpenThumb(null)} />}
       {data && <Pager page={data.page} perPage={data.per_page} total={data.total} onPage={setPage} />}
     </div>

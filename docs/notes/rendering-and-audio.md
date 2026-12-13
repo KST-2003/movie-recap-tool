@@ -96,3 +96,17 @@ the 409 is gone. `renderOnServer` asks again up to 8 times (1.5-10 s apart) on n
 it will be in Library" notice, never "failed". Credits: the fallback is free (`charged 0`); the original video's credits were charged once
 and the video WAS delivered (Library opens the copy), so nothing was owed. Tests: `test_live_fixes.py` 2b, `test_admission.py` 3.
 NOT verified on a phone. Phone app gets the web part by OTA only on the owner's go-ahead.
+
+### What the user saw, in admin + phone re-render from Library (owner, 2026-12-13)
+**Error reports:** the app sends every error notice it SHOWS (`App.jsx reportShown`, from `showError` and the Library open path) to
+`POST /api/client-errors` {job_id, shown (English text), cause (axios code / message / server detail), status, where = upload / follow /
+fallback / open / edit / device}. Kept on the job as `data.client_errors` (newest 10) with the server's status at that moment. The owner is
+told once per video and at most once per user per 10 min: admin Overview alert `client_error` (+ `ADMIN_WEBHOOK_URL` if set) and a push to
+every admin account's devices ("A user saw an error (video is DONE on the server)"). Admin Video details: new **Phone side** section (red
+box with each notice, time, step, cause; the phone render result from `/device-log`; links device video <-> server copy, both ways,
+clickable); "Copy all details" includes them. Admin video list: marks "⚠ User saw an error", "Phone render failed", "Server copy".
+**Make it on my phone again (free):** Library rows of a device video the phone never drew ("Get my video") and rows whose server copy
+FAILED get "Make it on my phone again" (only where this device passed the device test). `GET /api/jobs/{id}/source-link` = a signed,
+short link to the user's OWN upload (+ logo); the phone downloads it (progress shown; costs the user's data, up to 200 MB) and draws the
+same plan (`finishOnDevice(job, result, source, logo)`). No credits: the server's part was paid once; if the phone fails again the server
+makes it (free, once; asking again returns the same copy). Tests: `test_live_fixes.py` 5, `pages.test.jsx`. NOT tried on a real phone.

@@ -12,7 +12,7 @@ const when = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', mo
 const daysLeft = (iso) => Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000));
 
 // Library (owner, 2026-12-06): everything the user made, one tab per kind: Videos (incl. Long videos) and Thumbnails.
-export default function HistoryPage({ apiBase, refreshKey, onOpen, active = true, tab = 'videos', onTab, onMakeThumb }) {
+export default function HistoryPage({ apiBase, refreshKey, onOpen, onRedraw = null, active = true, tab = 'videos', onTab, onMakeThumb }) {
   const { tr, trs } = useI18n();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -99,7 +99,14 @@ export default function HistoryPage({ apiBase, refreshKey, onOpen, active = true
                     ) : j.finished_by && ['queued', 'running'].includes(j.finished_status) ? (
                       <span className="text-xs text-violet-600">{tr('The server is finishing this video now. It will open here when it is ready.')}</span>
                     ) : j.finished_by ? (
-                      <span className="text-xs text-ink-soft">{tr('The server could not finish this video. Upload the original again to make a new one.')}</span>
+                      onRedraw && j.device && j.editable ? (
+                        <>
+                          <button type="button" onClick={() => onRedraw(j.id)} className="rounded-lg bg-violet-500 px-3 py-1.5 text-xs font-semibold hover:bg-violet-600 text-white">
+                            {tr('Make it on my phone again')}
+                          </button>
+                          <span className="text-xs text-ink-soft">{tr('Free: no credits. Keep the screen open while it is made.')}</span>
+                        </>
+                      ) : <span className="text-xs text-ink-soft">{tr('The server could not finish this video. Upload the original again to make a new one.')}</span>
                     ) : (
                       j.device && j.editable && left === null && Date.now() - new Date(j.created_at).getTime() < data.keep_result_days * 86400000 ? (
                         // made for a phone that never drew it (app closed while the server worked): the server makes it now, free
@@ -107,7 +114,12 @@ export default function HistoryPage({ apiBase, refreshKey, onOpen, active = true
                           <button type="button" onClick={() => onOpen(j.id)} className="rounded-lg bg-violet-500 px-3 py-1.5 text-xs font-semibold hover:bg-violet-600 text-white">
                             {tr('Get my video')}
                           </button>
-                          <span className="text-xs text-ink-soft">{tr('The server will finish it for you, at no extra charge.')}</span>
+                          {onRedraw && (
+                            <button type="button" onClick={() => onRedraw(j.id)} className="rounded-lg border border-violet-300 bg-white px-3 py-1.5 text-xs font-semibold text-violet-700 hover:bg-violet-50">
+                              {tr('Make it on my phone again')}
+                            </button>
+                          )}
+                          <span className="text-xs text-ink-soft">{onRedraw ? tr('Both are free: no credits.') : tr('The server will finish it for you, at no extra charge.')}</span>
                         </>
                       ) : <span className="text-xs text-ink-soft">{j.device && left === null && Date.now() - new Date(j.created_at).getTime() < data.keep_result_days * 86400000
                         ? tr('This video was made on another device and its copy did not reach the server.')

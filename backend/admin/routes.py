@@ -860,6 +860,9 @@ def list_jobs(status: str = "", user_id: int | None = None, page: int = 1, per_p
                       "progress": job.progress, "error": job.error, "mode": params.get("mode"), "output": params.get("output"),
                       "video_minutes": round(credits.video_seconds(job) / 60, 1), "credits": round(((job.charged_seconds or 0) + (job.credit_seconds or 0)) / 60, 1),
                       "run_seconds": data.get("run_seconds"),
+                      "user_saw_error": len(data.get("client_errors") or []),   # the app showed the user an error notice (even if Done here)
+                      "device_failed": bool((data.get("device_render") or {}).get("ok") is False),
+                      "copy_of": params.get("fallback_source"),
                       "created_at": _iso(job.created_at), "finished_at": _iso(job.finished_at)})
     return {"total": total, "page": page, "per_page": per_page, "items": items}
 
@@ -879,6 +882,15 @@ def job_detail(job_id: str):
         result.pop("timeline", None)
         result.pop("device_plan", None)
         files = _job_files(job, data.get("result") or {})
+        # the phone side (2026-12-13): what the user was SHOWN, how the phone's own render went, and the device video <-> server copy
+        copy = s.execute(select(Job).where(Job.user_id == job.user_id, Job.input_key == job.input_key, Job.id != job.id,
+                                                          func.json_extract(Job.params, "$.fallback_source") == job.id)).scalars().first()
+        src_id = params.get("fallback_source")
+        src = s.get(Job, src_id) if src_id else None
+        phone = {"client_errors": data.get("client_errors") or [], "device_render": data.get("device_render"),
+                 "server_copy": {"id": copy.id, "status": copy.status, "client_errors": (copy.data or {}).get("client_errors") or []} if copy else None,
+                 "copy_of": {"id": src.id, "status": src.status, "client_errors": (src.data or {}).get("client_errors") or [],
+                             "device_render": (src.data or {}).get("device_render")} if src else None}
         for k in ("video_file", "subtitle_file", "audio_file"):
             result.pop(k, None)
         table, rate = usage_log.prices(), runtime_settings.usd_thb()
@@ -894,7 +906,7 @@ def job_detail(job_id: str):
             "result": result or None, "result_lines": len(project["lines"]) if isinstance(project, dict) and isinstance(project.get("lines"), list) else None,
             "source_kept": storage.source_exists(job.input_key), "has_logo": bool(job.logo_key),
             "voice_check": project.get("voice_check") if isinstance(project, dict) else None,   # Nara heard-back scores (VOICE_CHECK=1)
-            "files": files, "settings": _settings(params), "preview_extra": _preview_extra(params),
+            "files": files, "settings": _settings(params), "preview_extra": _preview_extra(params), "phone": phone,
         }
 
 

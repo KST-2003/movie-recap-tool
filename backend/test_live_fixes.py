@@ -121,5 +121,40 @@ if r.status_code == 200:
 else:
     ok(False, f"upload accepted ({r.status_code} {r.text[:150]})")
 
+# 5. what the app SHOWED the user is reported, kept on the job, alerted once, and visible to the admin with the device video <-> copy link
+sent = []
+main._notify_admins_of_client_error = lambda *a: sent.append(a)
+main.threading.Thread = lambda target, args, daemon=True: type("T", (), {"start": lambda self: target(*args)})()
+r = c.post("/api/client-errors", headers=U1, json={"job_id": "copy1", "shown": "We could not complete this just now.", "cause": "ERR_NETWORK | Network Error",
+                                                   "where": "fallback"})
+ok(r.status_code == 200, f"error report accepted ({r.status_code})")
+r = c.post("/api/client-errors", headers=U1, json={"job_id": "copy1", "shown": "again", "where": "follow"})
+with Session() as s:
+    errs = (s.get(Job, "copy1").data or {}).get("client_errors") or []
+ok(len(errs) == 2 and errs[0]["where"] == "fallback" and errs[0]["job_status"] in ("running", "done"), f"kept on the job ({errs})")
+ok(len(sent) == 1, f"the owner is alerted once per video ({len(sent)})")
+ok(c.post("/api/client-errors", headers=U2, json={"job_id": "copy1", "shown": "x"}).status_code == 404, "another account cannot write on this video")
+ok(c.post("/api/client-errors", headers=U1, json={"shown": "x" * 401}).status_code == 422, "the text length is limited")
+# the phone can get its own upload again (to draw it on the phone), nobody else can
+with Session() as s:
+    j = s.get(Job, "orig1"); src = os.path.join(tmp, "src.mp4"); open(src, "wb").write(b"v"); j.input_key = src
+    s.get(Job, "copy1").input_key = src
+    s.commit()
+r = c.get("/api/jobs/orig1/source-link", headers=U1)
+ok(r.status_code == 200 and r.json()["url"].startswith("/api/source-files/orig1/source"), f"own upload link ({r.status_code} {r.text[:120]})")
+ok(r.status_code == 200 and c.get(r.json()["url"]).status_code == 200, "the link downloads the upload")
+ok(c.get("/api/jobs/orig1/source-link", headers=U2).status_code == 404, "not another account's upload")
+# admin Video details: Phone side
+with Session() as s:
+    s.query(User).filter(User.email == "bo").update({"is_admin": True}); s.commit()
+d = c.get("/api/admin/jobs/orig1", headers=U2).json()
+ok((d.get("phone") or {}).get("server_copy", {}).get("id") == "copy1" and len(d["phone"]["server_copy"]["client_errors"]) == 2,
+   f"the device video shows its server copy and the errors shown on it ({d.get('phone')})")
+d = c.get("/api/admin/jobs/copy1", headers=U2).json()
+ok((d.get("phone") or {}).get("copy_of", {}).get("id") == "orig1" and len(d["phone"]["client_errors"]) == 2, "the copy links back to the device video")
+items = c.get("/api/admin/jobs", headers=U2).json()["items"]
+row = next(i for i in items if i["id"] == "copy1")
+ok(row["user_saw_error"] == 2 and row["copy_of"] == "orig1", f"the admin list marks it ({row.get('user_saw_error')}, {row.get('copy_of')})")
+
 print("ALL PASSED" if not FAILS else f"{len(FAILS)} FAILED")
 raise SystemExit(1 if FAILS else 0)

@@ -33,8 +33,48 @@ const Rows = ({ list }) => (
   </dl>
 );
 const LIVE = ['queued', 'running'];
+// The phone side of a video (2026-12-13: the phone said "could not complete" while the server finished the video, and this page only said
+// Done). What the app SHOWED the user, how the phone's own render went, and the link between a device video and the server's free copy.
+const WHERE = { upload: 'Upload', follow: 'Waiting for the server', fallback: 'Handing over to the server', open: 'Opening from Library',
+  edit: 'Editor re-render', device: 'Phone render' };
+function PhoneSide({ phone, tr, onOpenJob }) {
+  if (!phone) return null;
+  const copyErrs = phone.server_copy?.client_errors || [];
+  const errs = [...(phone.client_errors || []), ...copyErrs];
+  const dev = phone.device_render;
+  const jump = (j) => (
+    <button type="button" className="font-mono text-violet-700 underline" onClick={() => onOpenJob?.(j.id)}>{j.id}</button>
+  );
+  if (!errs.length && !dev && !phone.server_copy && !phone.copy_of) return null;
+  return (
+    <Section title={tr('Phone side')}>
+      {errs.length > 0 && (
+        <div className="mb-2 rounded-2xl border border-red-500/30 bg-red-500/10 p-3">
+          <p className="text-sm font-semibold text-rose-600">{tr('The user was shown an error ({n}×)', { n: errs.length })}</p>
+          <ul className="mt-2 space-y-2">
+            {errs.map((e, i) => (
+              <li key={i} className="text-xs text-rose-600">
+                <span className="text-ink-soft">{fmtTime(new Date(e.at * 1000).toISOString())} · {tr(WHERE[e.where] || e.where || '–')} · {tr('server status then: {s}', { s: e.job_status || '–' })}</span>
+                <div className="font-semibold">“{e.shown}”</div>
+                {e.cause && <div className="font-mono text-[11px] text-ink-soft select-text">{tr('cause')}: {e.cause}{e.status ? ` (HTTP ${e.status})` : ''}</div>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <Rows list={[
+        ...(dev ? [[tr('Phone render'), dev.ok ? tr('OK in {s} s', { s: Math.round(dev.seconds || 0) })
+          : `${tr('FAILED after {s} s', { s: Math.round(dev.seconds || 0) })}${dev.error ? `: ${dev.error}` : ''}${dev.fell_back ? ` → ${tr('handed to the server')}` : ''}`]] : []),
+        ...(phone.server_copy ? [[tr('Server copy (free)'), <span key="c">{jump(phone.server_copy)} · {tr(phone.server_copy.status)}</span>]] : []),
+        ...(phone.copy_of ? [[tr('Copy of the device video'), <span key="o">{jump(phone.copy_of)} · {tr(phone.copy_of.status)}{phone.copy_of.device_render?.ok === false ? ` · ${tr('phone render failed')}` : ''}</span>]] : []),
+        ...(phone.copy_of?.client_errors?.length ? [[tr('Errors shown on the device video'), <span key="e" className="text-rose-600">{phone.copy_of.client_errors.map((e) => e.shown).join(' | ')}</span>]] : []),
+      ]} />
+    </Section>
+  );
+}
 
-export default function JobDetail({ id, onClose }) {
+
+export default function JobDetail({ id, onClose, onOpenJob }) {
   const { tr, trs } = useI18n();
   // Re-read every 8 s only while the video is still being made; a finished one does not change.
   const [poll, setPoll] = useState(8000);
@@ -69,7 +109,11 @@ export default function JobDetail({ id, onClose }) {
       `Stage: ${d.stage} (${d.progress}%)`, d.failed_stage ? `Failed at: ${d.failed_stage.stage} (${d.failed_stage.progress}%) ${d.failed_stage.at}` : '',
       d.error ? `Error: ${d.error}` : '', d.error_detail ? `Details:\n${d.error_detail}` : '', 'Options:', ...Object.entries(d.params || {}).map(([k, v]) => `  ${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`),
       'Stages:', ...d.stages.map((s) => `  ${s.at} ${s.progress}% ${s.stage}`),
-      ...(d.log?.length ? ['Log:', ...d.log] : [])];
+      ...(d.log?.length ? ['Log:', ...d.log] : []),
+      ...((d.phone?.client_errors || []).length ? ['Shown to the user:', ...d.phone.client_errors.map((e) => `  ${new Date(e.at * 1000).toISOString()} [${e.where}] "${e.shown}" cause: ${e.cause || '-'}`)] : []),
+      d.phone?.device_render ? `Phone render: ${JSON.stringify(d.phone.device_render)}` : '',
+      d.phone?.server_copy ? `Server copy: ${d.phone.server_copy.id} (${d.phone.server_copy.status})` : '',
+      d.phone?.copy_of ? `Copy of device video: ${d.phone.copy_of.id} (${d.phone.copy_of.status})` : ''];
     return lines.filter((l) => l !== '').join('\n');
   };
   const copy = async () => {
@@ -125,6 +169,8 @@ export default function JobDetail({ id, onClose }) {
               )}
             </Section>
           )}
+
+          <PhoneSide phone={d.phone} tr={tr} onOpenJob={onOpenJob} />
 
           <Section title={tr('Summary')}>
             <Rows list={[

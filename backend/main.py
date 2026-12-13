@@ -1614,6 +1614,76 @@ def device_log(job_id: str, body: DeviceLog, user: User = Depends(auth.current_u
     return {"ok": True}
 
 
+class ClientError(BaseModel):
+    job_id: str | None = Field(None, max_length=40)
+    shown: str = Field(max_length=400)                 # the notice the user saw (English text, before translation)
+    cause: str | None = Field(None, max_length=300)    # the real reason the app had (network error, HTTP status, message)
+    status: int | None = None
+    where: str | None = Field(None, max_length=40)     # which step: upload, follow, fallback, open, edit, device
+
+
+CLIENT_ERRORS_KEEP = 10
+_client_error_alerted: dict[int, float] = {}   # user id -> last owner alert (at most one per user per 10 minutes)
+
+
+def _notify_admins_of_client_error(user_email: str, job_id: str | None, shown: str, cause: str, job_status: str | None):
+    """The owner hears about it: admin Overview alert (+ chat webhook, once an hour) and a push to admin accounts' phones."""
+    tail = f" (video {job_id}, status on the server: {job_status})" if job_id else ""
+    alerts.raise_alert("client_error", f"{user_email} was shown an error{tail}: {shown[:120]} | cause: {cause[:120]}")
+    try:
+        import push
+        with Session() as s:
+            admin_ids = list(s.execute(select(User.id).where(User.is_admin.is_(True))).scalars())
+        title = "A user saw an error" + (" (video is DONE on the server)" if job_status == "done" else "")
+        for aid in admin_ids:
+            push.notify_user(aid, title, f"{user_email}: {shown[:80]}", {})
+    except Exception as exc:   # never break the app's report
+        print(f"[client-error] admin push failed: {str(exc)[:150]}", flush=True)
+
+
+@app.post("/api/client-errors")
+def client_error(body: ClientError, user: User = Depends(auth.current_user)):
+    """The app tells the server every error notice it SHOWED the user (2026-12-13: the phone said "could not complete" while the server
+    finished the video, and the admin only saw "Done"). Kept on the job (newest 10) for admin Video details; the owner is alerted."""
+    job_status = None
+    first = True
+    if body.job_id:
+        with Session() as s:
+            job = s.get(Job, body.job_id)
+            if job is None or not owns(job, user):
+                raise HTTPException(status_code=404, detail="Unknown job")
+            data = dict(job.data or {})
+            errs = list(data.get("client_errors") or [])
+            first = not errs
+            errs.append({"at": time.time(), "shown": body.shown, "cause": (body.cause or "")[:300], "status": body.status,
+                         "where": body.where or "", "job_status": job.status})
+            data["client_errors"] = errs[-CLIENT_ERRORS_KEEP:]
+            job.data = data
+            job_status = job.status
+            s.commit()
+    print(f"[client-error] user {user.id} job {body.job_id} ({job_status}) where={body.where} shown={body.shown[:100]!r} cause={(body.cause or '')[:150]!r}", flush=True)
+    now = time.time()
+    if first and now - _client_error_alerted.get(user.id, 0) > 600:   # one alert per video, at most one per user per 10 min
+        _client_error_alerted[user.id] = now
+        threading.Thread(target=_notify_admins_of_client_error, args=(user.email, body.job_id, body.shown, body.cause or "", job_status),
+                         daemon=True).start()
+    return {"ok": True}
+
+
+@app.get("/api/jobs/{job_id}/source-link")
+def source_link(job_id: str, user: User = Depends(auth.current_user)):
+    """A short-lived link to the user's OWN upload, so a phone that lost the original file can draw the video again (free; Library
+    "Make it on my phone")."""
+    with Session() as s:
+        job = s.get(Job, job_id)
+        if job is None or not owns(job, user):
+            raise HTTPException(status_code=404, detail="Unknown job")
+    url = source_file_url(job, "source")
+    if not url:
+        raise HTTPException(status_code=410, detail="The source video was removed after its keeping time. Upload it again.")
+    return {"url": url, "logo_url": source_file_url(job, "logo") if job.logo_key else None}
+
+
 DEVICE_VIDEO_MAX_MB = int(os.getenv("DEVICE_VIDEO_MAX_MB", "600"))
 
 
