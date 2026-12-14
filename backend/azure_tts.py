@@ -113,6 +113,13 @@ def enabled() -> bool:
     return os.getenv("AZURE_TTS", "1") != "0" and bool(key()) and bool(region())
 
 
+def offered() -> bool:
+    """Are Moe Moe / Ko Ko (Nilar / Thiha) on offer for NEW Standard videos? Off by default (owner, 2026-12-14: removed for now, may
+    come back): set AZURE_STANDARD_VOICES=1 to show them again. Azure itself stays working for re-renders of old Azure videos and as the
+    High-quality recap's last fallback voice (tts_pool)."""
+    return enabled() and os.getenv("AZURE_STANDARD_VOICES", "0") == "1"
+
+
 def is_azure(model: str | None) -> bool:
     return bool(model) and model.startswith(PREFIX)
 

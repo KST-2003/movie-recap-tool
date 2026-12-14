@@ -317,3 +317,15 @@ Clips: `research/spoken_ab/hset_taik/` (not in git). Use the same way for any ot
 elsewhere (လားရှိုး) is untouched. Other particles (သလဲ, နည်း) not tried. Clips: `research/spoken_ab/` (not in git).
 Clip cache keys stay on the written text: lines voiced BEFORE a change keep their old audio on editor re-renders. Azure / Gemini / GPU voices with the table: not
 listened to.
+
+### Moe Moe / Ko Ko removed for now (owner, 2026-12-14, branch `feature/hide-azure-voices`)
+- Why: a Free user picked Ko Ko and paid 3 credits a minute without noticing; the owner wants Nara only for now, maybe Azure back later.
+- `azure_tts.offered()` = Azure set up AND `AZURE_STANDARD_VOICES=1` (default 0). Off: `standard_voices.voices()` lists only Nara,
+  `available()` / `usable()` need Nara, `full_movie_nara()` is true (full movies cast on Nara, `nara_tts.job_uses_nara`), and
+  `main.create_job` turns an old "Kore" / "Charon" (old app bundles, presets, stored settings) into the first Nara voice of that gender
+  (`standard_voices.nara_for`), so it is charged as Nara (0 on an active Free plan, 2 otherwise).
+- Azure itself still works: re-renders of older Azure videos stay on Azure, and Azure is still the High-quality recap's last fallback
+  voice (`tts_pool`). Static texts (Top up, FAQ, credit lines) still name Moe Moe / Ko Ko.
+- Tests: `test_plans.py` (picker has no Moe Moe / Ko Ko; old Ko Ko -> male Nara, 0 credits), `test_nara_tts.py`; the Azure-rule tests
+  (`test_plans`, `test_quality`, `test_user_keys`, `test_long_video`, `test_presets`) set `AZURE_STANDARD_VOICES=1`.
+- NOT verified in a browser or on the server yet.

@@ -32,7 +32,11 @@ def ok(cond, msg):
 import standard_voices  # noqa: E402
 
 ok(nara_tts.available() == [] and not nara_tts.enabled(), "no model files -> no Nara voices")
+os.environ["AZURE_STANDARD_VOICES"] = "1"
 ok([v["id"] for v in standard_voices.voices()] == ["Kore", "Charon"], "Standard then offers only Nilar / Thiha (Azure)")
+os.environ["AZURE_STANDARD_VOICES"] = "0"
+ok(standard_voices.voices() == [] and not standard_voices.available(), "Nilar / Thiha removed for now (default): no Standard voice at all")
+del os.environ["AZURE_STANDARD_VOICES"]
 
 # ---------- a fake model: 3 frames per phoneme, decoder = FRAME samples per frame ----------
 for v in nara_tts.VOICE_IDS:
