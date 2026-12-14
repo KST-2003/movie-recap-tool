@@ -233,3 +233,8 @@
 {"type": "sentence", "category": "no_change", "written": "အဲဒီမှာ ကလေး သုံးယောက် ရှိတယ်။", "spoken": "အဲဒီမှာ ကလေး သုံးယောက် ရှိတယ်။", "confidence": "high"}
 {"type": "sentence", "category": "mixed", "written": "ကျွန်တော်တို့ နှစ်ခါ သွားဖူးတယ်။", "spoken": "ကျနော်တို့ နခါ သွားဖူးတယ်။", "confidence": "high"}
 {"type": "sentence", "category": "mixed", "written": "သူက ကျွန်မ၏ အစ်မဖြစ်သည်။", "spoken": "သူက ကျမရဲ့ အမဖြစ်တယ်။", "confidence": "high"}
+{"type": "word", "category": "meaning_by_context", "written": "ဆက်တိုက် ပါတော့တယ်", "spoken": "ဆက်၊ တိုက် ပါတော့တယ်", "confidence": "high", "ok": true, "note": "'continued fighting' (stress on ဆက်), not ဆက်တိုက် 'continuously'; owner listened 2026-12-14 (HQ + Nara, clip B)"}
+{"type": "word", "category": "meaning_by_context", "written": "ဆက်တိုက်ပါတော့တယ်", "spoken": "ဆက်၊ တိုက်ပါတော့တယ်", "confidence": "high", "ok": true, "note": "same as the spaced form; 'continuously' always has a verb after ဆက်တိုက် (ဆက်တိုက် ထိုးပါတော့တယ်), so it is not hit"}
+{"type": "sentence", "category": "meaning_by_context", "written": "superman ဟာ ဆက်တိုက် ပါတော့တယ်။", "spoken": "superman ဟာ ဆက်၊ တိုက် ပါတော့တယ်။", "confidence": "high"}
+{"type": "sentence", "category": "meaning_by_context", "written": "သူ ဆက်တိုက်ပါတော့တယ်။", "spoken": "သူ ဆက်၊ တိုက်ပါတော့တယ်။", "confidence": "high"}
+{"type": "sentence", "category": "no_change", "written": "superman ဟာ ဆက်တိုက် ထိုးပါတော့တယ်။", "spoken": "superman ဟာ ဆက်တိုက် ထိုးပါတော့တယ်။", "confidence": "high"}

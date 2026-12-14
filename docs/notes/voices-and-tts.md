@@ -307,6 +307,11 @@ particles that live inside other words (set on သည်, မည်: sentence_en
 apply (added: နှစ်ပတ်လည်, ခင်များ). `type: sentence` rows are examples checked by `test_spoken_burmese.py` against the WHOLE table (`spoken(t, every_row=True)`).
 The file is re-read when it changes (no restart; a broken line is skipped); `SPOKEN_BURMESE=0` turns it off.
 **To approve / change a word: make a before / after clip, listen, set `"ok": true`, run `venv/bin/python test_spoken_burmese.py`, deploy the backend.**
+**Same spelling, two meanings (owner, 2026-12-14):** ဆက်တိုက် = "continuously", but ဆက်တိုက် ပါတော့တယ် = "continued fighting" (stress on ဆက်).
+High quality and Nara both said the fight sense as "continuously". Rows (written WITH the next words, so the meaning is clear) `ဆက်တိုက် ပါတော့တယ်` /
+`ဆက်တိုက်ပါတော့တယ်` -> `ဆက်၊ တိုက်...` (Burmese comma = a short pause; clips B / C / D all acceptable, B chosen). ဆက်တိုက် + another verb
+(ဆက်တိုက် ထိုးပါတော့တယ်) is "continuously" and is left alone (clip E, correct). Other fight endings (ဆက်တိုက်ကြ / မယ် / ရအောင်) not added yet: listen first.
+Clips: `research/spoken_ab/hset_taik/` (not in git). Use the same way for any other word whose meaning depends on the words after it.
 **Stressed question word (Nara only):** `nara_tts.stress_final` lengthens the sounds of a `NARA_STRESS_WORDS` word (default လား) that ENDS a piece, x
 `NARA_STRESS_FACTOR` (1.6, clip D; 1 = off). Nara has no per-word loudness / pitch and "?" makes no sound in its frontend, so length is the only knob. A လား
 elsewhere (လားရှိုး) is untouched. Other particles (သလဲ, နည်း) not tried. Clips: `research/spoken_ab/` (not in git).
