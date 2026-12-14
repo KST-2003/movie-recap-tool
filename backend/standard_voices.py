@@ -26,12 +26,12 @@ def voices() -> list[dict]:
     2026-12-03, owner), then Azure (paid per character)."""
     nara = nara_list()
     out = [v for v in nara if v["gender"] == "female"] + [v for v in nara if v["gender"] == "male"]
-    return out + (list(AZURE) if azure_tts.enabled() else [])
+    return out + (list(AZURE) if azure_tts.offered() else [])
 
 
 def available() -> bool:
     """Standard can be chosen when at least one of its engines is set up."""
-    return azure_tts.enabled() or nara_tts.enabled()
+    return azure_tts.offered() or nara_tts.enabled()
 
 
 def engine_of(voice: str | None) -> str:
@@ -43,12 +43,22 @@ def usable(voice: str | None) -> bool:
     """Can a NEW Standard video be voiced with this voice right now?"""
     if engine_of(voice) == "nara":
         return nara_tts.enabled() and nara_tts.voice_id(voice) in nara_tts.available()
-    return azure_tts.enabled()
+    return azure_tts.offered()
 
 
 def full_movie_nara() -> bool:
     """Later option (off by default): a Standard FULL movie voiced by Nara (characters by gender) instead of Moe Moe / Ko Ko."""
-    return os.getenv("NARA_FULL_MOVIE", "0") == "1" and nara_tts.enabled()
+    return (os.getenv("NARA_FULL_MOVIE", "0") == "1" or not azure_tts.offered()) and nara_tts.enabled()
+
+
+def nara_for(voice: str | None) -> str | None:
+    """The Nara voice that stands in for an Azure / Gemini voice id while Moe Moe / Ko Ko are not offered (old app bundles, presets and
+    stored settings still send "Kore" / "Charon"): the first Nara voice of the same gender; None when the server has no Nara voice."""
+    from voices import MALE
+    gender = "male" if voice in MALE else "female"
+    nara = nara_list()
+    pick = next((v for v in nara if v["gender"] == gender), nara[0] if nara else None)
+    return pick["id"] if pick else None
 
 
 def name_of(voice: str | None, model: str | None = None) -> str:

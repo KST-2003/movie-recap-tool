@@ -16,7 +16,7 @@ from datetime import timedelta, timezone
 from sqlalchemy import update
 
 tmp = tempfile.mkdtemp()
-os.environ.update(DATA_DIR=f"{tmp}/data", UPLOAD_DIR=f"{tmp}/up", OUTPUT_DIR=f"{tmp}/out", TTS_PROVIDER="fake", DUB_PROVIDER="gemini",
+os.environ.update(AZURE_STANDARD_VOICES="1", DATA_DIR=f"{tmp}/data", UPLOAD_DIR=f"{tmp}/up", OUTPUT_DIR=f"{tmp}/out", TTS_PROVIDER="fake", DUB_PROVIDER="gemini",
                   TTS_BULK="0", DATABASE_URL=f"sqlite:///{tmp}/t.db", GCP_PROJECT_ID="", GCP_SERVICE_ACCOUNT_FILE="",
                   MAX_ACTIVE_JOBS_PER_USER="20", TRUST_PROXY="1", MAX_VIDEO_MINUTES="10", NARA_MODEL_DIR=f"{tmp}/nara-none",
                   USER_KEY_DAILY_REQUESTS="30", USER_KEY_RPM="3", GEMINI_API_KEY="OUR-OWN-KEY-1234567890")

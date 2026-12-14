@@ -9,7 +9,7 @@ import tempfile
 import time
 
 tmp = tempfile.mkdtemp()
-os.environ.update(DATA_DIR=f"{tmp}/data", UPLOAD_DIR=f"{tmp}/up", OUTPUT_DIR=f"{tmp}/out", TTS_PROVIDER="fake", DUB_PROVIDER="gemini",
+os.environ.update(AZURE_STANDARD_VOICES="1", DATA_DIR=f"{tmp}/data", UPLOAD_DIR=f"{tmp}/up", OUTPUT_DIR=f"{tmp}/out", TTS_PROVIDER="fake", DUB_PROVIDER="gemini",
                   TTS_BULK="0", DATABASE_URL=f"sqlite:///{tmp}/t.db", DEFAULT_DAILY_MINUTES="1000", DEFAULT_MONTHLY_MINUTES="100000",
                   ALLOW_SIGNUP="true", MAX_VIDEO_MINUTES="0.25", LONG_VIDEO_PARALLEL="2", RECAP_WORKERS="6",
                   AZURE_SPEECH_KEY="k", AZURE_SPEECH_REGION="southeastasia", RENDER_GPU="off")

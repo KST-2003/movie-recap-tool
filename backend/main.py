@@ -1097,6 +1097,7 @@ def create_job(
         raise HTTPException(status_code=400, detail="Unknown mode, output or background option.")
     if voice_quality not in ("premium", "standard"):
         raise HTTPException(status_code=400, detail="Unknown voice quality.")
+    import azure_tts
     import nara_tts
     import standard_voices
     if voxcpm_tts.is_clone(voice_type) and output == "dub" and (voice_quality == "standard" or mode != "recap"):
@@ -1105,6 +1106,8 @@ def create_job(
         if nara_tts.is_nara_voice(voice_type) and mode == "full" and not standard_voices.full_movie_nara() and plans.plan_of(user) != "free":
             # full movie on Standard = Moe Moe / Ko Ko by character gender (Nara for full movies is a later option, NARA_FULL_MOVIE)
             voice_type = "Charon" if nara_tts.gender_of(voice_type) == "male" else "Kore"
+        if not nara_tts.is_nara_voice(voice_type) and not azure_tts.offered() and standard_voices.nara_for(voice_type):
+            voice_type = standard_voices.nara_for(voice_type)   # Moe Moe / Ko Ko removed for now: an old "Kore" / "Charon" becomes Nara
         if output == "dub" and not standard_voices.usable(voice_type):
             raise HTTPException(status_code=400, detail="The Standard voice is not available right now.")
         emotion = False   # Azure / Nara have no emotion directions

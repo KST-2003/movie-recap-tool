@@ -106,6 +106,16 @@ check(r.status_code == 503, "plus: GPU switched off -> refused at upload instead
 check(upload(H["pr"], voice_quality="premium", voice_type="NAR-01").status_code == 200, "pro: GPU switched off -> the Gemini standby voice is fine")
 del os.environ["VOXCPM"]
 
+# Moe Moe / Ko Ko removed for now (owner, 2026-12-14; default AZURE_STANDARD_VOICES=0): an old "Kore" / "Charon" is voiced by Nara
+import standard_voices  # noqa: E402
+check(not any(v["id"] in ("Kore", "Charon") for v in standard_voices.voices()), "Moe Moe / Ko Ko are not in the Standard picker")
+r = upload(H["ff"], voice_type="Charon")
+with Session() as s:
+    j = s.get(Job, r.json()["job_id"]) if r.status_code == 200 else None
+    check(j is not None and j.params["voice_type"].startswith("nara:") and j.params["credit_rate"] == 0,
+          f"free without credits: an old Ko Ko pick becomes a male Nara voice, 0 credits ({r.status_code} {j and j.params['voice_type']})")
+os.environ["AZURE_STANDARD_VOICES"] = "1"   # the checks below are the rules for when Moe Moe / Ko Ko come back
+
 # Free plan (own key, owner 2026-12-03 evening): every voice, paid with credits; Nara costs none
 r = upload(H["ff"], voice_type="Kore")
 check(r.status_code == 402 and "credits" in r.json()["detail"], "free without credits: Moe Moe (3 credits a minute) is refused for credits")
@@ -119,6 +129,7 @@ check(upload(fr, voice_type="Kore").status_code == 403, "trial (Free on our key)
 r = upload(H["ff"])
 check(r.status_code == 200, f"free: a Nara voice is allowed ({r.status_code} {r.text[:120]})")
 check(upload(H["pl"], voice_type="Kore").status_code == 200, "plus: Moe Moe stays allowed")
+del os.environ["AZURE_STANDARD_VOICES"]
 with Session() as s:
     j = s.get(Job, r.json()["job_id"])
     check(j.charged_seconds == 0 and j.credit_seconds == 0 and "free_seconds" not in j.params, "free: a Nara video uses no credits, no per-device seconds")

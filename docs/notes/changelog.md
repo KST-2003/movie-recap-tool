@@ -3,6 +3,7 @@
 
 ## 8. Changelog
 
+- 2026-12-14: Moe Moe / Ko Ko (Azure Nilar / Thiha) removed from Standard for now (`AZURE_STANDARD_VOICES=1` brings them back); old picks become Nara, full movies use Nara.
 - 2026-12-12: owner's written -> spoken Burmese table (`spoken_burmese.py`): only rows the owner listened to apply (ခင်ဗျား -> ခင်များ, အစ်မ -> အမ), in code before every voice, not in the AI prompt; Nara says a final လား 1.6x longer.
 - 2026-12-12: admin Video details split into two views (Video details | See result); fixed the upload / result players going black every 8 s (rebuilt on each refresh).
 - 2026-12-12: admin Video details shows the user's upload and our result side by side, and the settings on the user's own (locked) screens with their real video in the preview (`test_admin_job_files.py`).
