@@ -253,3 +253,4 @@
 - 2026-12-13: admin sees what the user was shown (client error reports, Phone side section, list marks, owner alert + push); Library 'Make it on my phone again' (free) for device videos the phone never drew. Sent by OTA.
 - 2026-12-13: 'Render on my device' is ticked by default in the phone app too (when the device passes the test; was off since 2026-12-08). Sent by OTA.
 - 2026-12-14: pronunciation: 'continued fighting' ဆက်တိုက် ပါတော့တယ် is voiced ဆက်၊ တိုက် (all voices; subtitles unchanged); 'continuously' + verb untouched. Owner listened (HQ + Nara). See voices-and-tts.md.
+- 2026-12-15: OTA bundle `ota-202612150756` published (web code up to `2f09f2c`: render on my device ticked by default in the phone app, pull-to-refresh, notifications page; previous manifest `latest.json.before-ota-202612150756`).
