@@ -683,11 +683,16 @@ SOFT_BLUR = os.getenv("SOFT_BLUR", "1") != "0"   # 0 = the old hard-edged boxes
 
 def feather_px(h: int) -> int:
     """How far the soft edge reaches OUTSIDE the box, in pixels (even). Keep equal to deviceRenderPlan.js featherOf."""
-    return max(6, min(int(h * 0.3), 28)) // 2 * 2
+    return max(8, min(int(h * 0.4), 36)) // 2 * 2   # owner 2026-12-16: softer, longer fade (was 0.3 h, 6..28)
 
 
 def blur_sigma(w: int, h: int) -> float:
-    return max(3.0, min(min(w, h) / 5.0, 20.0))
+    """Gaussian strength, in pixels. Owner 2026-12-16: min(w, h) / 5 (14 px on a 72 px subtitle line) still let the original
+    letters show through; now about a third of the line height, so the text becomes flat colour. Keep equal to deviceRenderPlan.js."""
+    return max(6.0, min(min(w, h) * BLUR_STRENGTH, 40.0))
+
+
+BLUR_STRENGTH = float(os.getenv("BLUR_STRENGTH", "0.38"))   # sigma as a share of the box's smaller side
 
 
 def _soft_box(x: int, y: int, w: int, h: int, F: int, W: int, H: int):
@@ -785,9 +790,12 @@ def _blur_pieces(pieces: list, src: str, name: str, frame: tuple | None = None) 
         return ";".join(g)
     FW, FH = frame
     F = feather_px(H)
-    bx0, by0, bx1, by1 = _soft_box(X, Y, W, H, F, FW, FH)
+    sigma = blur_sigma(W, H)
+    # blur a WIDER area than shown (2 sigma more on every side), so the blur at the box edges mixes in the real picture
+    # around it instead of the crop's own border: the soft edge then blends into the video
+    bx0, by0, bx1, by1 = _soft_box(X, Y, W, H, F + int(2 * sigma) // 2 * 2, FW, FH)
     g = [f"[{src}]split=2[{name}_m][{name}_s]",
-         f"[{name}_s]crop={bx1 - bx0}:{by1 - by0}:{bx0}:{by0},gblur=sigma={blur_sigma(W, H):.1f}:steps=2,format=yuva420p,split={n}"
+         f"[{name}_s]crop={bx1 - bx0}:{by1 - by0}:{bx0}:{by0},gblur=sigma={sigma:.1f}:steps=3,format=yuva420p,split={n}"
          + "".join(f"[{name}_b{i}]" for i in range(n))]
     cur = f"{name}_m"
     for i, ((x, y, w, h), wins) in enumerate(pieces):
@@ -1214,6 +1222,7 @@ def device_plan(info: dict, scenes: list[Scene], fx: EffectOptions, cues: list, 
         "grade": {"brightness": fx.brightness, "contrast": fx.contrast, "saturation": fx.saturation},
         "scenes": [[sc.src_start, sc.src_end, sc.video_speed, sc.out_start, sc.out_len] for sc in scenes],
         "blur_rects": blur_rects,
+        "blur_strength": BLUR_STRENGTH,   # sigma share of the box side (owner 2026-12-16); the app uses the same
         "soft_blur": SOFT_BLUR,   # soft-edged blur boxes (owner 2026-12-15); the app draws hard boxes when False
         "subtitle": ({"rect": norm(fx.subtitle_rect),
                       "windows": [list(w) for w in fx.subtitle_windows] if fx.subtitle_windows is not None else None,

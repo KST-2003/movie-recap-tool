@@ -11,8 +11,10 @@ import {
 const even = (n) => Math.max(2, Math.round(n / 2) * 2);
 
 const FRAG = `precision highp float;
-varying vec2 uv; uniform sampler2D t;
-uniform int mode;            // 0 picture, 1 blurred background, 2 blur of the finished frame (manual boxes), 3 overlay texture, 4 zoom of the finished frame
+varying vec2 uv; uniform sampler2D t; uniform sampler2D bt;   // bt: the strong blur of the source (built by modes 5 and 6)
+uniform int mode;            // 0 picture, 1 blurred background, 2 blur of the finished frame (manual boxes), 3 overlay texture, 4 zoom of the finished frame,
+                             // 5 source shrunk to a quarter (blur pass 1), 6 gaussian along blurDir on a quarter-size buffer (passes 2 and 3)
+uniform vec2 downStep; uniform vec2 blurDir; uniform float blurSigma;   // blurSigma in quarter-size texels
 uniform float zoom;
 uniform int rot; uniform int flip;
 uniform vec2 bgScale; uniform vec2 vis; uniform vec2 pan;
@@ -37,17 +39,22 @@ float cover(vec2 d, vec4 r, vec2 f) {
   vec2 o = max(max(r.xy - d, d - (r.xy + r.zw)), 0.) / f;
   return 1. - smoothstep(0., 1., length(o));
 }
-// smoother blur for the boxes: 7 x 7 gaussian-weighted samples (the 5 x 5 box average left streaks and letter ghosts)
-vec4 softBlurAt(vec2 d, vec2 st) {
-  vec4 a = vec4(0.); float n = 0.;
-  for (int i = -3; i <= 3; i++) for (int j = -3; j <= 3; j++) {
-    float w = exp(-float(i * i + j * j) / 4.5);
-    a += w * fetch(clamp(d + vec2(float(i), float(j)) * st * 0.5, 0., 1.)); n += w;
-  }
-  return a / n;
-}
 void main() {
   if (mode == 3) { gl_FragColor = texture2D(t, uv); return; }
+  if (mode == 5) {   // each quarter-size texel = the average of its 4 x 4 source pixels (4 bilinear taps)
+    vec4 a = fetch(uv + vec2(-0.25, -0.25) * downStep) + fetch(uv + vec2(0.25, -0.25) * downStep) + fetch(uv + vec2(-0.25, 0.25) * downStep) + fetch(uv + vec2(0.25, 0.25) * downStep);
+    gl_FragColor = vec4((a / 4.).rgb, 1.); return;
+  }
+  if (mode == 6) {   // one direction of a separable gaussian: 33 taps over +-2.5 sigma, at most ~1.5 texels apart (no blocky look)
+    vec2 q = vec2(uv.x, 1. - uv.y);
+    float sp = max(0.75, blurSigma * 2.5 / 16.);
+    vec4 a = vec4(0.); float n = 0.;
+    for (int i = -16; i <= 16; i++) {
+      float x = float(i) * sp; float w = exp(-x * x / (2. * blurSigma * blurSigma));
+      a += w * texture2D(t, clamp(q + blurDir * x, 0., 1.)); n += w;
+    }
+    gl_FragColor = vec4((a / n).rgb, 1.); return;
+  }
   if (mode == 4) { vec2 p = vec2(uv.x, 1. - uv.y); gl_FragColor = vec4(texture2D(t, 0.5 + (p - 0.5) / zoom).rgb, 1.); return; }
   if (mode == 2) {
     vec2 p = vec2(uv.x, 1. - uv.y); vec4 a = vec4(0.);
@@ -63,7 +70,7 @@ void main() {
     float wb = 0.;
     for (int k = 0; k < 8; k++) { if (k < nSrc) wb = max(wb, cover(d, srcRects[k], srcFeather[k])); }
     if (subOn == 1) wb = max(wb, cover(d, subRect, subFeather));
-    if (wb > 0.) c = mix(c, softBlurAt(d, rectStep), wb);
+    if (wb > 0.) c = mix(c, texture2D(bt, vec2(d.x, 1. - d.y)), wb);
   }
   vec3 rgb = c.rgb + grade.x;
   rgb = (rgb - 0.5) * grade.y + 0.5;
@@ -83,7 +90,7 @@ function hexRgb(c) {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-function makeCompositor(plan) {
+export function makeCompositor(plan) {   // exported for the render harness test only
   const [W, H] = plan.out;
   const [SW, SH] = plan.source;
   const canvas = document.createElement('canvas');
@@ -113,7 +120,7 @@ function makeCompositor(plan) {
   const videoTex = makeTex(), overlayTex = makeTex(), frameTex = makeTex();
   const U = (n) => gl.getUniformLocation(prog, n);
   const u = { mode: U('mode'), rot: U('rot'), flip: U('flip'), bgScale: U('bgScale'), vis: U('vis'), pan: U('pan'), bgStep: U('bgStep'),
-    rectStep: U('rectStep'), frameStep: U('frameStep'), srcRects: U('srcRects[0]'), srcFeather: U('srcFeather[0]'), subFeather: U('subFeather'), nSrc: U('nSrc'), subRect: U('subRect'), subOn: U('subOn'), grade: U('grade'), zoom: U('zoom') };
+    rectStep: U('rectStep'), frameStep: U('frameStep'), bt: U('bt'), downStep: U('downStep'), blurDir: U('blurDir'), blurSigma: U('blurSigma'), srcRects: U('srcRects[0]'), srcFeather: U('srcFeather[0]'), subFeather: U('subFeather'), nSrc: U('nSrc'), subRect: U('subRect'), subOn: U('subOn'), grade: U('grade'), zoom: U('zoom') };
 
   // overlay (captions + logo) on a 2D canvas, uploaded as a premultiplied texture
   const overlay = document.createElement('canvas'); overlay.width = W; overlay.height = H;
@@ -141,7 +148,24 @@ function makeCompositor(plan) {
   srcRects.forEach((r, i) => flat.set(r, i * 4));
   // soft edges (owner 2026-12-15): keep equal to recap_engine.feather_px; the server's bottom-right corner box stays hard
   const soft = plan.soft_blur !== false;
-  const featherOf = (hPx) => (soft ? Math.floor(Math.max(6, Math.min(Math.floor(hPx * 0.3), 28)) / 2) * 2 : 0);
+  const featherOf = (hPx) => (soft ? Math.floor(Math.max(8, Math.min(Math.floor(hPx * 0.4), 36)) / 2) * 2 : 0);
+  // strong blur (owner 2026-12-16; keep equal to recap_engine.blur_sigma): sigma = 0.38 x the box's smaller side, 6..40 source px.
+  // Built once per frame on a quarter-size copy (shrink, then horizontal + vertical gaussian), so a wide blur costs little and
+  // leaves no ghost copies of the letters (a single pass with spread-out samples did).
+  const sigmaOf = (r) => Math.max(6, Math.min(Math.min(r[2] * SW, r[3] * SH) * (plan.blur_strength || 0.38), 40));
+  const blurRects = [...srcRects.filter((r) => !(r[0] === 0.75 && r[1] === 0.88 && r[2] === 0.25)), ...(sub ? [sub.rect] : [])];
+  const sigmaQ = Math.max(1, (blurRects.length ? Math.max(...blurRects.map(sigmaOf)) : 12) / 4);
+  const QW = Math.max(2, Math.ceil(SW / 4)), QH = Math.max(2, Math.ceil(SH / 4));
+  const makeBuf = () => {
+    const tex = makeTex();
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, QW, QH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { tex, fb };
+  };
+  const bufA = makeBuf(), bufB = makeBuf();
+  gl.uniform1i(u.bt, 1);   // the blur buffer is read from texture unit 1 (the video and the pass inputs use unit 0)
   const feathers = new Float32Array(16);
   srcRects.forEach((r, i) => { const isCorner = r[0] === 0.75 && r[1] === 0.88 && r[2] === 0.25; const f = isCorner ? 0 : featherOf(r[3] * SH); feathers.set([f / SW, f / SH], i * 2); });
   const subF = sub ? featherOf(sub.rect[3] * SH) : 0;
@@ -179,6 +203,22 @@ function makeCompositor(plan) {
       gl.uniform1i(u.subOn, sub && subOn ? 1 : 0);
       gl.uniform2f(u.pan, ...(plan.pan || [0.5, 0.5]).map((p) => Math.min(Math.max(p, 0), 1)));
       gl.uniform2f(u.rectStep, ...blurStep(rectPx, SW, SH));
+      if (srcRects.length || (sub && subOn)) {   // the strong blur of the whole source, a quarter size: shrink -> horizontal -> vertical
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);   // no feedback loop: bufA is drawn into
+        gl.scissor(0, 0, QW, QH); gl.viewport(0, 0, QW, QH);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, bufA.fb); setMode(5);
+        gl.uniform2f(u.downStep, 4 / SW, 4 / SH);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        setMode(6); gl.uniform1f(u.blurSigma, sigmaQ);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, bufB.fb); gl.bindTexture(gl.TEXTURE_2D, bufA.tex);
+        gl.uniform2f(u.blurDir, 1 / QW, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, bufA.fb); gl.bindTexture(gl.TEXTURE_2D, bufB.tex);
+        gl.uniform2f(u.blurDir, 0, 1 / QH); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, bufA.tex);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, videoTex);
+        gl.scissor(0, 0, W, H); gl.viewport(0, 0, W, H);
+      }
       if (needBg) {
         gl.viewport(0, 0, W, H); setMode(1);
         gl.uniform2f(u.bgScale, ...bgScale); gl.uniform2f(u.bgStep, ...bgStep); gl.uniform2f(u.vis, 1, 1);

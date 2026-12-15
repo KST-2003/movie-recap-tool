@@ -23,7 +23,7 @@ twice = [t for t in [r["written"] for r in words] + [w for w, _ in ex] if sb.spo
 ok(not twice, "converting twice changes nothing more (a line may pass two engines' hooks)")
 
 approved = {r["written"] for r in words if r.get("ok") is True}
-ok(approved == {"ခင်ဗျား", "အစ်မ", "ဆက်တိုက် ပါတော့တယ်", "ဆက်တိုက်ပါတော့တယ်"}, "only rows the owner listened to are approved (ခင်ဗျား, အစ်မ, ဆက်တိုက် ပါတော့တယ်)")
+ok(approved == {"ခင်ဗျား", "အစ်မ", "ဆက်တိုက် ပါတော့တယ်", "ဆက်တိုက်ပါတော့တယ်", "ဘီလူး", "စကိတ်"}, "only rows the owner approved are applied (ခင်ဗျား, အစ်မ, ဆက်တိုက် ပါတော့တယ်, ဘီလူး, စကိတ်)")
 ok(sb.spoken("superman ဟာ ဆက်တိုက် ပါတော့တယ်။") == "superman ဟာ ဆက်၊ တိုက် ပါတော့တယ်။", "'continued fighting' is said ဆက်၊ တိုက် (owner, 2026-12-14, clip B)")
 ok(sb.spoken("superman ဟာ ဆက်တိုက် ထိုးပါတော့တယ်။") == "superman ဟာ ဆက်တိုက် ထိုးပါတော့တယ်။", "'continuously' + a verb is left alone (clip E)")
 ok(sb.spoken("ကျွန်တော် အစ်ကို နှစ်ယောက် တစ်ခါ") == "ကျွန်တော် အစ်ကို နှစ်ယောက် တစ်ခါ", "rows not listened to are NOT applied (Nara says the written forms right)")

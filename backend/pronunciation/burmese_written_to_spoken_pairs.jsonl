@@ -238,3 +238,7 @@
 {"type": "sentence", "category": "meaning_by_context", "written": "superman ဟာ ဆက်တိုက် ပါတော့တယ်။", "spoken": "superman ဟာ ဆက်၊ တိုက် ပါတော့တယ်။", "confidence": "high"}
 {"type": "sentence", "category": "meaning_by_context", "written": "သူ ဆက်တိုက်ပါတော့တယ်။", "spoken": "သူ ဆက်၊ တိုက်ပါတော့တယ်။", "confidence": "high"}
 {"type": "sentence", "category": "no_change", "written": "superman ဟာ ဆက်တိုက် ထိုးပါတော့တယ်။", "spoken": "superman ဟာ ဆက်တိုက် ထိုးပါတော့တယ်။", "confidence": "high"}
+{"type": "word", "category": "reduction", "written": "ဘီလူး", "spoken": "ဘလူး", "confidence": "high", "ok": true, "note": "'ogre': said ဘလူး; owner's instruction 2026-12-16 (not listened to as a clip)"}
+{"type": "word", "category": "loanword", "written": "စကိတ်", "spoken": "စက်ကိတ်", "confidence": "high", "ok": true, "note": "'skate': said fast as စက်ကိတ်; owner's instruction 2026-12-16 (not listened to as a clip)"}
+{"type": "sentence", "category": "reduction", "written": "ဘီလူးကြီးက ရွာထဲကို ဝင်လာတယ်", "spoken": "ဘလူးကြီးက ရွာထဲကို ဝင်လာတယ်", "confidence": "high", "ok": true, "note": "check row for ဘီလူး (2026-12-16)"}
+{"type": "sentence", "category": "loanword", "written": "သူက စကိတ်စီးနေတယ်", "spoken": "သူက စက်ကိတ်စီးနေတယ်", "confidence": "high", "ok": true, "note": "check row for စကိတ် (2026-12-16)"}

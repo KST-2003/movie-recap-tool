@@ -36,6 +36,15 @@ ratio 4, user slider `bg_volume` 0-1.5. Known limit: Demucs `no_vocals` treats s
 ### Videos longer than the limit are cut, not refused (2026-11-12, deployed the same day)
 Product rule (owner): a video is at most **10 minutes**; a longer upload (e.g. 15 min) is accepted and **only its first 10 minutes are used**. `MAX_VIDEO_MINUTES` default is now 10 (`config.py`, `.env.example`, and the droplet's `.env`: was 15, backup `/opt/movie-recap/env.bak-2026-11-12`). `main.create_job`: when the upload is more than 1 s over the limit, `main.keep_first_seconds` cuts the stored file IN PLACE with an ffmpeg stream copy (`-t`, first picture + first sound track only, no re-encode, so it ends on a packet boundary: 12.03 s for a 12 s limit), the new length is what gets charged / reserved / checked against allowances, and `params.trimmed_from` / `trimmed_to` are stored. `pipeline` adds the result notice "This video was X minutes long, so only the first Y minutes were used." (Burmese rule in `i18n.jsx`; not repeated on editor re-renders). If the cut fails the old 413 "Videos can be at most N minutes long." is returned. The whole file is still uploaded first (`MAX_UPLOAD_MB` 1024 and Nginx 1100m are the real upper bound). Device render keeps working: the phone uses its full original file, the plan only covers the first 10 minutes. Test: `test_trim_upload.py`. NOT done / unverified: a hint in the upload form BEFORE uploading ("only the first 10 minutes will be used"), a real 15-minute phone clip (rotation flag after the stream copy, ffmpeg 6.1 on the droplet), cutting in the browser so only 10 minutes are uploaded.
 
+### Stronger blur (owner 2026-12-16, compared with a competitor's frame: "slightly less strong than this")
+The 2026-12-15 soft blur still let the original letters show through. Now `blur_sigma = clamp(0.38 x min(w, h), 6, 40)` px
+(`BLUR_STRENGTH` env, default 0.38; 27 px on a 72 px subtitle line; 0.45 looked like the competitor's flat strip, 0.2 still showed
+letters), the feather is longer (`feather_px = clamp(0.4 h, 8, 36)`), and the server blurs an area 2 sigma wider than shown so the
+fade mixes in the real picture around the box. Phone render: the old single pass could not reach this strength without ghost copies,
+so it now builds a quarter-size copy of the source each frame (shrink, horizontal + vertical gaussian, 33 taps; framebuffers
+`bufA` / `bufB`, modes 5 / 6) and fades it in over the box (`texture2D(bt, ...)`); plan `blur_strength` keeps both equal. Checked:
+a real frame through the phone compositor in headless Chrome matches the server frame. NOT seen on a phone yet.
+
 ### Soft-edged subtitle / watermark blur (owner 2026-12-15, compared with a competitor's screenshot)
 Owner: our blur was a hard rectangle ("huge square block"); the competitor's fades into the picture. Now the AUTO blurs (subtitle band, its smaller
 fitted boxes, detected watermark boxes) have soft edges: the box itself is fully blurred (so no letter edge shows), the blur reaches a feather

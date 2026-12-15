@@ -39,8 +39,9 @@ def contrast(img, x0, y0, x1, y1) -> float:
 
 box = (80, 160, 160, 40)   # x, y, w, h
 F = re_.feather_px(box[3])
-ok(F == 12, f"feather for a 40 px box is 12 px (got {F})")
-ok(re_.feather_px(400) == 28 and re_.feather_px(10) == 6, "feather is kept between 6 and 28 px")
+ok(F == 16, f"feather for a 40 px box is 16 px (got {F})")
+ok(re_.feather_px(400) == 36 and re_.feather_px(10) == 8, "feather is kept between 8 and 36 px")
+ok(abs(re_.blur_sigma(568, 72) - 27.36) < 0.01 and re_.blur_sigma(30, 10) == 6.0 and re_.blur_sigma(900, 300) == 40.0, "strong blur: 0.38 x the smaller side, 6..40 px")
 
 orig = frames("[0:v]null[o]", "o")
 soft = frames(re_._blur_region(box, "0:v", "bs", frame=(W, H)), "bs_o")
