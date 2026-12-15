@@ -93,7 +93,7 @@ so long videos are translated in parallel pieces (a 169 s video took 46 s as one
 `POST /api/jobs/{id}/cancel` sets status `cancelled` (nothing charged). The worker stops at its next step (`check_cancelled` in
 voice/fit loops, `set_job` raises `JobCancelled`); a cancelled queued job is skipped. A call already running at Gemini/ffmpeg finishes
 first. UI: spinner overlay on the preview, editor dimmed + disabled, Cancel button; the old result stays.
-Transcription (2026-12-15, branch feature/speed-quality, NOT deployed): `gemini_dub.dub(check=...)` calls `check_cancelled` every 3 s while
+Transcription (2026-12-15, deployed 2026-12-15, merge 793696e): `gemini_dub.dub(check=...)` calls `check_cancelled` every 3 s while
 the parts run, so Cancel / the hard time limit stop it within seconds (before, it waited for every part: up to 15 min in a Google outage);
 running parts make no new request after that (`Stopped`), queued parts never start. A cancel never falls through to another provider.
 
@@ -191,7 +191,7 @@ Why: 3.8 Flash text was about half of all cost on the live server; Flash-Lite me
 Burmese was close to the approved human text (recap mode). NOT checked with Flash-Lite: Full movie mode (speaker roster, casting request,
 `_prompt_full`) and fit rewrites on a full movie; watch the first full-movie results and the admin Real cost card.
 
-### On-screen subtitles help the transcription (2026-12-15, branch feature/speed-quality, NOT deployed)
+### On-screen subtitles help the transcription (2026-12-15, deployed 2026-12-15, merge 793696e)
 `subtitle_text.py`. When detection finds a subtitle band it can read (Chinese / English; `readable(found["texts"])`), each transcription
 part reads its own span of the band (ffmpeg crop at 2 fps, reader only, no detection; lines merged, a line seen in one frame dropped) while
 Google processes the uploaded audio, and the prompt gets the lines as a reference (`prompt_note`): exact words and names, but every time
@@ -204,7 +204,7 @@ hint, a Burmese line that ends with no mark gets ၊ (Gemini left ~1 in 4 mid-se
 band took ~6 s per part on the Mac with 5 parts at once. **NOT measured on the server**, where the first detection step alone takes a median
 29.5 s (p90 55 s): the band may often miss the 20 s and the reading itself will be slower than on the Mac. Tests: `test_subtitle_text.py`.
 
-### Voice speed in recap: at most 1.4x, never below 1x (owner 2026-12-15, branch feature/speed-quality, NOT deployed)
+### Voice speed in recap: at most 1.4x, never below 1x (owner 2026-12-15, deployed 2026-12-15, merge 793696e)
 Recap voice speed-up cap 1.6x -> **1.4x** (`config.RECAP_MAX_SPEEDUP`, form default, `main.create_job` caps recap, `pipeline` caps the
 timeline so re-renders of older recaps get 1.4 too); full movie stays 1.3x; upload form text "up to 1.4x" (Burmese ၁.၄). The pre-fit counts
 on less speed-up (`fit_stretch`: 1.4 / 0.85 = 1.65x the scene instead of 1.88x), so more long lines get rewritten shorter.
