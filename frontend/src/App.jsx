@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { bgUploadAvailable, cancelBgUpload, cleanLongPartWhenDone, cleanLongParts, clearPendingBgUpload, initBgUploads, rememberLongPart, isNative, nativeDeviceId, pendingBgUpload, removeBgUploadFiles, saveToDevice, saveVideoToPhotos, startBgUpload, waitBgUpload, newUploadId } from './native.js';
+import { followedJobToResume, forgetFollowedJob, rememberFollowedJob } from './followedJob.js';
 import { initLiveActivity, laActive, laEnd, laFollowJob, laStart, laSync, laUpdate, stateFromProgress } from './liveActivity.js';
 import { videoTitle } from './videoTitle.js';
 import { edgeSwipe, runBack } from './backStack.js';
@@ -952,6 +953,30 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     })();
   }, [token]);   // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The page was reloaded while a video was being made (an update installed, or iOS freed the page's memory while the user was in
+  // another app; owner 2026-12-15): follow it again instead of showing an empty form. The picked file is gone with the old page, so a
+  // video meant for this device is drawn by the server instead (finishOnDevice falls back by itself).
+  const resumedFollow = useRef(false);
+  useEffect(() => {
+    if (!token || resumedFollow.current || loading) return;
+    if (bgUploadAvailable() && pendingBgUpload()) return;   // the background-upload resume above takes it
+    const id = followedJobToResume();
+    if (!id) return;
+    resumedFollow.current = true;
+    (async () => {
+      let job;
+      try { ({ data: job } = await axios.get(`${API_BASE}/api/jobs/${id}`)); } catch (e) { return; }
+      if (!job || job.status === 'cancelled' || job.status === 'error') { forgetFollowedJob(id); return; }
+      cancelled.current = false; activeJob.current = '';
+      setLoading(true); setErrorMessage(''); setView('create');
+      setProgress({ pct: job.progress || 0, stage: job.stage || tr('Queued') });
+      let laOutcome = 'done';
+      try { await followJob(id); }
+      catch (e) { laOutcome = e?.offline ? '' : e?.cancelled ? 'cancelled' : 'failed'; showError(e); }
+      finally { if (laActive() && laOutcome) laEnd(laOutcome); setLoading(false); setUpload(null); refreshAccount(); setUsageKey((k) => k + 1); }
+    })();
+  }, [token]);   // eslint-disable-line react-hooks/exhaustive-deps
+
   // Pro Long video: ask the server how to cut it, cut every part on this device, upload them (in the background in the phone app: the
   // app may be closed afterwards; the result then waits in My videos), then follow the parts until the server has joined them.
   const runLongVideo = async (formData) => {
@@ -1346,6 +1371,10 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
 
   // Poll a job until it finishes, then show its result (used for new videos and for editor re-renders).
   const followJob = async (id) => {
+    rememberFollowedJob(id);   // a page reload (OTA, iOS freeing memory) can pick it up again
+    try { await followJobLoop(id); } finally { forgetFollowedJob(id); }
+  };
+  const followJobLoop = async (id) => {
     let job;
     activeJob.current = id;
     laFollowJob(id);

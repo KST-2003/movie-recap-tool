@@ -118,9 +118,33 @@ export async function saveToDevice(url, filename, title) {
 // ---- OTA (over-the-air) web updates: see backend/ota.py and frontend/scripts/publish-ota.mjs ----
 // The plugin checks our server by itself (capacitor.config.json -> CapacitorUpdater.updateUrl) and downloads a new bundle; the app must say it started
 // fine with notifyAppReady(), otherwise the plugin goes back to the previous bundle after appReadyTimeout.
+//
+// WHEN a new bundle starts (owner 2026-12-15: a video being uploaded "disappeared" after 10 s in another app): with autoUpdate
+// "atBackground" the plugin installs a downloaded bundle the moment the app goes to the background, which RELOADS the page, so the
+// chosen video and the progress screen were gone on return. The page now holds every update with a delay that never clears by
+// itself, and installs a waiting bundle itself at start-up, before the user has done anything (otaStartupApply). capacitor.config.json
+// is native (needs a store build to change), so this is done from the web code; builds whose plugin lacks getNextBundle keep the
+// plugin's own behaviour.
+export const OTA_HOLD = [{ kind: 'date', value: '2099-01-01T00:00:00Z' }];
+const OTA_APPLIED_KEY = 'recat.otaApplied';
+
+export async function otaStartupApply(updater, store = globalThis.localStorage, now = Date.now()) {
+  const next = await updater.getNextBundle();   // throws on a plugin without it: the caller then leaves the plugin alone
+  await updater.setMultiDelay({ delayConditions: OTA_HOLD });
+  const cur = (await updater.current())?.bundle;
+  if (!next?.id || next.id === cur?.id || next.id === 'builtin' || next.status === 'error' || next.status === 'downloading') return false;
+  let last = null;
+  try { last = JSON.parse(store?.getItem(OTA_APPLIED_KEY) || 'null'); } catch (e) { /* ignore */ }
+  if (last?.id === next.id && now - last.at < 10 * 60 * 1000) return false;   // tried this one a moment ago: no reload loop
+  try { store?.setItem(OTA_APPLIED_KEY, JSON.stringify({ id: next.id, at: now })); } catch (e) { /* ignore */ }
+  await updater.set({ id: next.id });   // reloads the page into the new bundle (the user has not done anything yet)
+  return true;
+}
+
 export async function initOta() {
   if (!isNative) return;
   try { await CapacitorUpdater.notifyAppReady(); } catch (e) { console.warn('OTA: notifyAppReady failed', e); }
+  try { await otaStartupApply(CapacitorUpdater); } catch (e) { console.warn('OTA: start-up update check skipped', e); }
 }
 
 /** "1.1.0 (build 3) · bundle ota-20261117-1500" for the account box (support: which web bundle runs). null on the website. */

@@ -73,6 +73,18 @@ Only on the owner's explicit go-ahead: it changes what EVERY installed app (iOS 
 5. Verify as a phone: `POST /api/ota/update` with `version_name` = `builtin` and with the previous bundle name must return the new version + checksum; with the new name `no_new_version_available`; download `/api/ota/bundles/<version>.zip` and compare its sha256 with the manifest; unzip it and grep for the change.
 **Roll back:** `cp latest.json.before-<version> latest.json` on the server (the old zip must still be there), or the kill switch: set `"enabled": false` in `latest.json` (apps then keep what they have). A bundle that does not call `notifyAppReady()` within 15 s is dropped by the plugin on its own.
 
+### OTA updates no longer reload the app while it is in the background; a reloaded page follows its video again (owner 2026-12-15)
+Owner: uploading + generating, 10 s in another app, back: the form was empty and the video had to be picked again. Cause (server log):
+the phone had downloaded `ota-202612151431` 3 minutes earlier; `autoUpdate: "atBackground"` installs a downloaded bundle the moment the
+app goes to the background = a page RELOAD (the job itself was fine and kept running on the server). Fix in web code (the config is
+native): `native.otaStartupApply` sets a delay condition that never clears by itself (`date` 2099) on every start, so the plugin never
+installs in the background, and installs a waiting bundle itself (`set`) at start-up, before the user does anything (same bundle not
+retried within 10 min = no loop; a plugin without `getNextBundle` is left alone). So a new bundle now reaches a phone on the
+launch AFTER the one that downloaded it (cold start or any reload), not when it goes to the background. Also `followedJob.js`: the job
+being followed is kept in localStorage (3 h) and `App.jsx` follows it again after any page reload (also iOS freeing the page's memory);
+the picked file is gone, so a device-render video falls back to the server copy. Test: `otaReload.test.js`. **Rollout:** phones on an
+older bundle install THIS bundle the old way (at their next background), one last time. NOT verified on a phone yet.
+
 ### Sign in with Apple + "Contact admin" Telegram link (owner, 2026-12-07, BUILT)
 - **Why Apple:** App Store rule 4.8: an iPhone app that offers Google sign-in must also offer Sign in with Apple (a review can reject build 5+ without it).
 - **Server** `backend/apple_login.py` + `POST /api/auth/apple` (same body / rules / answer as `/api/auth/google`): identity token checked with PyJWT against
