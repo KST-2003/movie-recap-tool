@@ -104,6 +104,7 @@ class SyncOptions:
     allow_speedup: bool = False  # speed up voice (up to max_speedup) before slowing video
     max_speedup: float = 1.15
     min_video_speed: float = 0.7  # slowest the video may play before freezing the last frame
+    min_manual_tempo: float = 0.7  # slowest voice speed the editor may set for a line (recap: 1.0, owner 2026-12-15)
 
 
 @dataclass
@@ -188,7 +189,7 @@ def plan_timeline(segments: list[dict], video_duration: float, opts: SyncOptions
         tempo = 1.0
         manual = segments[i].get("tempo")  # editor override: fixed voice speed for this line
         if manual:
-            tempo = min(max(float(manual), 0.7), 1.6)
+            tempo = min(max(float(manual), opts.min_manual_tempo, 0.7), 1.6)
         elif opts.allow_speedup and dur + BREATH > slot:
             tempo = min(opts.max_speedup, dur / max(slot - BREATH, 0.1))
             tempo = max(tempo, 1.0)
@@ -214,6 +215,25 @@ def plan_timeline(segments: list[dict], video_duration: float, opts: SyncOptions
         sc.out_start = t
         t += sc.out_len
     return scenes
+
+
+MAX_PICTURE_SPEEDUP = float(os.getenv("MAX_PICTURE_SPEEDUP", "1.25"))   # fit_picture may play the picture at most this much faster
+
+
+def fit_picture(sc: Scene, audio_len: float, min_video_speed: float = 0.7) -> Scene:
+    """Re-plan ONE scene's picture for a voice of `audio_len` seconds (after the tempo), keeping the voice as it is: the picture plays
+    slower (down to min_video_speed, then freezes) when the voice is longer, FASTER (up to MAX_PICTURE_SPEEDUP) when it is shorter.
+    Used when a voice must not be slowed down to fill its scene (owner 2026-12-15). out_start of the later scenes is the caller's job."""
+    slot = max(sc.src_end - sc.src_start, MIN_SCENE)
+    need = audio_len + BREATH
+    speed = min(max(slot / need, min_video_speed), MAX_PICTURE_SPEEDUP)
+    new_len = slot / speed
+    freeze = max(0.0, need - new_len)
+    sc.audio_len, sc.video_speed, sc.freeze, sc.out_len = audio_len, speed, freeze, new_len + freeze
+    sc.action = ("faster picture" if speed > 1.0 else "natural" if need <= slot else ("slow" if freeze == 0 else "slow+freeze"))
+    if sc.tempo > 1.0 or sc.native_tempo > 1.0:
+        sc.action += "+speedup"
+    return sc
 
 
 # ---------- captions ----------

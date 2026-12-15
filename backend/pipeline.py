@@ -28,11 +28,14 @@ import gemini_tts
 import local_dub
 import storage
 from common import audio_ext, dub_provider, media_duration, tts_provider
+# Transcription parts wait at most this long (from the start of transcription) for the subtitle band, to read the burned-in subtitles
+# as a reference for the words (subtitle_text.py; owner 2026-12-15: about 20 s at most). 0 = never use them.
+SUBTITLE_HINT_WAIT = float(os.getenv("SUBTITLE_HINT_WAIT", "20"))
 ALWAYS_SUBTITLE_SHARE = float(os.getenv("ALWAYS_SUBTITLE_SHARE", "0.9"))   # subtitle in >= this share of sampled frames = blur the band all the time (no window scan)
 FULL_MODE_BACKGROUND = os.getenv("FULL_MODE_BACKGROUND", "separate")   # full-movie original sound: separate (Demucs, slow, CPU heavy) | original (whole track lowered, fast) | off
 import bg_music
 from audio_tools import cleanup_separation, make_soft_tone, mix_music, separate_background
-from config import LOGOS_DIR, OUTPUT_DIR, UPLOAD_DIR
+from config import LOGOS_DIR, OUTPUT_DIR, RECAP_MAX_SPEEDUP, UPLOAD_DIR
 import joblog
 import usage
 import db
@@ -40,9 +43,10 @@ from db import Job, Session, update_job
 import fit_text
 from fit_text import available as fit_available
 from scene_cuts import detect_cuts
-from recap_engine import (BREATH, burmese_font_available, caption_style, _render_single, render_audio, device_plan, caption_cues, EffectOptions, SyncOptions, has_audio, plan_source_timing, plan_timeline, probe_video,
+from recap_engine import (BREATH, fit_picture, burmese_font_available, caption_style, _render_single, render_audio, device_plan, caption_cues, EffectOptions, SyncOptions, has_audio, plan_source_timing, plan_timeline, probe_video,
                           render, write_srt)
 from subtitle_detect import detect_text_regions, sizes_to_pixels, subtitle_scan, to_pixels
+import subtitle_text
 
 
 class ElevenLabsRateLimited(RuntimeError):
@@ -543,7 +547,8 @@ CUTS_WAIT_SECONDS = float(os.getenv("CUTS_WAIT_SECONDS", "15"))      # transcrip
 CUTS_FINAL_WAIT = float(os.getenv("CUTS_FINAL_WAIT_SECONDS", "120"))  # ...and the final snapping at most this long
 
 
-def native_speed(segments: list[dict], scenes: list, job_id: str, temp_paths: list[str], reserve: float = 0.0):
+def native_speed(segments: list[dict], scenes: list, job_id: str, temp_paths: list[str], reserve: float = 0.0,
+                 min_video_speed: float = 0.7):
     """Nara videos: a line the timeline speeds up (or the editor slows down) is voiced again AT that speed (fewer frames per phoneme:
     the pitch stays natural, unlike ffmpeg's atempo). The new clip is used for the render only (`render_audio_path`); the project
     keeps the normal clip and length (editor, cache). What the engine cannot reach (about 1.35-1.5x) is left to atempo (sc.tempo =
@@ -579,7 +584,7 @@ def native_speed(segments: list[dict], scenes: list, job_id: str, temp_paths: li
         return
     with ThreadPoolExecutor(max_workers=max(int(os.getenv("NARA_MAX_PARALLEL", "1")), 1)) as pool:
         durs = list(pool.map(one, todo))
-    n = 0
+    n = retimed = 0
     for (sc, sg, path), dur in zip(todo, durs):
         if dur is None:
             continue
@@ -587,12 +592,24 @@ def native_speed(segments: list[dict], scenes: list, job_id: str, temp_paths: li
         want = sc.audio_len   # what the timeline planned for this line
         sg["render_audio_path"] = path
         sc.native_tempo = sc.tempo
-        sc.tempo = min(max(dur / want, 0.5), 2.0) if want > 0 else 1.0   # the rest (1.0 when the engine reached the speed)
-        if abs(sc.tempo - 1.0) < 0.01:
+        rest = dur / want if want > 0 else 1.0   # what atempo still has to do (1.0 when the engine reached the speed)
+        if rest < 0.99:
+            # the engine voiced it FASTER than planned: the voice is never slowed back down (owner 2026-12-15: no voice under 1x);
+            # the picture is fitted to the shorter voice instead (less slow-motion / freeze, or sped up a little)
             sc.tempo = 1.0
+            fit_picture(sc, dur, min_video_speed)
+            retimed += 1
+        else:
+            sc.tempo = min(rest, 2.0) if rest >= 1.01 else 1.0
         n += 1
+    if retimed:   # some scenes got shorter: move every scene after them
+        out = 0.0
+        for sc in scenes:
+            sc.out_start = out
+            out += sc.out_len
     if n:
-        print(f"  nara: {n} line(s) voiced again at their timeline speed in {time.time() - t:.0f}s", flush=True)
+        print(f"  nara: {n} line(s) voiced again at their timeline speed in {time.time() - t:.0f}s"
+              + (f"; {retimed} came out shorter, so their picture was fitted to them" if retimed else ""), flush=True)
 
 
 def _voice_engine(p) -> str:
@@ -850,6 +867,8 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
         edit = p.get("edit")  # set when the user edited a finished job in the editor: reuse its transcript + detection
         cuts_pool = cuts_future = None
         detect_future = None   # subtitle detection, running alongside transcription (joined before the render)
+        band_ready = threading.Event()   # set once detect_text_regions has answered (or failed): the transcription may read the band
+        band_box: dict = {}
         if not edit:  # scene cuts run alongside subtitle detection; they steer the transcript's segment boundaries
             cuts_pool = ThreadPoolExecutor(max_workers=1)
             cuts_future = cuts_pool.submit(detect_cuts, video_path)
@@ -879,7 +898,11 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
 
             def _detect_into(fx_kwargs: dict) -> None:
                 try:
-                    found = detect_text_regions(video_path, video_duration)
+                    try:
+                        found = detect_text_regions(video_path, video_duration)
+                        band_box["found"] = found
+                    finally:
+                        band_ready.set()
                     if found["subtitle"]:
                         fx_kwargs["subtitle_rect"] = to_pixels(found["subtitle"], info["width"], info["height"])
                         if found.get("line_height"):   # our captions: only slightly bigger than the original ones
@@ -994,11 +1017,35 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
                 raise RuntimeError("The edited project has no lines.")
         with pipeline_stage("Transcribe + Translate"):
             primary = dub_provider()
+            hint_until = time.monotonic() + SUBTITLE_HINT_WAIT
+            hint_said: set = set()
+
+            def subtitle_hint(start: float, end: float) -> str:
+                """The burned-in subtitles between start and end, as a prompt note (subtitle_text.py), or "" (no band yet / none / not
+                Chinese or English). Waits for the band at most until SUBTITLE_HINT_WAIT seconds after transcription started."""
+                if not band_ready.wait(timeout=max(0.0, hint_until - time.monotonic())):
+                    if "late" not in hint_said:
+                        hint_said.add("late")
+                        print(f"  subtitle band not ready {SUBTITLE_HINT_WAIT:.0f}s into transcription: parts go without the subtitle text", flush=True)
+                    return ""
+                found = band_box.get("found") or {}
+                if not found.get("subtitle") or not subtitle_text.readable(found.get("texts")):
+                    if found.get("subtitle") and "unreadable" not in hint_said:
+                        hint_said.add("unreadable")
+                        print("  subtitle band is not Chinese / English: transcribing from the audio only", flush=True)
+                    return ""
+                t = time.time()
+                lines = subtitle_text.read_band(video_path, found["subtitle"], start, end)
+                print(f"  subtitle text {start:.0f}-{end:.0f}s: {len(lines)} lines read in {time.time() - t:.1f}s", flush=True)
+                return subtitle_text.prompt_note(lines, start)
+
+            hint = subtitle_hint if (SUBTITLE_HINT_WAIT > 0 and detect_future is not None) else None
             runners = {
                 "local": lambda: local_dub.dub(video_path, p["target_language"]),
                 "elevenlabs": lambda: elevenlabs_dub(video_path, p["target_language"]),
                 "gemini": lambda: gemini_dub.dub(video_path, p["target_language"], retries=3, scene_cuts=cuts_wanted or scene_cut_times,
-                                                 skipped=skipped_parts, max_seconds=video_duration + 2.0),
+                                                 skipped=skipped_parts, max_seconds=video_duration + 2.0,
+                                                 check=lambda: check_cancelled(job_id), hint=hint),
             }
             # Standard voices (Moe Moe / Ko Ko, Nara) are chosen by GENDER only: the whole-film "who speaks" pass (one request over the
             # whole audio BEFORE the parts, 1-2 min on a 10-min film) buys nothing there, so per-part labels merged afterwards are used
@@ -1007,7 +1054,8 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
             if mode == "full":
                 runners["gemini"] = lambda: gemini_dub.dub(video_path, p["target_language"], retries=3,
                                                            scene_cuts=cuts_wanted or scene_cut_times, mode="full", skipped=skipped_parts,
-                                                           max_seconds=video_duration + 2.0, speaker_mode=speaker_mode)
+                                                           max_seconds=video_duration + 2.0, speaker_mode=speaker_mode,
+                                                           check=lambda: check_cancelled(job_id), hint=hint)
                 primary = "gemini"   # only the Gemini path knows speakers, emotions and the natural-Burmese rules
             order = [primary] + [n for n in ("elevenlabs", "gemini", "local") if n != primary]  # local last: slow, weakest Burmese
             if os.getenv("DUB_FALLBACK", "").lower() not in ("1", "true"):
@@ -1020,6 +1068,8 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
                 try:
                     detected_source_language, segments = runners[name]()
                     break
+                except (JobCancelled, JobTooSlow):   # Cancel / time limit: never try another provider
+                    raise
                 except Exception as exc:
                     if i == len(order) - 1:
                         raise
@@ -1200,14 +1250,16 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
             video_duration,
             SyncOptions(
                 allow_speedup=p["allow_voice_speedup"],
-                max_speedup=min(max(p["max_voice_speedup"], 1.0), MAX_SPEEDUP_CAP),
+                max_speedup=min(max(p["max_voice_speedup"], 1.0), MAX_SPEEDUP_CAP, RECAP_MAX_SPEEDUP if mode == "recap" else MAX_SPEEDUP_CAP),
                 min_video_speed=min(max(p["min_video_speed"], 0.5), 1.0),
+                min_manual_tempo=1.0 if mode == "recap" else 0.7,   # recap: the editor never slows a voice below 1x (owner 2026-12-15)
             ),
         )
         if dub and nara_tts.is_engine(chooser) and NARA_NATIVE_SPEED:
             set_job(job_id, stage="Adjusting voice speed", progress=69)
             with pipeline_stage("Nara native speed"):
-                native_speed(segments, scenes, job_id, temp_paths, reserve=render_reserve)
+                native_speed(segments, scenes, job_id, temp_paths, reserve=render_reserve,
+                             min_video_speed=min(max(p["min_video_speed"], 0.5), 1.0))
         for scene in scenes:
             if scene.audio_index is not None:
                 print(f"  src {scene.src_start:.2f}-{scene.src_end:.2f}s -> out {scene.out_start:.2f}s "

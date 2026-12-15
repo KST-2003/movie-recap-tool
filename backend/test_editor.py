@@ -90,7 +90,7 @@ job2 = wait(r.json()["job_id"])
 assert job2["status"] == "done", job2.get("error")
 assert len(calls) - first_calls == 1, f"only the edited line may be re-voiced, got {calls[first_calls:]}"
 p2 = job2["result"]["project"]
-assert len(p2["segments"]) == 3 and p2["segments"][2]["tempo"] == 0.9 and abs(p2["segments"][2]["applied_tempo"] - 0.9) < 0.01
+assert len(p2["segments"]) == 3 and p2["segments"][2]["tempo"] == 0.9 and abs(p2["segments"][2]["applied_tempo"] - 1.0) < 0.01   # recap: never below 1x (owner 2026-12-15)
 print("edit job output:", job2["result"]["output_duration"], "s; voice requests for edit:", len(calls) - first_calls)
 
 # 3b. script fitting: too-long line is shortened, too-short line is lengthened (LLM calls faked), voice speed untouched

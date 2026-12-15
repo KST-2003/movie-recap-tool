@@ -93,6 +93,9 @@ so long videos are translated in parallel pieces (a 169 s video took 46 s as one
 `POST /api/jobs/{id}/cancel` sets status `cancelled` (nothing charged). The worker stops at its next step (`check_cancelled` in
 voice/fit loops, `set_job` raises `JobCancelled`); a cancelled queued job is skipped. A call already running at Gemini/ffmpeg finishes
 first. UI: spinner overlay on the preview, editor dimmed + disabled, Cancel button; the old result stays.
+Transcription (2026-12-15, branch feature/speed-quality, NOT deployed): `gemini_dub.dub(check=...)` calls `check_cancelled` every 3 s while
+the parts run, so Cancel / the hard time limit stop it within seconds (before, it waited for every part: up to 15 min in a Google outage);
+running parts make no new request after that (`Stopped`), queued parts never start. A cancel never falls through to another provider.
 
 ### Queue wait
 Queued jobs report `queue_position` and `eta_seconds` = (jobs ahead - free workers + 1) x average recent run time / `QUEUE_WORKERS`
@@ -172,6 +175,10 @@ up to 3 min) moves on at once, a busy model is skipped by the other parallel req
 refuses `thinking_budget=0` (Pro; 3.5 Flash-Lite answers it with a bare 400) is asked again without it; all failed = wait 15 s / 30 s and go round
 again (3 rounds). Empty answers (= content refused) stop after 2 models so the old "split the audio in halves" step takes over. Our own bugs
 (KeyError...) fail at once. The log says `answered by <model>` when a backup was used; the job's cost shows that model.
+**2026-12-15 (branch feature/speed-quality, NOT deployed):** a request that is retrying a model moves to the next model at once when ANOTHER
+request already gave up on it (cooling), as long as some other model is not cooling. Why: the live journal's slow transcriptions (300-938 s,
+2026-12-02 to 12-11) were all 503 / 504 spells, not hangs; on 12-11 each of 12 parts spent ~2 min on the busy Flash-Lite one after the other.
+When EVERY model is cooling the old retries stay, so an outage does not fail videos sooner. Test: `test_transcribe_guard.py`.
 **Measured 2026-12-02 (30 s Thai sample):** 3.8 / 3.7 / 3.6 / 3.5 Flash were ALL busy (503) at the same moment for 20+ minutes, so a busy spell
 can hit the whole Flash family; the full chain gave the video in 73 s via 3.1 Flash-Lite. `gemini-2.5-flash` is closed to our key (404). Burmese
 vs the approved human text: 3.1 Pro closest (but 149 s for 30 s of audio, $2 / $12 per 1M), 3.1 Flash-Lite very close and fast (11 s, cheaper
@@ -183,3 +190,25 @@ Open: a whole film answered by different models in different parts may vary a li
 Why: 3.8 Flash text was about half of all cost on the live server; Flash-Lite measured 0.09 THB per video minute on the 8.4-min recap and its
 Burmese was close to the approved human text (recap mode). NOT checked with Flash-Lite: Full movie mode (speaker roster, casting request,
 `_prompt_full`) and fit rewrites on a full movie; watch the first full-movie results and the admin Real cost card.
+
+### On-screen subtitles help the transcription (2026-12-15, branch feature/speed-quality, NOT deployed)
+`subtitle_text.py`. When detection finds a subtitle band it can read (Chinese / English; `readable(found["texts"])`), each transcription
+part reads its own span of the band (ffmpeg crop at 2 fps, reader only, no detection; lines merged, a line seen in one frame dropped) while
+Google processes the uploaded audio, and the prompt gets the lines as a reference (`prompt_note`): exact words and names, but every time
+still from the audio. Detection hands over its band as soon as `detect_text_regions` answers (`band_ready`); a part waits for it at most
+until `SUBTITLE_HINT_WAIT` (20 s, owner) after transcription started, then goes without (0 = off). Burmese / Thai bands: no hint. With the
+hint, a Burmese line that ends with no mark gets ၊ (Gemini left ~1 in 4 mid-sentence lines bare with the unpunctuated subtitles).
+**Measured on clip A (3:46, Chinese subtitles, real Gemini, Mac):** source text vs the OCR transcript 4.7% characters different without,
+1.8-2.0% with; the known mishearings fixed (渔船 "fishing boat" no longer 愚蠢 "stupid", the name 阿耀 right). 137 lines instead of 87
+(1.5 s median instead of 2.1 s, same seconds covered and same characters per second). Transcription 21-23 s instead of ~15 s: reading the
+band took ~6 s per part on the Mac with 5 parts at once. **NOT measured on the server**, where the first detection step alone takes a median
+29.5 s (p90 55 s): the band may often miss the 20 s and the reading itself will be slower than on the Mac. Tests: `test_subtitle_text.py`.
+
+### Voice speed in recap: at most 1.4x, never below 1x (owner 2026-12-15, branch feature/speed-quality, NOT deployed)
+Recap voice speed-up cap 1.6x -> **1.4x** (`config.RECAP_MAX_SPEEDUP`, form default, `main.create_job` caps recap, `pipeline` caps the
+timeline so re-renders of older recaps get 1.4 too); full movie stays 1.3x; upload form text "up to 1.4x" (Burmese ၁.၄). The pre-fit counts
+on less speed-up (`fit_stretch`: 1.4 / 0.85 = 1.65x the scene instead of 1.88x), so more long lines get rewritten shorter.
+**No automatic slow-down of a voice:** the timeline never slowed one, but the Nara re-voicing step (`native_speed`) did, when a line
+voiced at its speed came out SHORTER than planned (atempo < 1 = a dragging voice). Now the voice stays at 1x and the picture is fitted to it
+(`recap_engine.fit_picture`: less slow-motion / freeze first, then up to `MAX_PICTURE_SPEEDUP` 1.25x faster); later scenes move up.
+The editor's fixed line speed also stops at 1x in recap (owner, same day): the 0.8x / 0.9x buttons are hidden in recap projects (`Editor.jsx`, shown when the project has speakers = full movie) and `SyncOptions.min_manual_tempo` = 1.0 for recap plays an older saved 0.8 / 0.9 at 1x; full movie keeps them. Tests: `test_no_voice_slowdown.py`, `test_editor.py`.

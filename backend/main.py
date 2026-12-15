@@ -1,6 +1,6 @@
 import json
 import shutil
-from config import (ALLOW_SIGNUP, FREE_SIGNUP, FULL_MODE_MAX_SPEEDUP, CORS_ORIGINS, DEFAULT_DAILY_MINUTES, FREE_RERENDERS, RERENDER_PERCENT,
+from config import (ALLOW_SIGNUP, FREE_SIGNUP, FULL_MODE_MAX_SPEEDUP, RECAP_MAX_SPEEDUP, CORS_ORIGINS, DEFAULT_DAILY_MINUTES, FREE_RERENDERS, RERENDER_PERCENT,
                     LOGOS_DIR, LINK_MAX_MB, MAX_ACTIVE_JOBS_PER_USER, MAX_UPLOAD_MB, MAX_VIDEO_MINUTES,
                     OUTPUT_DIR, SIGNED_URL_SECONDS, UPLOAD_DIR)
 
@@ -1020,7 +1020,7 @@ def create_job(
     target_language: str = Form("my"),
     # sync policy
     allow_voice_speedup: bool = Form(True),
-    max_voice_speedup: float = Form(1.6),   # was 1.35: a real test (2026-11-19) heard Azure back at 0.99 even at 1.7x; cutting meaning to avoid speed-up was the worse trade
+    max_voice_speedup: float = Form(1.4),   # recap cap 1.4 (owner 2026-12-15, was 1.6);   # was 1.35: a real test (2026-11-19) heard Azure back at 0.99 even at 1.7x; cutting meaning to avoid speed-up was the worse trade
     min_video_speed: float = Form(0.85),
     fit_translation: bool = Form(True),
     keep_background: bool = Form(False),
@@ -1121,6 +1121,8 @@ def create_job(
         _refuse_if_voice_limit()
     if mode == "full":   # dialogue must sound natural: longer lines are rewritten shorter instead of read very fast
         max_voice_speedup = min(max_voice_speedup, FULL_MODE_MAX_SPEEDUP)
+    elif mode == "recap":   # owner 2026-12-15: narration at most 1.4x (was 1.6)
+        max_voice_speedup = min(max_voice_speedup, RECAP_MAX_SPEEDUP)
     if voxcpm_tts.is_clone(voice_type) and output == "dub":   # the user's own voice (voice_clones.py)
         voice_clones.usable(user, voice_type)
         if not voxcpm_tts.enabled():

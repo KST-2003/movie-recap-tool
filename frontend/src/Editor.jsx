@@ -6,6 +6,7 @@ import { DEFAULT_CAPTION_STYLE } from './captionFonts.js';
 import CaptionStyleControls from './CaptionStyleControls.jsx';
 
 const TEMPOS = [null, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5];
+const RECAP_TEMPOS = TEMPOS.filter((t) => t == null || t >= 1);   // recap: a voice is never slowed below 1x (owner 2026-12-15)
 const DEFAULT_MODEL = { a: 0.16, b: 0.7 };
 
 // Same formula as backend/duration_model.py: seconds a voice needs for a line, predicted without calling the TTS.
@@ -516,7 +517,7 @@ export default function Editor({ project, videoRef, busy, onApply, finish = null
             {sel.source_text && <p className="text-[11px] text-ink-faint mt-1">{tr('Original: {text}', { text: sel.source_text })}</p>}
             <div className="flex flex-wrap items-center gap-1.5 mt-2 text-xs">
               {!subsOnly && <span className="text-ink-soft mr-1">{tr('Voice speed')}</span>}
-              {!subsOnly && TEMPOS.map((t) => (
+              {!subsOnly && (speakerIds.length ? TEMPOS : RECAP_TEMPOS).map((t) => (
                 <button
                   key={t ?? 'auto'} type="button" onClick={() => patch(sel.key, { tempo: t })}
                   className={`px-2 py-1 rounded-full ${sel.tempo === t ? 'bg-violet-500 text-white' : 'bg-violet-100 text-ink-soft'}`}
