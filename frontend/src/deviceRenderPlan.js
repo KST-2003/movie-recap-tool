@@ -18,6 +18,7 @@ uniform int rot; uniform int flip;
 uniform vec2 bgScale; uniform vec2 vis; uniform vec2 pan;
 uniform vec2 bgStep; uniform vec2 rectStep; uniform vec2 frameStep;
 uniform vec4 srcRects[8]; uniform int nSrc; uniform vec4 subRect; uniform int subOn;
+uniform vec2 srcFeather[8]; uniform vec2 subFeather;   // soft edge reach outside each box (fractions of the source), 0 = hard edge
 uniform vec3 grade;          // brightness, contrast, saturation
 vec4 fetch(vec2 d) {
   vec2 s = d;
@@ -30,6 +31,21 @@ vec4 blurAt(vec2 d, vec2 st) {
   return a / 25.;
 }
 bool inRect(vec2 d, vec4 r) { return d.x >= r.x && d.x <= r.x + r.z && d.y >= r.y && d.y <= r.y + r.w; }
+// 1 inside the box, fading to 0 over f outside it, rounded at the corners (same shape as recap_engine._soft_mask)
+float cover(vec2 d, vec4 r, vec2 f) {
+  if (f.x <= 0. || f.y <= 0.) return inRect(d, r) ? 1. : 0.;
+  vec2 o = max(max(r.xy - d, d - (r.xy + r.zw)), 0.) / f;
+  return 1. - smoothstep(0., 1., length(o));
+}
+// smoother blur for the boxes: 7 x 7 gaussian-weighted samples (the 5 x 5 box average left streaks and letter ghosts)
+vec4 softBlurAt(vec2 d, vec2 st) {
+  vec4 a = vec4(0.); float n = 0.;
+  for (int i = -3; i <= 3; i++) for (int j = -3; j <= 3; j++) {
+    float w = exp(-float(i * i + j * j) / 4.5);
+    a += w * fetch(clamp(d + vec2(float(i), float(j)) * st * 0.5, 0., 1.)); n += w;
+  }
+  return a / n;
+}
 void main() {
   if (mode == 3) { gl_FragColor = texture2D(t, uv); return; }
   if (mode == 4) { vec2 p = vec2(uv.x, 1. - uv.y); gl_FragColor = vec4(texture2D(t, 0.5 + (p - 0.5) / zoom).rgb, 1.); return; }
@@ -44,10 +60,10 @@ void main() {
   if (mode == 1) c = blurAt(d, bgStep);
   else {
     c = fetch(d);
-    bool inb = false;
-    for (int k = 0; k < 8; k++) { if (k < nSrc && inRect(d, srcRects[k])) inb = true; }
-    if (subOn == 1 && inRect(d, subRect)) inb = true;
-    if (inb) c = blurAt(d, rectStep);
+    float wb = 0.;
+    for (int k = 0; k < 8; k++) { if (k < nSrc) wb = max(wb, cover(d, srcRects[k], srcFeather[k])); }
+    if (subOn == 1) wb = max(wb, cover(d, subRect, subFeather));
+    if (wb > 0.) c = mix(c, softBlurAt(d, rectStep), wb);
   }
   vec3 rgb = c.rgb + grade.x;
   rgb = (rgb - 0.5) * grade.y + 0.5;
@@ -97,7 +113,7 @@ function makeCompositor(plan) {
   const videoTex = makeTex(), overlayTex = makeTex(), frameTex = makeTex();
   const U = (n) => gl.getUniformLocation(prog, n);
   const u = { mode: U('mode'), rot: U('rot'), flip: U('flip'), bgScale: U('bgScale'), vis: U('vis'), pan: U('pan'), bgStep: U('bgStep'),
-    rectStep: U('rectStep'), frameStep: U('frameStep'), srcRects: U('srcRects[0]'), nSrc: U('nSrc'), subRect: U('subRect'), subOn: U('subOn'), grade: U('grade'), zoom: U('zoom') };
+    rectStep: U('rectStep'), frameStep: U('frameStep'), srcRects: U('srcRects[0]'), srcFeather: U('srcFeather[0]'), subFeather: U('subFeather'), nSrc: U('nSrc'), subRect: U('subRect'), subOn: U('subOn'), grade: U('grade'), zoom: U('zoom') };
 
   // overlay (captions + logo) on a 2D canvas, uploaded as a premultiplied texture
   const overlay = document.createElement('canvas'); overlay.width = W; overlay.height = H;
@@ -123,6 +139,12 @@ function makeCompositor(plan) {
   const srcRects = (plan.blur_rects || []).slice(0, 8);
   const flat = new Float32Array(32);
   srcRects.forEach((r, i) => flat.set(r, i * 4));
+  // soft edges (owner 2026-12-15): keep equal to recap_engine.feather_px; the server's bottom-right corner box stays hard
+  const soft = plan.soft_blur !== false;
+  const featherOf = (hPx) => (soft ? Math.floor(Math.max(6, Math.min(Math.floor(hPx * 0.3), 28)) / 2) * 2 : 0);
+  const feathers = new Float32Array(16);
+  srcRects.forEach((r, i) => { const isCorner = r[0] === 0.75 && r[1] === 0.88 && r[2] === 0.25; const f = isCorner ? 0 : featherOf(r[3] * SH); feathers.set([f / SW, f / SH], i * 2); });
+  const subF = sub ? featherOf(sub.rect[3] * SH) : 0;
   const radius = (r) => Math.max(1, Math.min(Math.min(r[2] * SW, r[3] * SH) / 4, 30));
   const rectPx = Math.max(6, ...[...srcRects, ...(sub ? [sub.rect] : [])].map(radius));
   const manualAll = (plan.manual_blurs || []).slice(0, 6), manualTimed = plan.manual_timed || [];
@@ -152,7 +174,7 @@ function makeCompositor(plan) {
       gl.scissor(0, 0, W, H);
       gl.uniform1i(u.rot, rot); gl.uniform1i(u.flip, plan.flip_h ? 1 : 0);
       gl.uniform3f(u.grade, hasGrade ? grade.brightness || 0 : 0, hasGrade ? grade.contrast ?? 1 : 1, hasGrade ? grade.saturation ?? 1 : 1);
-      gl.uniform4fv(u.srcRects, flat); gl.uniform1i(u.nSrc, srcRects.length);
+      gl.uniform4fv(u.srcRects, flat); gl.uniform2fv(u.srcFeather, feathers); gl.uniform2f(u.subFeather, subF / SW, subF / SH); gl.uniform1i(u.nSrc, srcRects.length);
       if (sub) gl.uniform4f(u.subRect, ...(subRect || sub.rect));
       gl.uniform1i(u.subOn, sub && subOn ? 1 : 0);
       gl.uniform2f(u.pan, ...(plan.pan || [0.5, 0.5]).map((p) => Math.min(Math.max(p, 0), 1)));

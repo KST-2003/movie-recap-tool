@@ -662,16 +662,49 @@ def filter_script_args(path: str) -> list:
     return ["-/filter_complex", path] if ffmpeg_major() >= 7 else ["-filter_complex_script", path]
 
 
-def _blur_region(rect, src: str, name: str, windows: list | None = None) -> str:
-    """Blur `rect`; with `windows` [(a, b)] only while the stream time t is inside one of them."""
+def _blur_region(rect, src: str, name: str, windows: list | None = None, frame: tuple | None = None) -> str:
+    """Blur `rect`; with `windows` [(a, b)] only while the stream time t is inside one of them. With `frame` (W, H) the
+    blur has soft edges (owner 2026-12-15, see _soft_box); without it the old hard-edged box (hand-drawn boxes)."""
+    if frame:
+        return _blur_pieces([(tuple(rect), windows)], src, name, frame)
     x, y, w, h = rect
     r = max(1, min(int(min(w, h) / 4) - 1, 30))  # chroma planes are half size
-    enable = ""
-    if windows is not None:
-        enable = ":enable='" + ("+".join(f"between(t,{a:.2f},{b:.2f})" for a, b in windows) or "0") + "'"
     return (f"[{src}]split=2[{name}_m][{name}_s];"
             f"[{name}_s]crop={w}:{h}:{x}:{y},boxblur={r}:2[{name}_b];"
-            f"[{name}_m][{name}_b]overlay={x}:{y}{enable}[{name}_o]")
+            f"[{name}_m][{name}_b]overlay={x}:{y}{_enable(windows)}[{name}_o]")
+
+
+def _enable(windows) -> str:
+    return "" if windows is None else ":enable='" + ("+".join(f"between(t,{a:.2f},{b:.2f})" for a, b in windows) or "0") + "'"
+
+
+SOFT_BLUR = os.getenv("SOFT_BLUR", "1") != "0"   # 0 = the old hard-edged boxes
+
+
+def feather_px(h: int) -> int:
+    """How far the soft edge reaches OUTSIDE the box, in pixels (even). Keep equal to deviceRenderPlan.js featherOf."""
+    return max(6, min(int(h * 0.3), 28)) // 2 * 2
+
+
+def blur_sigma(w: int, h: int) -> float:
+    return max(3.0, min(min(w, h) / 5.0, 20.0))
+
+
+def _soft_box(x: int, y: int, w: int, h: int, F: int, W: int, H: int):
+    """The box grown by the feather F on every side, kept inside the W x H frame (even numbers). Returns (x0, y0, x1, y1)."""
+    x0, y0 = max(0, x - F) // 2 * 2, max(0, y - F) // 2 * 2
+    x1, y1 = min(W, x + w + F) // 2 * 2, min(H, y + h + F) // 2 * 2
+    return x0, y0, x1, y1
+
+
+def _soft_mask(x: int, y: int, w: int, h: int, F: int, box, label: str) -> str:
+    """A one-frame grey mask for the grown box: white over the box itself (fully blurred there, so no letter edge shows),
+    fading to black over F pixels outside it, with rounded corners. alphamerge repeats its last frame for the whole video."""
+    PW, PH = w + 2 * F, h + 2 * F
+    x0, y0, x1, y1 = box
+    return (f"color=c=white:s={w + F}x{h + F}:r=1:d=1,format=gray,"
+            f"pad={PW}:{PH}:{F // 2}:{F // 2}:color=black,gblur=sigma={F / 5:.2f},"
+            f"crop={x1 - x0}:{y1 - y0}:{x0 - (x - F)}:{y0 - (y - F)}[{label}]")
 
 
 _ALWAYS = [(0.0, 1e6)]
@@ -731,21 +764,42 @@ def subtitle_blur_pieces(fx, src_offset: float = 0.0) -> list:
     return pieces
 
 
-def _blur_pieces(pieces: list, src: str, name: str) -> str:
+def _blur_pieces(pieces: list, src: str, name: str, frame: tuple | None = None) -> str:
     """Blur the band (pieces[0][0]) ONCE, then show each piece's part of it only inside that piece's windows. One blur
-    however many box sizes: the extra sizes cost a crop + overlay each, not another blur."""
-    if len(pieces) == 1:
-        return _blur_region(pieces[0][0], src, name, pieces[0][1])
+    however many box sizes: the extra sizes cost a crop + overlay each, not another blur. With `frame` (W, H) and SOFT_BLUR
+    each piece has soft edges: the blur reaches a feather past the box and fades out there (owner 2026-12-15: the hard
+    rectangle looked like a block stuck on the video)."""
     X, Y, W, H = pieces[0][0]
-    r = max(1, min(int(min(W, H) / 4) - 1, 30))
     n = len(pieces)
-    en = lambda wins: "" if wins is None else ":enable='" + ("+".join(f"between(t,{a:.2f},{b:.2f})" for a, b in wins) or "0") + "'"
-    g = [f"[{src}]split=2[{name}_m][{name}_s]", f"[{name}_s]crop={W}:{H}:{X}:{Y},boxblur={r}:2,split={n}" + "".join(f"[{name}_b{i}]" for i in range(n))]
+    if not (frame and SOFT_BLUR):
+        if n == 1:
+            return _blur_region(pieces[0][0], src, name, pieces[0][1])
+        r = max(1, min(int(min(W, H) / 4) - 1, 30))
+        g = [f"[{src}]split=2[{name}_m][{name}_s]", f"[{name}_s]crop={W}:{H}:{X}:{Y},boxblur={r}:2,split={n}" + "".join(f"[{name}_b{i}]" for i in range(n))]
+        cur = f"{name}_m"
+        for i, ((x, y, w, h), wins) in enumerate(pieces):
+            g.append(f"[{name}_b{i}]crop={w}:{h}:{x - X}:{y - Y}[{name}_c{i}]")
+            out = f"{name}_o" if i == n - 1 else f"{name}_v{i}"
+            g.append(f"[{cur}][{name}_c{i}]overlay={x}:{y}{_enable(wins)}[{out}]")
+            cur = out
+        return ";".join(g)
+    FW, FH = frame
+    F = feather_px(H)
+    bx0, by0, bx1, by1 = _soft_box(X, Y, W, H, F, FW, FH)
+    g = [f"[{src}]split=2[{name}_m][{name}_s]",
+         f"[{name}_s]crop={bx1 - bx0}:{by1 - by0}:{bx0}:{by0},gblur=sigma={blur_sigma(W, H):.1f}:steps=2,format=yuva420p,split={n}"
+         + "".join(f"[{name}_b{i}]" for i in range(n))]
     cur = f"{name}_m"
     for i, ((x, y, w, h), wins) in enumerate(pieces):
-        g.append(f"[{name}_b{i}]crop={w}:{h}:{x - X}:{y - Y}[{name}_c{i}]")
+        box = _soft_box(x, y, w, h, F, FW, FH)
+        x0, y0, x1, y1 = box[0], box[1], min(box[2], bx1), min(box[3], by1)
+        x0, y0 = max(x0, bx0), max(y0, by0)
+        box = (x0, y0, x1, y1)
+        g.append(_soft_mask(x, y, w, h, F, box, f"{name}_k{i}"))
+        g.append(f"[{name}_b{i}]crop={x1 - x0}:{y1 - y0}:{x0 - bx0}:{y0 - by0}[{name}_c{i}]")
+        g.append(f"[{name}_c{i}][{name}_k{i}]alphamerge[{name}_a{i}]")
         out = f"{name}_o" if i == n - 1 else f"{name}_v{i}"
-        g.append(f"[{cur}][{name}_c{i}]overlay={x}:{y}{en(wins)}[{out}]")
+        g.append(f"[{cur}][{name}_a{i}]overlay={x0}:{y0}{_enable(wins)}[{out}]")
         cur = out
     return ";".join(g)
 
@@ -978,7 +1032,7 @@ def _render_single(video_path: str, segments: list[dict], scenes: list[Scene], f
     pre_blur = bool(fx.blur_subtitles and fx.subtitle_rect and (fx.subtitle_windows is not None or fx.subtitle_sizes)) and not audio_only
     local = [(max(a - src_offset, 0.0), b - src_offset) for a, b in fx.subtitle_windows or [] if b - src_offset > 0]
     if pre_blur:
-        f.append(_blur_pieces(subtitle_blur_pieces(fx, src_offset), "0:v", "bs"))
+        f.append(_blur_pieces(subtitle_blur_pieces(fx, src_offset), "0:v", "bs", (SW, SH)))
     if not audio_only:
         f.append(_retime_chain("bs_o" if pre_blur else "0:v", scenes, fps))
     for n, sc in enumerate(scenes):
@@ -1043,11 +1097,11 @@ def _render_single(video_path: str, segments: list[dict], scenes: list[Scene], f
             raise RuntimeError(ffmpeg_error(res.stderr))
         return {"duration": total_len, "cues": cue_list}
     if fx.blur_subtitles and fx.subtitle_rect and not pre_blur:
-        f.append(_blur_region(fx.subtitle_rect, cur, "bs"))
+        f.append(_blur_region(fx.subtitle_rect, cur, "bs", frame=(SW, SH)))
         cur = "bs_o"
     if fx.blur_watermark:
         for k, rect in enumerate(fx.watermark_rects):
-            f.append(_blur_region(rect, cur, f"bw{k}"))
+            f.append(_blur_region(rect, cur, f"bw{k}", frame=(SW, SH)))
             cur = f"bw{k}_o"
         f.append(f"[{cur}]split=2[w_main][w_src];"
                  f"[w_src]crop=trunc(iw*0.25):trunc(ih*0.12):trunc(iw*0.75):trunc(ih*0.88),boxblur=20:10[w_blur];"
@@ -1160,6 +1214,7 @@ def device_plan(info: dict, scenes: list[Scene], fx: EffectOptions, cues: list, 
         "grade": {"brightness": fx.brightness, "contrast": fx.contrast, "saturation": fx.saturation},
         "scenes": [[sc.src_start, sc.src_end, sc.video_speed, sc.out_start, sc.out_len] for sc in scenes],
         "blur_rects": blur_rects,
+        "soft_blur": SOFT_BLUR,   # soft-edged blur boxes (owner 2026-12-15); the app draws hard boxes when False
         "subtitle": ({"rect": norm(fx.subtitle_rect),
                       "windows": [list(w) for w in fx.subtitle_windows] if fx.subtitle_windows is not None else None,
                       # smaller boxes that fit the subtitle on screen: [rect, [[a, b], ...]] (source seconds); else the whole rect
