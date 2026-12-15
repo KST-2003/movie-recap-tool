@@ -6,7 +6,8 @@ servers and its own quota, so when one is busy / out of quota / refuses, the req
 
 Rules (per request):
 - each model gets TRIES_PER_MODEL tries for a temporary error (busy, 429, 5xx, timeout, empty answer), then the next model;
-- a model that is busy is skipped by OTHER requests for BUSY_COOLDOWN seconds (the parallel chunks of a film move on at once);
+- a model that is busy is skipped by OTHER requests for BUSY_COOLDOWN seconds (the parallel chunks of a film move on at once),
+  also by a request already retrying it, as long as some other model is not cooling;
 - a daily quota error or "model not found / not allowed" puts the model aside for longer (QUOTA_COOLDOWN / BAD_COOLDOWN);
 - a model that refuses thinking_budget=0 (Pro models think always) is asked again without that setting;
 - when every model failed, wait and go round again, ROUNDS times in all (waits 15 s, 30 s, ...);
@@ -111,6 +112,12 @@ def generate(call, *, label: str = "Gemini", order: list[str] | None = None, rou
         tried_any = False
         for model in live:
             for attempt in range(tries + 1):   # +1: room for the one re-ask without thinking_config
+                if attempt and _cooling(model) and any(not _cooling(m) for m in order if m != model):
+                    # another request (a parallel part of the same film) already gave up on this busy model: move on now
+                    # instead of spending our own retries on it (2026-12-11: 12 parts each waited ~2 min on a busy model).
+                    # When EVERY model is cooling we keep retrying as before, so an outage does not fail videos sooner.
+                    print(f"  {label}: {model} given up by another request; next model", flush=True)
+                    break
                 tried_any = True
                 try:
                     if own_key:

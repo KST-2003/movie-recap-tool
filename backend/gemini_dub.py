@@ -4,8 +4,9 @@ import os
 import re
 import subprocess
 import tempfile
+import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 from gemini_tts import get_text_client as _get_client
 import text_models
@@ -16,6 +17,7 @@ MODEL = text_models.primary()   # first choice; backups in text_models.models() 
 CHUNK_SECONDS = float(os.getenv("GEMINI_DUB_CHUNK_SECONDS", "50"))
 THINKING_BUDGET = int(os.getenv("GEMINI_THINKING_BUDGET", "0"))  # 0 = no hidden reasoning: several times faster
 WORKERS = int(os.getenv("GEMINI_DUB_WORKERS", "6"))
+CHECK_EVERY = 3.0   # seconds between check() calls while the parts run
 LANGUAGE_NAMES = {"my": "Burmese (Myanmar)", "en": "English", "th": "Thai", "zh": "Chinese"}
 
 SCHEMA = {
@@ -193,6 +195,10 @@ def _prompt(target: str, cuts: list[float] | None = None, mode: str = "recap", r
     return text + _cut_hint(cuts)
 
 
+class Stopped(Exception):
+    """The caller's check() stopped the transcription (Cancel / the video's time limit): parts still running make no new requests."""
+
+
 class _Blocked(RuntimeError):
     """Gemini answered with nothing (blocked / cut off) every time for this piece of audio."""
 
@@ -206,12 +212,12 @@ def _safety_settings(types):
 
 def _dub_chunk(audio_path: str, offset: float, target: str, attempts: int, cuts: list[float] | None = None,
                mode: str = "recap", chunk_no=0, depth: int = 0, skipped: list | None = None,
-               roster: dict | None = None) -> tuple[str | None, list[dict]]:
+               roster: dict | None = None, stop: threading.Event | None = None, hint=None) -> tuple[str | None, list[dict]]:
     """One piece of audio -> (language, segments). If Gemini keeps refusing it (empty answer), the piece is cut in two
     and each half is tried again (up to 2 levels, down to ~25 s); a piece that is still refused is skipped and reported
     in `skipped` ((start, end) seconds) instead of failing the whole video."""
     try:
-        return _dub_piece(audio_path, offset, target, attempts, cuts, mode, chunk_no, roster)
+        return _dub_piece(audio_path, offset, target, attempts, cuts, mode, chunk_no, roster, stop, hint)
     except _Blocked as exc:
         length = _duration(audio_path)
         if depth >= 2 or length < 25:
@@ -227,14 +233,16 @@ def _dub_chunk(audio_path: str, offset: float, target: str, attempts: int, cuts:
                 _run(["ffmpeg", "-y", "-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", audio_path, "-c", "copy", piece])
                 results.append(_dub_chunk(piece, offset + a, target, attempts,
                                           [c - a for c in cuts or [] if a <= c < b], mode, f"{chunk_no}{'ab'[k]}",
-                                          depth + 1, skipped, roster))
+                                          depth + 1, skipped, roster, stop, hint))
         return next((lang for lang, _ in results if lang), None), [s for _, segs in results for s in segs]
 
 
 def _dub_piece(audio_path: str, offset: float, target: str, attempts: int,
                cuts: list[float] | None = None, mode: str = "recap", chunk_no=0,
-               roster: dict | None = None) -> tuple[str | None, list[dict]]:
+               roster: dict | None = None, stop: threading.Event | None = None, hint=None) -> tuple[str | None, list[dict]]:
     from google.genai import types
+    if stop is not None and stop.is_set():
+        raise Stopped()
     schema = SCHEMA_FULL if mode == "full" else SCHEMA
     if mode == "full" and roster:   # speaker must be one of the film's known ids (or OTHER)
         schema = json.loads(json.dumps(SCHEMA_FULL))
@@ -243,15 +251,23 @@ def _dub_piece(audio_path: str, offset: float, target: str, attempts: int,
     client = _get_client()
     uploaded = client.files.upload(file=audio_path, config={"mime_type": "audio/mpeg"})
     try:
+        note = ""
+        if hint is not None:   # the burned-in subtitles of this part, read while Google processes the upload (subtitle_text.py)
+            try:
+                note = hint(offset, offset + _duration(audio_path)) or ""
+            except Exception as exc:   # a hint is a nicety: never fail a part for it
+                print(f"  part {chunk_no}: subtitle text not used ({exc})", flush=True)
         deadline = time.monotonic() + 600
         while getattr(uploaded.state, "name", str(uploaded.state)) == "PROCESSING":
             if time.monotonic() > deadline:
                 raise TimeoutError("Gemini file processing timed out.")
             time.sleep(1)
             uploaded = client.files.get(name=uploaded.name)
-        contents = [uploaded, _prompt(target, cuts, mode, roster)]
+        contents = [uploaded, _prompt(target, cuts, mode, roster) + note]
 
         def ask(model, thinking):
+            if stop is not None and stop.is_set():   # the video was cancelled / stopped: no more requests for it
+                raise Stopped()
             response = client.models.generate_content(
                 model=model, contents=contents,
                 config=types.GenerateContentConfig(
@@ -279,6 +295,10 @@ def _dub_piece(audio_path: str, offset: float, target: str, attempts: int,
     segments = []
     for s in data.get("segments", []):
         text = (s.get("translated_text") or "").strip()
+        if note and text and target.startswith("Burmese") and text[-1] not in "။၊?!":
+            # with the subtitle text (no punctuation) Gemini leaves ~1 in 4 mid-sentence lines without the comma it writes otherwise;
+            # sentence ends keep their ။, so a bare end is a clause that goes on: the voice pauses on ၊ (2026-12-15, clip A)
+            text += "၊"
         start, end = float(s["start"]) + offset, float(s["end"]) + offset
         if text and end > start:
             seg = {"start": start, "end": end, "source_text": s.get("source_text", ""), "translated_text": text}
@@ -294,8 +314,11 @@ def _dub_piece(audio_path: str, offset: float, target: str, attempts: int,
 def dub(video_path: str, target_language: str, timeout_seconds: int = 600,
         retries: int | None = None, scene_cuts=None,
         mode: str = "recap", skipped: list | None = None, max_seconds: float | None = None,
-        speaker_mode: str | None = None) -> tuple[str | None, list[dict]]:
+        speaker_mode: str | None = None, check=None, hint=None) -> tuple[str | None, list[dict]]:
     """Transcribe the speech, translate it, and return (source_language, segments) with timings in seconds.
+    check: called every few seconds while the parts run (pipeline: Cancel / the video's time limit); whatever it raises stops the
+    transcription at once (before 2026-12-15 a Cancel waited until every part had answered, up to 15 min in a Google outage).
+    hint: hint(start, end) -> prompt text with the on-screen subtitles of that span ("" = none); see subtitle_text.py.
     max_seconds: read at most this much of the file (the billed length + a little). The header length can lie (security audit 2026-11-19,
     finding 2); main.enforce_real_length already cuts uploads to the billed length, this keeps Gemini from ever hearing more than was billed."""
     target = LANGUAGE_NAMES.get(target_language, target_language)
@@ -328,12 +351,23 @@ def dub(video_path: str, target_language: str, timeout_seconds: int = 600,
         # final=True for the snapping at the end, so a slow cut scan never holds up the transcription.
         getter = scene_cuts if callable(scene_cuts) else (lambda final=False: scene_cuts or [])
         hint_cuts = getter()
-        with ThreadPoolExecutor(max_workers=min(WORKERS, len(paths))) as pool:
-            results = list(pool.map(
-                lambda n_pab: _dub_chunk(n_pab[1][0], n_pab[1][1], target, attempts,
-                                         [c - n_pab[1][1] for c in hint_cuts if n_pab[1][1] <= c < n_pab[1][2]],
-                                         mode, n_pab[0], 0, skipped, roster),
-                enumerate(paths)))
+        stop = threading.Event()
+        pool = ThreadPoolExecutor(max_workers=min(WORKERS, len(paths)))
+        futures = [pool.submit(_dub_chunk, path, a, target, attempts, [c - a for c in hint_cuts if a <= c < b],
+                               mode, n, 0, skipped, roster, stop, hint)
+                   for n, (path, a, b) in enumerate(paths)]
+        try:
+            pending = set(futures)
+            while pending:
+                _, pending = wait(pending, timeout=CHECK_EVERY, return_when=FIRST_COMPLETED)
+                if check is not None:
+                    check()
+            results = [f.result() for f in futures]
+        except BaseException:
+            stop.set()   # running parts stop before their next request; queued parts never start
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
+        pool.shutdown(wait=True)
 
     source = next((lang for lang, _ in results if lang), None)
     segments = sorted((s for _, segs in results for s in segs), key=lambda s: s["start"])

@@ -105,6 +105,36 @@ def _recurring(boxes) -> bool:
     return any(len(frames) >= 2 for frames in bins.values())
 
 
+UNREAD_MAX_H = 0.12    # an unreadable box (Burmese, Thai...) counts only when it is shaped like one subtitle line:
+UNREAD_MIN_W = 0.15    # at most this tall, at least this wide (fractions of the frame) ...
+UNREAD_MIN_RATIO = 4   # ... and at least this many times wider than tall
+
+
+def _read_boxes(img, min_conf: float):
+    """Text boxes of one picture: [(x0, y0, x1, y1, text, conf)] in fractions. The detector finds text of ANY script; the reader
+    only knows Chinese / English, so a Burmese subtitle (owner 2026-12-15: users bring dramas with Burmese subtitles) comes back
+    unreadable and used to be dropped, leaving it unblurred under our captions. Such a box is now kept with text None when it has
+    the shape of a subtitle line; it can make a subtitle band, never a watermark (that needs the same text each time)."""
+    eng = _engine()
+    dets, _ = eng(img, use_det=True, use_cls=False, use_rec=False)
+    h, w = img.shape[:2]
+    out = []
+    for pts in dets or []:
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        bx0, by0, bx1, by1 = max(0, int(min(xs))), max(0, int(min(ys))), min(w, int(max(xs)) + 1), min(h, int(max(ys)) + 1)
+        if bx1 - bx0 < 4 or by1 - by0 < 4:
+            continue
+        rec, _ = eng(img[by0:by1, bx0:bx1], use_det=False, use_cls=False, use_rec=True)
+        text, conf = (rec[0][0], float(rec[0][1])) if rec else ("", 0.0)
+        fx0, fy0, fx1, fy1 = bx0 / w, by0 / h, bx1 / w, by1 / h
+        if conf >= min_conf and _norm(text):
+            out.append((fx0, fy0, fx1, fy1, text, conf))
+        elif (fy1 - fy0 <= UNREAD_MAX_H and fx1 - fx0 >= UNREAD_MIN_W
+              and (fx1 - fx0) * w >= UNREAD_MIN_RATIO * (fy1 - fy0) * h):
+            out.append((fx0, fy0, fx1, fy1, None, conf))
+    return out
+
+
 def detect_text_regions(video_path: str, duration: float, min_conf: float = 0.45) -> dict:
     """Returns {"subtitle": rect|None, "watermarks": [rect], "texts": [str]} with rects as
     (x0, y0, x1, y1) fractions of the frame."""
@@ -126,13 +156,8 @@ def detect_text_regions(video_path: str, duration: float, min_conf: float = 0.45
             done += 1
             scale = min(1.0, 960 / max(frame.shape[:2]))   # long side 960 px: a portrait 4K frame is ~3x fewer pixels for the OCR than 960 wide
             small = cv2.resize(frame, None, fx=scale, fy=scale) if scale < 1 else frame
-            result, _ = _engine()(small)
-            sh, sw = small.shape[:2]
-            for pts, text, conf in result or []:
-                if float(conf) < min_conf or not _norm(text):
-                    continue
-                xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-                boxes.append((n, min(xs) / sw, min(ys) / sh, max(xs) / sw, max(ys) / sh, text, float(conf)))
+            for box in _read_boxes(small, min_conf):
+                boxes.append((n, *box))
     finally:
         src.close()
     print(f"  text scan: {done} frames read ({'keyframes' if src.fast else 'exact'}), {len(boxes)} text boxes, {time.time() - t_scan:.1f}s", flush=True)
@@ -156,7 +181,7 @@ def detect_text_regions(video_path: str, duration: float, min_conf: float = 0.45
     for c in clusters:
         bs = c["boxes"]
         seen = {b[0] for b in bs}
-        distinct = {_norm(b[5]) for b in bs}
+        distinct = {_norm(b[5]) if b[5] is not None else f"?{b[0]}" for b in bs}   # an unreadable line: different in each frame
         x0, y0 = min(b[1] for b in bs), min(b[2] for b in bs)
         x1, y1 = max(b[3] for b in bs), max(b[4] for b in bs)
         width = sorted(b[3] - b[1] for b in bs)[len(bs) // 2]
@@ -164,13 +189,13 @@ def detect_text_regions(video_path: str, duration: float, min_conf: float = 0.45
         changing = len(distinct) >= max(2, 0.4 * len(bs))
         if changing and persistent >= 0.3 and width >= 0.15:
             bands.append((x0, y0, x1, y1, sorted(b[4] - b[2] for b in bs)[len(bs) // 2], seen))  # + typical text-line height + frames it was seen in
-            texts += [b[5] for b in bs]
+            texts += [b[5] for b in bs if b[5] is not None]
         elif not changing and persistent >= 0.7:
             # a real watermark: the SAME short text at the SAME place, read with high confidence. Wide strips, mixed
             # texts or shaky readings are texture (branches, fabric...) and must not be blurred.
-            frames_of = {t: {b[0] for b in bs if _norm(b[5]) == t} for t in distinct}
+            frames_of = {t: {b[0] for b in bs if b[5] is not None and _norm(b[5]) == t} for t in distinct}
             stable = [t for t, fs in frames_of.items() if len(fs) >= 0.6 * n_frames and len(t) >= 2]
-            same = sum(1 for b in bs if _norm(b[5]) in stable) / len(bs)
+            same = sum(1 for b in bs if b[5] is not None and _norm(b[5]) in stable) / len(bs)
             conf = sum(b[6] for b in bs) / len(bs)
             if x1 - x0 <= 0.45 and y1 - y0 <= 0.12 and same >= 0.7 and conf >= 0.8:
                 watermarks.append((x0, y0, x1, y1))
