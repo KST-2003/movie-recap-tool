@@ -7,8 +7,9 @@ LEX, MINED = (load_lexicon(), load_mined())
 def prepare_names(text):
     return replace_names(text)
 
-def phonemize(text):
-    phon, errors = g2p(text, LEX, MINED)
+def phonemize(text, lex=None):
+    # lex: a whole lexicon to use instead of LEX (Recat: pronounce.py adds the owner-approved words); None = Nara's own
+    phon, errors = g2p(text, LEX if lex is None else lex, MINED)
     out = []
     for tok in phon.split():
         try:

@@ -107,6 +107,8 @@ app.include_router(reviews.admin_router)
 import referrals  # noqa: E402  (admins' referral codes: which admin brought which user)
 app.include_router(referrals.router)
 app.include_router(referrals.admin_router)
+import pronounce_admin  # noqa: E402  (Nara pronunciation dictionary: Gemini suggests, the owner decides by ear)
+app.include_router(pronounce_admin.router)
 
 SAMPLES_DIR = "voice_samples"
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -156,6 +158,14 @@ def _startup():
         text_audio.cleanup_orphans()
     except Exception as exc:   # noqa: BLE001
         print(f"[startup] thumbnails cleanup: {exc}", flush=True)
+    try:
+        import pronounce
+        added = pronounce.seed()
+        if added:
+            print(f"[startup] pronunciation: {added} word(s) added from the owner's file", flush=True)
+        threading.Thread(target=pronounce.scan_loop, daemon=True).start()
+    except Exception as exc:   # noqa: BLE001
+        print(f"[startup] pronunciation: {exc}", flush=True)
     if storage.BACKEND == "local":
         threading.Thread(target=_cleanup_loop, daemon=True).start()
 

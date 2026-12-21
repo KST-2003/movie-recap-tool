@@ -449,6 +449,25 @@ class UnlockRequest(Base):
     decided_by = Column(String(255))
 
 
+class Pronunciation(Base):
+    """How the Nara voice should SAY a Burmese word (pronounce.py). Gemini suggests, the owner decides by ear in the admin
+    "Pronunciation" page; only "approved" readings (and the right sense of a "context" word) reach the voice."""
+    __tablename__ = "pronunciations"
+    id = Column(Integer, primary_key=True)
+    word = Column(String(120), unique=True, index=True, nullable=False)
+    said = Column(String(400))                 # the suggested / chosen reading in Nara's sound codes ("p-ə g-aɴ-˧")
+    nara = Column(String(400))                 # what Nara said by itself when it was suggested
+    verdict = Column(String(12), default="pending", index=True, nullable=False)   # pending | approved | rejected | either | context | voice_issue
+    senses = Column(JSON)                      # context words: [{"meaning": "...", "said": "..."}]; the first is the default
+    phrase = Column(String(300))               # a short real phrase with the word (for the clips)
+    uses = Column(Integer, default=0, nullable=False)   # times seen in scanned video scripts (review order)
+    source = Column(String(12))                # seed (owner's file) | gemini (daily scan) | owner (added in admin)
+    note = Column(String(500))
+    created_at = Column(DateTime(timezone=True), default=utcnow, index=True)
+    decided_at = Column(DateTime(timezone=True))
+    decided_by = Column(String(255))
+
+
 Base.metadata.create_all(engine)
 
 # Small migration for databases created before the monthly allowance existed (create_all never alters tables).

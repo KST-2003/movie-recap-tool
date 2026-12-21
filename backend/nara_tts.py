@@ -178,9 +178,10 @@ def _english(text: str) -> str:
     return re.sub(r"\s{2,}", " ", _LATIN_RUN.sub(" ", text)).strip()
 
 
-def phonemes(piece: str, vocab: dict) -> list[int]:
+def phonemes(piece: str, vocab: dict, lexicon: dict | None = None) -> list[int]:
+    """lexicon: the full word list for this line (pronounce.lexicon_for); None = Nara's own list only."""
     from nara_frontend.nara_frontend import phonemize, prepare_names
-    chars = phonemize(_english(prepare_names(piece)))
+    chars = phonemize(_english(prepare_names(piece)), lexicon)
     return [vocab[c] for c in chars if c in vocab]
 
 
@@ -307,13 +308,13 @@ def scale_durations(d, speed: float):
     return np.maximum(d - take, 1).astype(d.dtype)
 
 
-def _token_pieces(text: str, vocab: dict) -> list[list[int]]:
+def _token_pieces(text: str, vocab: dict, lexicon: dict | None = None) -> list[list[int]]:
     """Phoneme ids per piece; a piece over the model's limit is split again at a space (or in half)."""
     out = []
     todo = split_speech(text)
     while todo:
         piece = todo.pop(0)
-        toks = phonemes(piece, vocab)
+        toks = phonemes(piece, vocab, lexicon)
         if len(toks) > MAX_TOKENS:
             cut = piece.rfind(" ", 0, len(piece) // 2 + 20)
             cut = cut if cut > 0 else len(piece) // 2
@@ -324,17 +325,21 @@ def _token_pieces(text: str, vocab: dict) -> list[list[int]]:
     return out
 
 
-def render(text: str, voice: str, speed: float = 1.0):
-    """-> (float32 samples in [-1, 1] at 24 kHz, seconds the engine was busy). Raises NoSpeech / NaraError."""
+def render(text: str, voice: str, speed: float = 1.0, lexicon: dict | None = None):
+    """-> (float32 samples in [-1, 1] at 24 kHz, seconds the engine was busy). Raises NoSpeech / NaraError.
+    lexicon: the word list to read with; None = Nara's own + the owner-approved words for THIS line (pronounce.py)."""
     import numpy as np
     from nara_frontend.my_numbers import verbalize
     from spoken_burmese import spoken as said
+    if lexicon is None:
+        import pronounce
+        lexicon = pronounce.lexicon_for(text)   # before said(): context senses are chosen for the line as written
     text = said(text)   # how Burmese is SAID (တစ်ယောက် -> တယောက်, အစ်မ -> အမ); subtitles keep the spelling
     if not (text or "").strip():
         raise NoSpeech("empty text")
     speed = min(max(float(speed or 1.0), SPEED_MIN), SPEED_MAX)
     v = _get(voice_id(voice))
-    pieces = _token_pieces(verbalize(text), v.vocab)
+    pieces = _token_pieces(verbalize(text), v.vocab, lexicon)
     if not pieces:
         raise NoSpeech(f"no pronounceable text in {text[:40]!r}")
     gap = np.zeros(max(int(GAP_SAMPLES / speed), 1), dtype=np.float32)

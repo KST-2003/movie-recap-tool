@@ -1,7 +1,7 @@
 import axios from 'axios';
 import React, { useEffect, useState } from 'react';
 import {
-  LayoutDashboard, Users, Wallet, ListVideo, Mic, Settings as SettingsIcon, Menu, X, LogOut, ExternalLink, ScrollText, Megaphone, Star, SlidersHorizontal, Unlock, Gift, Coins, History, Bell, Sparkles,
+  LayoutDashboard, Users, Wallet, ListVideo, Mic, Settings as SettingsIcon, Menu, X, LogOut, ExternalLink, ScrollText, Megaphone, Star, SlidersHorizontal, Unlock, Gift, Coins, History, Bell, Sparkles, Languages,
 } from 'lucide-react';
 import { LangSwitch, useI18n } from './i18n.jsx';
 import { btnGhost, useApi } from './ui.jsx';
@@ -18,6 +18,7 @@ import PostsPage from './PostsPage.jsx';
 import PushPage from './PushPage.jsx';
 import GiftsPage from './GiftsPage.jsx';
 import ReviewsPage from './ReviewsPage.jsx';
+import PronunciationPage from './PronunciationPage.jsx';
 import ReferralsPage from './ReferralsPage.jsx';
 import CreditPricesPage from './CreditPricesPage.jsx';
 import OriginalPricesPage from './OriginalPricesPage.jsx';
@@ -40,6 +41,7 @@ const NAV = [
   { id: 'gifts', label: 'Gift credits', icon: Sparkles },
   { id: 'presets', label: 'Presets', icon: SlidersHorizontal },
   { id: 'reviews', label: 'Reviews', icon: Star },
+  { id: 'pronunciation', label: 'Pronunciation', icon: Languages },
   { id: 'tts', label: 'Voice models', icon: Mic },
   { id: 'audit', label: 'Audit log', icon: ScrollText },
   { id: 'credit-prices', label: 'Credit prices', icon: Coins, superOnly: true },
@@ -126,6 +128,7 @@ export default function Admin({ account, onLogout }) {
           {page === 'gifts' && <GiftsPage />}
           {page === 'presets' && <PresetsPage />}
           {page === 'reviews' && <ReviewsPage />}
+          {page === 'pronunciation' && <PronunciationPage />}
           {page === 'referrals' && <ReferralsPage />}
           {page === 'tts' && <TtsPage />}
           {page === 'audit' && <AuditPage />}

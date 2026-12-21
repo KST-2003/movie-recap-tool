@@ -482,6 +482,11 @@ def _voice_nara(texts, paths, voices, job_id, progress=None, blocked=None) -> li
     nara_tts' retries FAILS THE VIDEO (no silent Azure fallback: the voice would change). Only a line with nothing to pronounce
     (punctuation, English without the English module) becomes a short silent clip, reported like a refused line."""
     durs = [0.0] * len(texts)
+    try:   # words said by meaning (ကျွန်မ "I" vs "slave"): one small Gemini request for the lines that have one (pronounce.py)
+        import pronounce
+        pronounce.resolve_senses(list(texts))
+    except Exception as exc:   # noqa: BLE001  (never stops the voice: the default reading is used)
+        print(f"  pronunciation senses skipped: {str(exc)[:100]}", flush=True)
 
     def one(i: int):
         if job_id:

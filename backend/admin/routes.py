@@ -28,7 +28,8 @@ EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 STATUSES = ("queued", "running", "done", "error", "cancelled")
 AUDIT_ACTIONS = ("user.create", "user.update", "user.device", "topup.approve", "topup.reject", "credit.adjust", "job.cancel", "settings.update",
                  "user.delete", "user.self_delete", "user.google", "plan.end", "push.send", "post.create", "post.update", "post.delete", "preset.create", "preset.update", "preset.delete",
-                 "unlock.approve", "unlock.reject", "referral.create", "referral.update", "referral.delete", "referral.use", "free.lapse")
+                 "unlock.approve", "unlock.reject", "referral.create", "referral.update", "referral.delete", "referral.use", "free.lapse",
+                 "pronunciation.decide", "pronunciation.add")
 USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._@+-]{2,63}$")
 PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789"   # no 0/O/1/l/I: easy to read out or type from a message
 
