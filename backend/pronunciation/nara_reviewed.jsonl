@@ -1,0 +1,6 @@
+# Owner's listening verdicts on Nara pronunciations (sound codes in Nara's notation). One JSON object per line.
+# verdict: "approved" = use this reading; "rejected" = this reading is WRONG (never apply it, never accept it from Gemini again);
+# "context" = the word is said differently by meaning: a fixed dictionary must not decide it.
+{"w": "ဂျပန်", "said": "dʑ-ə p-aɴ-˧", "verdict": "approved", "by": "owner", "date": "2026-12-22", "note": "Japan: Gemini's reading right (listening test line 3)"}
+{"w": "ပင်လယ်", "said": "p-ə l-ɛ-˧", "verdict": "rejected", "by": "owner", "date": "2026-12-22", "note": "sea: said in full ပင်-လယ် (p-ɪɴ-˧ l-ɛ-˧, Nara's own reading); Gemini's weak pə was wrong (line 3)"}
+{"w": "ကျွန်မ", "said": "tɕ-ə m-a-ˀ", "verdict": "context", "by": "owner", "date": "2026-12-22", "note": "'I' (female) = ကျမ (tɕ-ə m-a-ˀ), but 'slave' (ကျွန် + မ, e.g. ရှင်က ကျွန်မလေ) = ကျွန် မ (tɕ-ʊɴ-˧ m-a-ˀ). Nara's own lexicon always says ကျမ: wrong for the slave sense (line 2)"}
