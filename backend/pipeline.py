@@ -199,7 +199,15 @@ def clip_voice(voice: str, path: str | None = None, model: str | None = None) ->
 
 
 def clip_name(text: str, voice: str, style: str | None = None) -> str:
-    """Cache name of a voice clip: same text + voice (+ delivery style) = same clip, so an edit only re-voices changed lines."""
+    """Cache name of a voice clip: same text + voice (+ delivery style) = same clip, so an edit only re-voices changed lines.
+    Nara lines also carry the pronunciation dictionary's readings of their words (pronounce.clip_tag): approving a word re-voices
+    the lines that contain it on the next edit."""
+    if nara_tts.is_nara_voice(voice):
+        try:
+            import pronounce
+            voice = voice + pronounce.clip_tag(text)
+        except Exception as exc:   # noqa: BLE001
+            print(f"  pronunciation tag skipped: {str(exc)[:80]}", flush=True)
     return hashlib.sha1(f"{voice}|{text}{'|' + style if style else ''}".encode()).hexdigest() + audio_ext()
 
 

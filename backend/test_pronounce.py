@@ -176,5 +176,25 @@ ok(c.get("/api/admin/pronunciations/clip", params={**q, "said": "zz"}, headers=a
 ok(c.get("/api/admin/pronunciations/clip", params={**q, "voice": "Kore"}, headers=adm).status_code == 503, "only Nara voices")
 ok(c.post("/api/admin/pronunciations/scan", headers=usr).status_code == 403, "only admins start a scan")
 
+# ---------- saved voice clips (editor re-render) ----------
+import pipeline
+pronounce._ask = broken
+W = "ကော်ဖီသောက်မယ်"
+plain = pipeline.clip_name("ဒီနေ့ ရာသီဥတု ကောင်းတယ်", "nara:thazin")
+before = pipeline.clip_name(W, "nara:thazin")
+ok(plain == pipeline.clip_name("ဒီနေ့ ရာသီဥတု ကောင်းတယ်", "nara:thazin") and before == pipeline.clip_name(W, "nara:thazin"), "clip names are stable")
+with Session() as s:
+    kid = s.query(Pronunciation).filter_by(word="ကော်ဖီ").one().id
+c.post(f"/api/admin/pronunciations/{kid}/decide", headers=adm, json={"verdict": "approved"})
+ok(pipeline.clip_name(W, "nara:thazin") != before, "approving a word gives its lines a new clip name (re-voiced on the next edit)")
+ok(pipeline.clip_name("ဒီနေ့ ရာသီဥတု ကောင်းတယ်", "nara:thazin") == plain, "lines without the word keep their saved clip")
+ok(pipeline.clip_name(W, "Kore") == pipeline.clip_name(W, "Kore") and "pr:" not in pronounce.clip_tag("") , "non-Nara voices unaffected")
+c.post(f"/api/admin/pronunciations/{kid}/decide", headers=adm, json={"verdict": "pending"})
+ok(pipeline.clip_name(W, "nara:thazin") == before, "back to review = the old saved clip again")
+pronounce._senses.clear()
+d_slave = pipeline.clip_name(SLAVE_LINE, "nara:thazin")
+pronounce._senses[SLAVE_LINE] = {"ကျွန်မ": "tɕ-ʊɴ-˧ m-a-ˀ"}
+ok(pipeline.clip_name(SLAVE_LINE, "nara:thazin") != d_slave, "the chosen meaning is part of the clip name")
+
 print("ALL OK" if not bad else f"{bad} FAILED")
 sys.exit(1 if bad else 0)

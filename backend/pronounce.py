@@ -20,6 +20,7 @@ Daily scan (scan_loop, PRONOUNCE_SCAN_HOURS): new Nara videos' scripts -> Gemini
 PRONOUNCE_SCAN_LINES lines -> new suspects as `pending`, ranked by how often videos use them. Changes the owner cannot hear are
 dropped (tone only, voicing only, အ / မ weakened to ə).
 """
+import hashlib
 import json
 import os
 import random
@@ -146,6 +147,21 @@ def lexicon_for(text: str) -> dict | None:
     if not extra:
         return None
     return {**LEX, **extra}
+
+
+def clip_tag(text: str) -> str:
+    """Part of a Nara clip's cache name: the dictionary readings that touch THIS line (approved words + the context word's sense).
+    A newly approved word changes it, so an editor re-render voices that line again instead of reusing the old saved clip; lines
+    without such words keep their old name (cache still hit)."""
+    lex = lexicon_for(text)
+    if not lex:
+        return ""
+    from nara_frontend.nara_frontend import LEX
+    k = key(text or "")
+    used = sorted((w, v) for w, v in lex.items() if w in k and LEX.get(w) != v)
+    if not used:
+        return ""
+    return "|pr:" + hashlib.sha1(repr(used).encode()).hexdigest()[:12]
 
 
 # ---------- context words: which sense does each line mean ----------
