@@ -4,3 +4,34 @@
 {"w": "ဂျပန်", "said": "dʑ-ə p-aɴ-˧", "verdict": "approved", "by": "owner", "date": "2026-12-22", "note": "Japan: Gemini's reading right (listening test line 3)"}
 {"w": "ပင်လယ်", "said": "p-ə l-ɛ-˧", "verdict": "rejected", "by": "owner", "date": "2026-12-22", "note": "sea: said in full ပင်-လယ် (p-ɪɴ-˧ l-ɛ-˧, Nara's own reading); Gemini's weak pə was wrong (line 3)"}
 {"w": "ကျွန်မ", "said": "tɕ-ə m-a-ˀ", "verdict": "context", "by": "owner", "date": "2026-12-22", "note": "'I' (female) = ကျမ (tɕ-ə m-a-ˀ), but 'slave' (ကျွန် + မ, e.g. ရှင်က ကျွန်မလေ) = ကျွန် မ (tɕ-ʊɴ-˧ m-a-ˀ). Nara's own lexicon always says ကျမ: wrong for the slave sense (line 2)"}
+# verdict "either" = both readings sound right to the owner; "voice_issue" = the codes are right but the Nara voice says it wrong.
+{"w": "နည်း", "said": "n-i-˥", "verdict": "context", "by": "owner", "date": "2026-12-22", "note": "'method' (ဒီနည်း) = n-i-˥, owner approved in “ဒီနည်းက”; 'few / little' (နည်းတယ်) is said နဲ (n-ɛ-˥): decide by meaning, not by a fixed entry"}
+{"w": "မဟုတ်", "said": "m-ə h-oʊʔ", "verdict": "either", "by": "owner", "date": "2026-12-22", "note": "owner hears no difference between Nara m-a-ˀ h-oʊʔ and Gemini: change nothing, do not ask again"}
+{"w": "အတွက်", "said": "ʔ-ə t-w-ɛʔ", "verdict": "either", "by": "owner", "date": "2026-12-22", "note": "owner hears no difference between Nara ʔ-a-ˀ d-w-ɛʔ and Gemini: change nothing, do not ask again"}
+{"w": "အသီး", "said": "ʔ-ə θ-i-˥", "verdict": "either", "by": "owner", "date": "2026-12-22", "note": "owner hears no difference between Nara ʔ-a-ˀ θ-i-˥ and Gemini: change nothing, do not ask again"}
+{"w": "ဖေဖေ", "said": "pʰ-e-˧ b-e-˧", "verdict": "either", "by": "owner", "date": "2026-12-22", "note": "owner hears no difference between Nara pʰ-e-˧ pʰ-e-˧ and Gemini: change nothing, do not ask again"}
+{"w": "စရာ", "said": "s-ə j-a-˧", "verdict": "approved", "by": "owner", "date": "2026-12-22", "note": "Gemini's reading right in “ဖျက်စရာ” (word test); Nara said s-a-ˀ j-a-˧"}
+{"w": "အရင်", "said": "ʔ-ə j-ɪɴ-˧", "verdict": "either", "by": "owner", "date": "2026-12-22", "note": "owner hears no difference between Nara ʔ-a-ˀ j-ɪɴ-˧ and Gemini: change nothing, do not ask again"}
+{"w": "အခါ", "said": "ʔ-ə g-a-˧", "verdict": "either", "by": "owner", "date": "2026-12-22", "note": "owner hears no difference between Nara ʔ-a-ˀ kʰ-a-˧ and Gemini: change nothing, do not ask again"}
+{"w": "အရမ်း", "said": "ʔ-ə j-aɴ-˥", "verdict": "either", "by": "owner", "date": "2026-12-22", "note": "owner hears no difference between Nara ʔ-a-ˀ j-aɴ-˥ and Gemini: change nothing, do not ask again"}
+{"w": "အတိုင်း", "said": "ʔ-ə t-aɪɴ-˥", "verdict": "either", "by": "owner", "date": "2026-12-22", "note": "owner hears no difference between Nara ʔ-a-ˀ d-aɪɴ-˥ and Gemini: change nothing, do not ask again"}
+{"w": "အခု", "said": "ʔ-ə kʰ-u-ˀ", "verdict": "either", "by": "owner", "date": "2026-12-22", "note": "owner hears no difference between Nara ʔ-a-ˀ kʰ-u-ˀ and Gemini: change nothing, do not ask again"}
+{"w": "အပေါက်", "said": "ʔ-ə b-aʊʔ", "verdict": "rejected", "by": "owner", "date": "2026-12-22", "note": "Gemini's reading wrong; Nara's own ʔ-a-ˀ p-aʊʔ is right (word test, “အပေါက်လေး”)"}
+{"w": "အပူ", "said": "ʔ-ə p-u-˧", "verdict": "rejected", "by": "owner", "date": "2026-12-22", "note": "Gemini's reading wrong; Nara's own ʔ-a-ˀ p-u-˧ is right (word test, “အပူကို”)"}
+{"w": "အများကြီး", "said": "ʔ-ə m-j-a-˥ dʑ-i-˥", "verdict": "either", "by": "owner", "date": "2026-12-22", "note": "owner hears no difference between Nara ʔ-a-ˀ m-j-a-˥ dʑ-i-˥ and Gemini: change nothing, do not ask again"}
+{"w": "မဟုတ်ဘူး", "said": "m-ə h-oʊʔ b-u-˥", "verdict": "either", "by": "owner", "date": "2026-12-22", "note": "owner hears no difference between Nara m-a-ˀ h-oʊʔ b-u-˥ and Gemini: change nothing, do not ask again"}
+{"w": "အချိန်", "said": "ʔ-ə tɕʰ-eɪɴ-˧", "verdict": "either", "by": "owner", "date": "2026-12-22", "note": "owner hears no difference between Nara ʔ-a-ˀ tɕʰ-eɪɴ-˧ and Gemini: change nothing, do not ask again"}
+{"w": "သစ်ပင်", "said": "θ-ə b-ɪɴ-˧", "verdict": "rejected", "by": "owner", "date": "2026-12-22", "note": "Gemini's reading wrong; Nara's own θ-ɪʔ b-ɪɴ-˧ is right (word test, “သစ်ပင်က”)"}
+{"w": "အတွင်း", "said": "ʔ-ə t-w-ɪɴ-˥", "verdict": "approved", "by": "owner", "date": "2026-12-22", "note": "Gemini's reading right in “အတွင်းက” (word test); Nara said ʔ-a-ˀ d-w-ɪɴ-˥"}
+{"w": "အပေါ်", "said": "ʔ-ə b-ɔ-˧", "verdict": "either", "by": "owner", "date": "2026-12-22", "note": "owner hears no difference between Nara ʔ-a-ˀ p-ɔ-˧ and Gemini: change nothing, do not ask again"}
+{"w": "သစ်သား", "said": "θ-ə d-a-˥", "verdict": "rejected", "by": "owner", "date": "2026-12-22", "note": "Gemini's reading wrong; Nara's own θ-ɪʔ θ-a-˥ is right (word test, “သစ်သားက”)"}
+{"w": "ခင်ဗျာ", "said": "kʰ-ə m-j-a-˥", "verdict": "approved", "by": "owner", "date": "2026-12-22", "note": "Gemini's reading right in “ခင်ဗျာ” (word test); Nara said kʰ-ɪɴ-˧ b-j-a-˧"}
+{"w": "အသား", "said": "ʔ-ə θ-a-˥", "verdict": "either", "by": "owner", "date": "2026-12-22", "note": "owner hears no difference between Nara ʔ-a-ˀ θ-a-˥ and Gemini: change nothing, do not ask again"}
+{"w": "အထဲ", "said": "ʔ-ə tʰ-ɛ-˥", "verdict": "either", "by": "owner", "date": "2026-12-22", "note": "owner hears no difference between Nara ʔ-a-ˀ tʰ-ɛ-˥ and Gemini: change nothing, do not ask again"}
+{"w": "အပင်", "said": "ʔ-ə p-ɪɴ-˧", "verdict": "either", "by": "owner", "date": "2026-12-22", "note": "owner hears no difference between Nara ʔ-a-ˀ p-ɪɴ-˧ and Gemini: change nothing, do not ask again"}
+{"w": "ထမင်း", "said": "tʰ-ə m-ɪɴ-˥", "verdict": "either", "by": "owner", "date": "2026-12-22", "note": "owner hears no difference between Nara tʰ-a-ˀ m-ɪɴ-˥ and Gemini: change nothing, do not ask again"}
+{"w": "နည်းနည်း", "said": "n-ɛ-˥ n-ɛ-˥", "verdict": "approved", "by": "owner", "date": "2026-12-22", "note": "Gemini's reading right in “နည်းနည်း” (word test); Nara said n-e-˥ n-e-˥"}
+{"w": "နံရံ", "said": "n-ə j-aɴ-˧", "verdict": "approved", "by": "owner", "date": "2026-12-22", "note": "Gemini's reading right in “နံရံက” (word test); Nara said n-aɴ-˧ j-aɴ-˧"}
+{"w": "အေးဆေး", "said": "ʔ-e-˥ z-e-˥", "verdict": "either", "by": "owner", "date": "2026-12-22", "note": "owner hears no difference between Nara ʔ-e-˥ sʰ-e-˥ and Gemini: change nothing, do not ask again"}
+{"w": "အဆင်ပြေပြေ", "said": "ʔ-a-ˀ sʰ-ɪɴ-˧ b-j-e-˧ p-j-e-˧", "verdict": "voice_issue", "by": "owner", "date": "2026-12-22", "note": "heard as အဆင်းပြေပြေ (ဆင် said with HIGH tone) in both versions; the sound codes are right (low tone): the Nara voice model renders it wrong"}
+{"w": "အတူတူပဲ", "said": "ʔ-a-ˀ t-u-˧ d-u-˧ p-ɛ-˥", "verdict": "voice_issue", "by": "owner", "date": "2026-12-22", "note": "heard as အတူးတူပဲ (တူ said with HIGH tone) in both versions; codes are right (low tone): Nara voice model problem"}
