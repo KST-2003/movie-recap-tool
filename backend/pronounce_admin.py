@@ -112,6 +112,9 @@ NOTATION = ("syllables separated by spaces; inside a syllable parts joined by '-
             "ပန်းကန်: p-ə g-aɴ-˧ ; ပုလင်းခေါင်း: p-ə l-ɪɴ-˥ g-aʊɴ-˥")
 
 
+SAME_AS_NOW = "That is how the voice says it now. If that is right, press “Nara now is right”."
+
+
 def _syllables(reading: str) -> int:
     return len((reading or "").split())
 
@@ -130,6 +133,7 @@ def versions(body: SoundsLike):
     depends on the words around it (saved as its own entry: Nara's list matches the longest piece, so only that phrase changes)."""
     word, like, phrase = body.word.strip(), body.sounds_like.strip(), (body.phrase or "").strip()
     out: list[dict] = []
+    same: list[str] = []
     wk, pk = pronounce.key(word), pronounce.key(phrase)
 
     def add(target, said, how):
@@ -139,8 +143,11 @@ def versions(body: SoundsLike):
             return
         if not said or not pronounce.valid(said) or _syllables(said) not in _lengths(target):
             return   # broken codes, or a reading of something longer / shorter than `for`
-        if said == pronounce.nara_reading(target) or any(o["said"] == said and o["for"] == target for o in out):
-            return   # what Nara already says, or a repeat
+        if said == pronounce.nara_reading(target):
+            same.append(target)   # the teacher describes what Nara already says (ရှည် -> "shay", 2026-12-22)
+            return
+        if any(o["said"] == said and o["for"] == target for o in out):
+            return   # a repeat
         out.append({"for": target, "said": said, "how": how})
 
     if _MYANMAR.match(like):   # a plain respelling: Nara's own rules read it too
@@ -173,6 +180,8 @@ def versions(body: SoundsLike):
                 add(str(v.get("for") or word), str(v.get("reading") or "").strip(), "Gemini")
     except Exception as exc:   # noqa: BLE001
         print(f"[pronounce] versions: {str(exc)[:120]}", flush=True)
+    if not out and word in same:
+        raise HTTPException(status_code=400, detail=SAME_AS_NOW)
     if not out:
         raise HTTPException(status_code=400, detail=(note or "Could not make a reading from that. Try writing it differently."))
     return {"word": word, "nara": pronounce.nara_reading(word), "versions": out, "note": note}

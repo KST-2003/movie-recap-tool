@@ -175,6 +175,10 @@ ok("emphasize more on ခေါင်း" in seen[-1] and "ပုလင်းခ
 pronounce._ask = lambda prompt, label, ours=True: {"note": "", "versions": [{"for": "ခရင်မ်", "reading": "kʰ-ə j-ɪɴ-˧"}]}
 r = c.post("/api/admin/pronunciations/versions", headers=adm, json={"word": "ခရင်မ်", "phrase": "ခရင်မ်နဲ့", "sounds_like": "kream"})
 ok(r.status_code == 200 and r.json()["versions"][0]["said"] == "kʰ-ə j-ɪɴ-˧", f"English letters + a word Nara reads short (ခရင်မ် = kʰ-a-ˀ): the 2-syllable answer is kept ({r.text[:160]})")
+now = pronounce.nara_reading("စိတ်ရှည်လက်ရှည်")
+pronounce._ask = lambda prompt, label, ours=True: {"note": "", "versions": [{"for": "စိတ်ရှည်လက်ရှည်", "reading": now}]}
+r = c.post("/api/admin/pronunciations/versions", headers=adm, json={"word": "စိတ်ရှည်လက်ရှည်", "sounds_like": "ရှည် -> shay"})
+ok(r.status_code == 400 and r.json()["detail"] == pronounce_admin.SAME_AS_NOW, f"teaching what Nara already says: told to press 'Nara now is right' ({r.text[:120]})")
 pronounce._ask = lambda prompt, label, ours=True: {"note": "The voice cannot stress one word louder.", "versions": []}
 r = c.post("/api/admin/pronunciations/versions", headers=adm, json={**body, "sounds_like": "say ခေါင်း louder"})
 ok(r.status_code == 400 and r.json()["detail"] == "The voice cannot stress one word louder.", "nothing to change: Gemini's note is shown")

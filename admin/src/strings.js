@@ -23,6 +23,7 @@ export const ADMIN_MY = {
   "Sounds like… or how to say it": "အသံထွက်ပုံ… သို့မဟုတ် ဘယ်လိုပြောရမလဲ",
   "Write how it should SOUND in Burmese letters (ပန်းကန် → ပကန်), or explain it in your own words, in Burmese or English. You can name a phrase, e.g. “in ပုလင်းခေါင်း, ခေါင်း is said ဂေါင်း”.": "အသံထွက်ရမည့်ပုံကို မြန်မာစာဖြင့် ရေးပါ (ပန်းကန် → ပကန်)၊ သို့မဟုတ် မြန်မာ / အင်္ဂလိပ် ဖြင့် ကိုယ်တိုင် ရှင်းပြပါ။ စကားစုကိုလည်း ဖော်ပြနိုင်ပါသည်၊ ဥပမာ “ပုလင်းခေါင်း မှာ ခေါင်း ကို ဂေါင်း လို့ ထွက်တယ်”။",
   "Only in “{p}”": "“{p}” ထဲမှာသာ",
+  "That is how the voice says it now. If that is right, press “Nara now is right”.": "ယခု အသံက ဒီလိုပဲ ထွက်နေပါပြီ။ မှန်လျှင် “Nara လက်ရှိ မှန်” ကို နှိပ်ပါ။",
   "Saved for “{p}”. Now choose for “{w}” on its own.": "“{p}” အတွက် သိမ်းပြီးပါပြီ။ “{w}” တစ်လုံးတည်းအတွက် ဆက်ရွေးပါ။",
   "Could not make a reading from that. Try writing it differently.": "၎င်းမှ အသံထွက် မပြုလုပ်နိုင်ပါ။ တခြားပုံစံဖြင့် ရေးကြည့်ပါ။",
   "Add a word": "စကားလုံး ထည့်ရန်",
