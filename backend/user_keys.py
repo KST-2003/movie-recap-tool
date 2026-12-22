@@ -396,6 +396,21 @@ def test(key: str) -> tuple[bool, str | None]:
     return False, ERR_OTHER
 
 
+def save(user_id: int, key: str) -> None:
+    """Store a key that passed its test (encrypted) and lock it. Another key starts its own day count (Google counts per project).
+    Used by Profile (the user) and the admin's Manage box (owner, 2026-12-22: users who cannot add the key themselves)."""
+    with Session() as s:
+        u = s.get(User, user_id)
+        changed = decrypt(u.gemini_key_enc) != key
+        u.gemini_key_enc, u.gemini_key_last4 = encrypt(key), key[-4:]
+        u.gemini_key_status, u.gemini_key_error, u.gemini_key_checked_at = "ok", None, utcnow()
+        if changed:
+            u.gemini_key_day, u.gemini_key_used, u.gemini_key_blocked_day, u.gemini_key_limit = None, 0, None, None
+        u.gemini_key_editable = False   # it passed: locked from now on (the admin can allow one more change)
+        s.commit()
+    count(user_id)   # the test request
+
+
 def view(user: User) -> dict:
     """What Profile / Create show (never the key itself)."""
     with Session() as s:

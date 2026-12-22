@@ -29,7 +29,7 @@ STATUSES = ("queued", "running", "done", "error", "cancelled")
 AUDIT_ACTIONS = ("user.create", "user.update", "user.device", "topup.approve", "topup.reject", "credit.adjust", "job.cancel", "settings.update",
                  "user.delete", "user.self_delete", "user.google", "plan.end", "push.send", "post.create", "post.update", "post.delete", "preset.create", "preset.update", "preset.delete",
                  "unlock.approve", "unlock.reject", "referral.create", "referral.update", "referral.delete", "referral.use", "free.lapse",
-                 "pronunciation.decide", "pronunciation.add")
+                 "pronunciation.decide", "pronunciation.add", "user.gemini_key")
 USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._@+-]{2,63}$")
 PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789"   # no 0/O/1/l/I: easy to read out or type from a message
 
@@ -1408,6 +1408,70 @@ def adjust_credit(user_id: int, body: CreditAdjust, admin: User = Depends(requir
                                                                           "balance": {"from": round(before / 60, 1), "to": round((before + delta) / 60, 1)}})
         s.commit()
         return {"credit_minutes": round(user.credit_seconds / 60, 1), **plan_credits.view(user)}
+
+
+# ---------- Free plan: an admin adds / tests a user's Gemini key (owner, 2026-12-22: for users who cannot do it themselves) ----------
+
+class AdminKeyBody(BaseModel):
+    key: str = Field(max_length=300)
+
+
+def _key_target(user_id: int, admin: User) -> User:
+    with Session() as s:
+        user = s.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="Unknown user")
+    _guard_target(admin, user)
+    if not user_keys_mod.needed(user):
+        raise HTTPException(status_code=400, detail="Only Free plan accounts use their own Gemini API key.")
+    if not user_keys_mod.activated(user):
+        raise HTTPException(status_code=400, detail="Activate this Free account first.")
+    import ratelimit
+    wait = ratelimit._store.take(f"gemini-key:admin:{admin.id}", 30, 600)
+    if wait:
+        raise HTTPException(status_code=429, detail="Too many key tests. Please wait a few minutes and try again.", headers={"Retry-After": str(wait)})
+    return user
+
+
+@router.put("/users/{user_id}/gemini-key")
+def admin_save_key(user_id: int, body: AdminKeyBody, admin: User = Depends(require_admin)):
+    """Test the key with one tiny request and save it for the user (locked, like a key the user saved). A key that fails is not saved."""
+    user = _key_target(user_id, admin)
+    key = user_keys_mod.clean(body.key)
+    if not key:
+        raise HTTPException(status_code=400, detail=user_keys_mod.BAD_FORMAT)
+    ok, message = user_keys_mod.test(key)
+    if not ok:
+        raise HTTPException(status_code=400, detail=message)
+    before = user.gemini_key_last4
+    user_keys_mod.save(user.id, key)
+    with Session() as s:
+        _audit(s, admin, "user.gemini_key", "user", user.id, user.email, {"action": "save", "last4": {"from": before, "to": key[-4:]}})
+        s.commit()
+        u = s.get(User, user.id)
+        return {"ok": True, "gemini_key": {"set": True, "last4": u.gemini_key_last4, "status": u.gemini_key_status}, "key_change": False,
+                **user_keys_mod.view(u)}
+
+
+@router.post("/users/{user_id}/gemini-key/test")
+def admin_test_key(user_id: int, admin: User = Depends(require_admin)):
+    """Test the user's saved key again (one tiny request) and keep the result."""
+    user = _key_target(user_id, admin)
+    key = user_keys_mod.decrypt(user.gemini_key_enc)
+    if not key:
+        raise HTTPException(status_code=400, detail="This user has no key yet.")
+    ok, message = user_keys_mod.test(key)
+    with Session() as s:
+        u = s.get(User, user.id)
+        u.gemini_key_status, u.gemini_key_error, u.gemini_key_checked_at = ("ok" if ok else "failed"), message, utcnow()
+        if ok and u.gemini_key_blocked_day:
+            u.gemini_key_blocked_day = None
+        _audit(s, admin, "user.gemini_key", "user", u.id, u.email, {"action": "test", "ok": ok})
+        s.commit()
+        if message != user_keys_mod.ERR_INVALID:
+            user_keys_mod.count(u.id)
+        return {"ok": ok, "message": message, "gemini_key": {"set": True, "last4": u.gemini_key_last4, "status": u.gemini_key_status},
+                **user_keys_mod.view(u)}
 
 
 # ---------- audit log ----------

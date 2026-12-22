@@ -421,5 +421,40 @@ try:
     check(REAL_TEST(KEY) == (True, None) and asked == ["m1", "m2", "m2"], "a model refusing 'thinking off' (400) is asked again without it and accepts the key")
 finally:
     user_keys._client, user_keys.MODELS = saved_client, saved_models
+# ---------------------------------------------------------------- admin adds / tests a user's key (owner, 2026-12-22)
+from db import AuditLog  # noqa: E402
+ADMIN_KEY = "AIzaSyADMIN-added-key-00000000000000wxyz"
+with Session() as s:
+    s.add(User(email="helper", password_hash=auth.hash_password(PW), is_admin=True, plan="free"))
+    s.add(User(email="newfree", password_hash=auth.hash_password(PW), daily_minutes=1000, monthly_minutes=100000, plan="free"))
+    s.commit()
+    for n in ("helper", "newfree"):
+        u = s.query(User).filter_by(email=n).one()
+        H[n], U[n] = {"Authorization": f"Bearer {auth.make_token(u)}"}, u
+nid = U["newfree"].id
+user_keys.test = lambda k: (True, None)
+r = c.put(f"/api/admin/users/{nid}/gemini-key", json={"key": ADMIN_KEY}, headers=H["helper"])
+check(r.status_code == 400 and "Activate" in r.text, "admin key: a Free account must be activated first")
+c.patch(f"/api/admin/users/{nid}", json={"free_activate": True}, headers=H["boss"])
+check(c.put(f"/api/admin/users/{nid}/gemini-key", json={"key": ADMIN_KEY}, headers=H["newfree"]).status_code == 403, "admin key: users cannot call the admin route")
+user_keys.test = lambda k: (False, user_keys.ERR_INVALID)
+r = c.put(f"/api/admin/users/{nid}/gemini-key", json={"key": ADMIN_KEY}, headers=H["helper"])
+check(r.status_code == 400 and r.json()["detail"] == user_keys.ERR_INVALID and not user("newfree").gemini_key_enc, "admin key: a key that fails is not saved")
+user_keys.test = lambda k: (True, None)
+r = c.put(f"/api/admin/users/{nid}/gemini-key", json={"key": ADMIN_KEY}, headers=H["helper"])
+nf = user("newfree")
+check(r.status_code == 200 and r.json()["gemini_key"]["last4"] == "wxyz" and ADMIN_KEY not in r.text, "admin key: test & save works, the key is never sent back")
+check(user_keys.decrypt(nf.gemini_key_enc) == ADMIN_KEY and nf.gemini_key_enc != ADMIN_KEY and user_keys.locked(nf), "admin key: stored encrypted and locked")
+check(c.put("/api/gemini-key", json={"key": KEY}, headers=H["newfree"]).status_code == 403, "admin key: the user cannot replace a locked key without permission")
+check(c.get("/api/gemini-key", headers=H["newfree"]).json()["set"] is True, "admin key: the user's Profile shows the key as added")
+user_keys.test = lambda k: (False, user_keys.ERR_QUOTA)
+r = c.post(f"/api/admin/users/{nid}/gemini-key/test", headers=H["helper"])
+check(r.status_code == 200 and r.json()["ok"] is False and r.json()["message"] == user_keys.ERR_QUOTA and user("newfree").gemini_key_status == "failed", "admin key: re-test keeps the result")
+with Session() as s:
+    rows = [a.details for a in s.query(AuditLog).filter_by(action="user.gemini_key").all()]
+check([d["action"] for d in rows] == ["save", "test"] and all(ADMIN_KEY not in str(d) for d in rows), "admin key: audited without the key")
+check(c.put(f"/api/admin/users/{U['boss'].id}/gemini-key", json={"key": ADMIN_KEY}, headers=H["helper"]).status_code in (400, 403), "admin key: not for the owner / admin accounts")
+check(c.put(f"/api/admin/users/{U['plus'].id}/gemini-key", json={"key": ADMIN_KEY}, headers=H["helper"]).status_code == 400, "admin key: not for paid plans")
+
 print("ALL OK" if not FAILS else f"{len(FAILS)} FAILED: {FAILS}")
 raise SystemExit(1 if FAILS else 0)

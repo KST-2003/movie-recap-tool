@@ -258,6 +258,24 @@ function EditSheet({ user, me, superadmin, onClose, onSaved, onCredentials, defa
     run(async () => { const { data } = await axios.patch(`/api/admin/users/${user.id}`, { free_activate: on }); setActivated(!!data.free_activated); setActiveUntil(data.free_active_until || null); setKeyChange(!!data.key_change); setBal(pick(data)); });
   };
   const allowKeyChange = (on) => run(async () => { const { data } = await axios.patch(`/api/admin/users/${user.id}`, { key_change: on }); setKeyChange(!!data.key_change); });
+  // Owner, 2026-12-22: the admin can add (test & save) or re-test a Free user's Gemini key for users who cannot do it themselves.
+  const [gk, setGk] = useState(user.gemini_key || null);
+  const [newKey, setNewKey] = useState('');
+  const [keyMsg, setKeyMsg] = useState(null);   // { ok, text }
+  const [keyBusy, setKeyBusy] = useState(false);
+  const keyCall = async (fn) => {
+    setKeyBusy(true); setKeyMsg(null);
+    try {
+      const { data } = await fn();
+      setGk(data.gemini_key || null);
+      if (data.key_change === false) setKeyChange(false);
+      setKeyMsg(data.ok ? { ok: true, text: tr('The key works.') } : { ok: false, text: data.message || tr('Not working') });
+      if (data.ok) setNewKey('');
+    } catch (e) { setKeyMsg({ ok: false, text: errText(e) }); }
+    setKeyBusy(false);
+  };
+  const saveKey = () => keyCall(() => axios.put(`/api/admin/users/${user.id}/gemini-key`, { key: newKey.trim() }));
+  const testKey = () => keyCall(() => axios.post(`/api/admin/users/${user.id}/gemini-key/test`));
   const [addMin, setAddMin] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -338,7 +356,15 @@ function EditSheet({ user, me, superadmin, onClose, onSaved, onCredentials, defa
             <p className="mt-1 text-[11px] text-ink-faint">{tr('Activation lasts one month (500 THB a month). It opens the Gemini API key box in the app and adds the activation credits set in Settings. When the month ends, the key is removed, unused activation credits expire, and the user asks you to activate again.')}</p>
             {activated && (
               <div className="mt-3 border-t border-violet-100 pt-3">
-                <p className="text-xs text-ink-soft">{tr('Gemini API key')}: {user.gemini_key ? <span className="font-mono text-ink">••••{user.gemini_key.last4}</span> : tr('Not added')}{user.gemini_key && user.gemini_key.status !== 'ok' ? ` · ${tr('Not working')}` : ''}</p>
+                <p className="text-xs text-ink-soft">{tr('Gemini API key')}: {gk ? <span className="font-mono text-ink">••••{gk.last4}</span> : tr('Not added')}{gk && gk.status !== 'ok' ? ` · ${tr('Not working')}` : ''}</p>
+                <div className="mt-2 flex flex-wrap gap-2" data-testid="admin-key">
+                  <input type="password" autoComplete="off" className={`${field} !w-auto min-w-[12rem] flex-1`} value={newKey}
+                    onChange={(e) => setNewKey(e.target.value)} placeholder={gk ? tr('Paste a new key to replace it') : tr('Paste the user\'s Gemini API key')} />
+                  <button type="button" className={btnPrimary} disabled={keyBusy || locked || !newKey.trim()} onClick={saveKey}>{keyBusy ? '…' : tr('Test & save')}</button>
+                  {gk && <button type="button" className={btnGhost} disabled={keyBusy || locked} onClick={testKey}>{tr('Test key')}</button>}
+                </div>
+                {keyMsg && <p className={`mt-1 text-xs ${keyMsg.ok ? 'text-emerald-600' : 'text-rose-600'}`}>{trs(keyMsg.text)}</p>}
+                <p className="mt-1 text-[11px] text-ink-faint">{tr('The key is tested with one tiny request and saved only when it works. It is stored encrypted, never shown again, and locked like a key the user saved. Make it in a NEW project in Google AI Studio: free requests are counted per project.')}</p>
                 <label className="mt-2 flex items-center gap-2 text-sm">
                   <input type="checkbox" checked={keyChange} disabled={busy || locked} onChange={(e) => allowKeyChange(e.target.checked)} />
                   {tr('Allow the user to change the key')}

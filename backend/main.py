@@ -552,17 +552,7 @@ def gemini_key_save(body: GeminiKeyBody, user: User = Depends(auth.current_user)
     ok, message = user_keys.test(key)
     if not ok:
         raise HTTPException(status_code=400, detail=message)
-    with Session() as s:
-        u = s.get(User, user.id)
-        changed = user_keys.decrypt(u.gemini_key_enc) != key
-        u.gemini_key_enc, u.gemini_key_last4 = user_keys.encrypt(key), key[-4:]
-        u.gemini_key_status, u.gemini_key_error, u.gemini_key_checked_at = "ok", None, utcnow()
-        if changed:   # another key: its own day count (Google counts per key)
-            u.gemini_key_day, u.gemini_key_used, u.gemini_key_blocked_day, u.gemini_key_limit = None, 0, None, None
-        u.gemini_key_editable = False   # it passed: locked from now on (the admin can allow one more change)
-        s.commit()
-        s.refresh(u)
-    user_keys.count(user.id)   # the test request
+    user_keys.save(user.id, key)
     with Session() as s:
         return {"ok": True, **user_keys.view(s.get(User, user.id))}
 
