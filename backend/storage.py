@@ -111,6 +111,8 @@ def delete_source(key: str | None):
             pass
         return
     delete_local(key)
+    import seekfix
+    seekfix.remove(key)   # the seekable copy made for the render (seekfix.py)
 
 
 def cleanup(result_days: float | None = None, source_days: float | None = None) -> int:
@@ -126,6 +128,10 @@ def cleanup(result_days: float | None = None, source_days: float | None = None) 
                 days = result_days if root == OUTPUT_DIR and name.lower().endswith(RESULT_EXTENSIONS) and os.path.basename(dirpath) != "clips" else source_days
                 path = os.path.join(dirpath, name)
                 try:
+                    if name.endswith(".seek.mp4") and not os.path.exists(path[:-len(".seek.mp4")]):   # its source is gone: no use any more
+                        os.remove(path)
+                        removed += 1
+                        continue
                     if os.path.getmtime(path) < now - days * 86400:
                         os.remove(path)
                         removed += 1

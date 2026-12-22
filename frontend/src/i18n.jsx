@@ -732,6 +732,7 @@ const MY = {
   'This video was made on another device and its copy did not reach the server. Upload the video again to make it again.': 'ဤဗီဒီယိုကို အခြားစက်တွင် ပြုလုပ်ခဲ့ပြီး ၎င်း၏မိတ္တူ ဆာဗာသို့ မရောက်ခဲ့ပါ။ ပြန်လုပ်ရန် ဗီဒီယိုကို ထပ်တင်ပါ။',
   'This video was made on another device and its copy did not reach the server.': 'ဤဗီဒီယိုကို အခြားစက်တွင် ပြုလုပ်ခဲ့ပြီး ၎င်း၏မိတ္တူ ဆာဗာသို့ မရောက်ခဲ့ပါ။',
   'Preparing the sound': 'အသံကို ပြင်ဆင်ခြင်း',
+  'Preparing the video': 'ဗီဒီယိုကို ပြင်ဆင်ခြင်း',
   'Drawing the picture on this device': 'ဤစက်ပေါ်တွင် ဗီဒီယိုပုံ ပြုလုပ်ခြင်း',
   'Last step, on this device: {n}% · keep this screen open': 'နောက်ဆုံးအဆင့်၊ ဤစက်ပေါ်တွင် - {n}% · မျက်နှာပြင်ကို ဖွင့်ထားပါ',
   'The last step is done by this device, not the server.': 'နောက်ဆုံးအဆင့်ကို ဆာဗာမဟုတ်ဘဲ ဤစက်က လုပ်ဆောင်ပါသည်။',

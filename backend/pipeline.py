@@ -26,6 +26,7 @@ import gemini_dub
 import gpu_render
 import gemini_tts
 import local_dub
+import seekfix
 import storage
 from common import audio_ext, dub_provider, media_duration, tts_provider
 # Transcription parts wait at most this long (from the start of transcription) for the subtitle band, to read the burned-in subtitles
@@ -864,9 +865,15 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
     dub = p.get("output", "dub") != "subtitles"  # False: keep the original audio, only add Burmese subtitles
     bg_state: dict = {}
     bg_thread = None
+    seek_copy = None
     try:
         info = probe_video(video_path)
         video_duration = media_duration(video_path)
+        # A source with almost no keyframes makes every 60 s render segment decode the film from the start (754 s render for 360 s,
+        # 2026-12-22): make a seekable copy in the background while the job translates / voices (seekfix.py). Device renders draw the
+        # picture on the phone, so they only get it when they fall back to the server (that re-render starts it).
+        if not p.get("device_render"):
+            seek_copy = seekfix.start(video_path)
         fx_kwargs = {}
         budget = min(max(video_duration * 0.9 + JOB_BUDGET_EXTRA, JOB_BUDGET_MIN), JOB_BUDGET_MAX)
         if job_id in _job_limit:   # Nara: the voice runs on our CPU (~3x real time) and the limit is longer: keep time for pre-fit
@@ -1343,17 +1350,20 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
                 device_plan_data = device_plan(info, scenes, effects, result["cues"], result["duration"])
             else:
                 result = None
+                render_src = seek_copy.path(on_wait=lambda: set_job(job_id, stage="Preparing the video", progress=75)) if seek_copy else video_path
+                if render_src != video_path:
+                    set_job(job_id, stage=render_stage, progress=75)
                 if gpu_render.wanted(long_part=bool(p.get("long_id"))):   # Long video parts, or overflow when this server is busy
                     set_job(job_id, stage=render_stage, progress=76)
                     try:
-                        result = gpu_render.render(video_path, segments, scenes, effects, output_path, OUTPUT_DIR, job_id,
+                        result = gpu_render.render(render_src, segments, scenes, effects, output_path, OUTPUT_DIR, job_id,
                                                    check=lambda: check_cancelled(job_id))
                     except gpu_render.Unavailable as exc:
                         print(f"  GPU render not used ({exc}); rendering on this server", flush=True)
                         set_job(job_id, stage=render_stage, progress=76)
                 if result is None:
                     with gpu_render.local_render():
-                        result = render(video_path, segments, scenes, effects, output_path, OUTPUT_DIR, job_id, on_progress=render_progress)
+                        result = render(render_src, segments, scenes, effects, output_path, OUTPUT_DIR, job_id, on_progress=render_progress)
             music_file = bg_music.path_of(p.get("bg_music"))
             if music_file:   # the user's background music (CC0 library), under the finished sound: server and device renders alike
                 try:
@@ -1620,6 +1630,7 @@ def _run_job_by_id(job_id: str, params: dict, input_key, logo_key):
         if storage.BACKEND == "s3":
             for path in (video_path, logo_path):
                 storage.delete_local(path)
+            seekfix.remove(video_path)   # its seekable copy, if one was made, sits next to the temporary download
 
 
 def preview_line(text: str, voice: str, style: str | None, model: dict, preferred_model: str | None = None, quality: str | None = None) -> str:
