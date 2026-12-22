@@ -22,6 +22,10 @@ MAX_GAP = float(os.getenv("SEEK_COPY_MAX_GAP_SECONDS", "20"))   # longest allowe
 MIN_SECONDS = float(os.getenv("SEEK_COPY_MIN_SECONDS", "60"))   # shorter videos render in one piece: no seeking, no copy needed
 ENABLED = os.getenv("SEEK_COPY", "1") != "0"
 SUFFIX = ".seek.mp4"
+# Quality of the copy (2026-12-22, measured on the 1920x3412 clip, 30 s): crf 18 = 72 MB / 30 s; crf 23 = 39 MB, same speed (~1x real
+# time), picture still identical at 720p (SSIM 0.9992). Slower presets are smaller (veryfast 23: 8 MB) but take ~2x real time, and the
+# render waits for the copy.
+COPY_CRF = os.getenv("SEEK_COPY_CRF", "23")
 
 
 def copy_path(src: str) -> str:
@@ -71,7 +75,7 @@ def make_copy(src: str, dest: str, timeout: float = 3600) -> bool:
     valid. Sound is copied as it is (re-encoded to AAC if the mp4 cannot hold it). True when `dest` was written."""
     tmp = dest + ".part.mp4"
     base = ["nice", "-n", "10", "ffmpeg", "-y", "-v", "error", "-i", src, "-map", "0:v:0", "-map", "0:a:0?",
-            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18", "-pix_fmt", "yuv420p",
+            "-c:v", "libx264", "-preset", "ultrafast", "-crf", COPY_CRF, "-pix_fmt", "yuv420p",
             "-force_key_frames", "expr:gte(t,n_forced*2)", "-fps_mode", "passthrough", "-movflags", "+faststart"]
     for audio in (["-c:a", "copy"], ["-c:a", "aac", "-b:a", "192k"]):
         try:
