@@ -138,7 +138,7 @@ def generate(call, *, label: str = "Gemini", order: list[str] | None = None, rou
                     last = exc
                     k = kind(exc)
                     if own_key:
-                        user_keys.on_error(k, exc)   # the key's day is used up / the key is invalid: stop now (raises KeyFailed)
+                        user_keys.on_error(k, exc, model)   # every model's day used up / the key is invalid: stop now (raises KeyFailed)
                     if k != "empty":
                         only_empty = False
                     short = str(exc).replace("\n", " ")[:140]

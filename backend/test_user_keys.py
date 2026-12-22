@@ -273,15 +273,29 @@ class QuotaErr(Exception):
 
 
 QuotaErr.__module__ = "google.genai.errors"
+def _quota(model):
+    return QuotaErr(f"429 RESOURCE_EXHAUSTED: Quota exceeded for metric generate_content_free_tier_requests, limit: 20, model: {model}, "
+                    "quotaId: GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+
+
+calls = []
+def _one_spent(model, thinking):   # 2026-12-21: only one model's day is used up, the others still answer
+    calls.append(model)
+    if model == user_keys.MODELS[0]:
+        raise _quota(model)
+    return "ok"
+r, m = text_models.generate(_one_spent, label="t")
+check(r == "ok" and m == user_keys.MODELS[1] and calls == user_keys.MODELS[:2], f"one model used up: the next model answers ({calls})")
+check(not user_keys.blocked(user("free")), "...and the key is NOT blocked")
+check(not user("free").gemini_key_limit and user_keys.limit_for(user("free")) == 30, "...and one model's 'limit: 20' does not lower the key's limit")
 calls = []
 try:
-    text_models.generate(lambda model, thinking: calls.append(model) or (_ for _ in ()).throw(
-        QuotaErr("429 RESOURCE_EXHAUSTED: Quota exceeded for metric generate_requests_per_model_per_day, limit: 500")), label="t")
+    text_models.generate(lambda model, thinking: calls.append(model) or (_ for _ in ()).throw(_quota(model)), label="t")
     check(False, "should stop")
 except user_keys.KeyFailed:
-    check(len(calls) == 1, "Google's 'per day' answer stops the video at once (no other model, no waiting)")
+    check(calls == user_keys.MODELS[1:],
+          f"every model used up: the video stops after one request per model still open, no waiting ({calls})")
 check(user_keys.blocked(user("free")), "...and the key is blocked until the reset")
-check(user("free").gemini_key_limit == 500 and user_keys.limit_for(user("free")) == min(30, 500), "Google's 'limit: 500' is remembered for this key")
 check(user_keys.learned_limit(Exception("429 Quota exceeded for metric: generate_content_free_tier_requests, limit: 20, model: x, quotaId: GenerateRequestsPerDayPerProjectPerModel-FreeTier")) == 20,
       "the real daily limit is read from Google's refusal text")
 check(user_keys.learned_limit(Exception("429 limit: 15 per minute PerMinute")) is None, "a per-minute refusal is not taken as the daily limit")

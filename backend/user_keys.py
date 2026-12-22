@@ -41,8 +41,9 @@ def limit_for(user: User) -> int:
         ours = max(1, S.user_key_daily_requests())
     except Exception:
         ours = DAILY_REQUESTS
-    learned = getattr(user, "gemini_key_limit", None)
-    return min(ours, learned) if learned else ours
+    # Google's "per day" refusal names the limit of ONE model (2026-12-21: "limit: 20, model: gemini-3.8-flash" while the Lite models
+    # still had their own requests): it is not the key's limit, so a learned number no longer lowers it (gemini_key_limit is unused).
+    return ours
 
 
 def learned_limit(exc: Exception) -> int | None:
@@ -294,14 +295,33 @@ def before_request() -> None:
     count(user_id)
 
 
-def on_error(kind: str, exc: Exception) -> None:
-    """text_models reports every failed request of an own-key video here: a used-up day or an invalid key stops the video at once."""
+_spent: dict[tuple[str, str], set[str]] = {}   # (key tag, Pacific day) -> models whose free requests are used up today
+
+
+def spent_models(key: str) -> set[str]:
+    with _lock:
+        return set(_spent.get((tag(key), today()), ()))
+
+
+def on_error(kind: str, exc: Exception, model: str | None = None) -> None:
+    """text_models reports every failed request of an own-key video here. Google's free quota is PER MODEL: a model whose day is used
+    up is only put aside (text_models cools it for this key) and the next model is tried; the video stops, and the key is blocked
+    until the reset, only when EVERY own-key model is used up (2026-12-21: one model's "limit: 20" blocked a key whose Lite models
+    still had requests). An invalid key stops the video at once."""
     c = _ctx.get()
     if not c:
         return
     low = str(exc).lower()
     if kind == "quota":
-        remember_limit(c[0], exc)   # Google told us this key's real daily limit
+        with _lock:
+            for k in [k for k in _spent if k[1] != today()]:
+                del _spent[k]
+            spent = _spent.setdefault((tag(c[1]), today()), set())
+            spent.add(model or "?")
+            all_spent = model is None or all(m in spent for m in MODELS)
+        if not all_spent:
+            print(f"  [user key] {model} has used its free requests for today; trying the next model", flush=True)
+            return
         mark_blocked(c[0])
         raise KeyFailed("the user's Gemini key has used its free requests for today") from exc
     if "api key not valid" in low or "api_key_invalid" in low:
@@ -389,6 +409,6 @@ def view(user: User) -> dict:
             "can_edit": activated(user) and not locked(user), "set": bool(user.gemini_key_enc), "last4": user.gemini_key_last4,
             "status": user.gemini_key_status, "error": user.gemini_key_error,
             "checked_at": user.gemini_key_checked_at.isoformat() if user.gemini_key_checked_at else None,
-            "used_today": used, "reserved": res, "limit": limit_for(user), "google_limit": getattr(user, "gemini_key_limit", None),
+            "used_today": used, "reserved": res, "limit": limit_for(user), "google_limit": None,
             "left": 0 if blocked(user) else max(0, limit_for(user) - used - res),
             "blocked": blocked(user), "resets_at": resets_at().isoformat()}
