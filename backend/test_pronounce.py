@@ -157,6 +157,31 @@ ok([v["said"] for v in r["versions"]] == ["p-a-ˀ k-aɴ-˧", "p-ə g-aɴ-˧", "b
 pronounce._ask = broken
 ok(len(c.post("/api/admin/pronunciations/versions", headers=adm, json={"word": "ပန်းကန်", "sounds_like": "ပကန်"}).json()["versions"]) == 1, "Gemini down: the respelling version still comes")
 
+# teaching with a phrase + an instruction (owner, 2026-12-22)
+seen = []
+def teach_ask(prompt, label, ours=True):
+    seen.append(prompt)
+    return {"note": "", "versions": [
+        {"for": "ပုလင်းခေါင်း", "reading": "p-ə l-ɪɴ-˥ g-aʊɴ-˥"},        # a piece of the phrase: kept
+        {"for": "ရေခဲမုန့်", "reading": "j-e-˧ kʰ-ɛ-˥ m-oʊɴ-ˀ"},      # not in the phrase, not the word: dropped
+        {"for": "ပုလင်း", "reading": "p-ə l-ɪɴ-˥ g-aʊɴ-˥"},             # 3 syllables for a 2-syllable word: dropped
+        {"for": "ပုလင်း", "reading": "p-ə l-ɪɴ-˥"}]}                    # the word alone: kept
+pronounce._ask = teach_ask
+body = {"word": "ပုလင်း", "phrase": "ပုလင်းခေါင်းလေး", "sounds_like": "ပလင်းခေါင်းလေး, emphasize more on ခေါင်း, said like ဂေါင်း"}
+r = c.post("/api/admin/pronunciations/versions", headers=adm, json=body)
+ok(r.status_code == 200 and [(v["for"], v["said"]) for v in r.json()["versions"]] == [("ပုလင်းခေါင်း", "p-ə l-ɪɴ-˥ g-aʊɴ-˥"), ("ပုလင်း", "p-ə l-ɪɴ-˥")],
+   f"instruction: a phrase piece and the word kept, outside / wrong-length readings dropped ({r.text[:200]})")
+ok("emphasize more on ခေါင်း" in seen[-1] and "ပုလင်းခေါင်းလေး" in seen[-1], "the instruction and the phrase reach Gemini as written")
+pronounce._ask = lambda prompt, label, ours=True: {"note": "The voice cannot stress one word louder.", "versions": []}
+r = c.post("/api/admin/pronunciations/versions", headers=adm, json={**body, "sounds_like": "say ခေါင်း louder"})
+ok(r.status_code == 400 and r.json()["detail"] == "The voice cannot stress one word louder.", "nothing to change: Gemini's note is shown")
+ok(c.post("/api/admin/pronunciations", headers=adm, json={"word": "ပုလင်းခေါင်း", "said": "p-ə l-ɪɴ-˥ g-aʊɴ-˥", "phrase": "ပုလင်းခေါင်းလေး"}).status_code == 200,
+   "a phrase piece is saved like a word")
+ok("g-aʊɴ" not in pronounce.nara_reading("ပုလင်းတစ်လုံး", pronounce.lexicon_for("ပုလင်းတစ်လုံး")),
+   "the phrase entry is used only where the phrase appears")
+from nara_frontend.nara_frontend import LEX as _LEX
+ok(pronounce.nara_reading("ပုလင်းခေါင်းလေး", {**_LEX, **pronounce.lexicon_for("ပုလင်းခေါင်းလေး")}).startswith("p-ə l-ɪɴ-˥ g-aʊɴ-˥"), "Nara says the taught phrase")
+
 # clips
 ok(c.get("/api/admin/pronunciations/clip", params={"phrase": "ပုလင်း"}, headers=adm).status_code == 503 or nara_tts.enabled(), "no Nara on this machine -> 503")
 renders = []

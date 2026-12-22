@@ -1,5 +1,6 @@
 """Admin API for the Nara pronunciation dictionary (pronounce.py): review Gemini's suggestions by ear, add words by hand."""
 import hashlib
+import re
 import os
 import threading
 
@@ -99,31 +100,71 @@ def add_word(body: NewWord, admin: User = Depends(require_admin)):
 
 class SoundsLike(BaseModel):
     word: str = Field(..., min_length=1, max_length=120)
-    sounds_like: str = Field(..., min_length=1, max_length=120)   # Burmese spelling of how it is SAID, e.g. ပကန်
+    # How it is SAID: a Burmese respelling (ပကန်), or a teacher's instruction in any language, which may name a phrase
+    # ("in ပုလင်းခေါင်း the ခေါင်း is said ဂေါင်း"). Owner, 2026-12-22: some words can only be taught with an instruction.
+    sounds_like: str = Field(..., min_length=1, max_length=500)
+    phrase: str = Field("", max_length=300)   # the card's phrase: Gemini may teach a piece of it instead of the word alone
+
+
+_MYANMAR = re.compile(r"^[\u1000-\u109F\uAA60-\uAA7F\uA9E0-\uA9FF]+$")
+NOTATION = ("syllables separated by spaces; inside a syllable parts joined by '-'; tones ˥ high, ˧ low, ˀ creaky; checked syllables end "
+            "in ʔ without tone; a weak syllable is consonant-ə without tone. Examples: ကလေး: k-ə l-e-˥ ; ထမင်း: tʰ-ə m-ɪɴ-˥ ; "
+            "ပန်းကန်: p-ə g-aɴ-˧ ; ပုလင်းခေါင်း: p-ə l-ɪɴ-˥ g-aʊɴ-˥")
+
+
+def _syllables(reading: str) -> int:
+    return len((reading or "").split())
 
 
 @router.post("/versions")
 def versions(body: SoundsLike):
-    """Up to 4 readings to listen to: the respelling read by Nara's rules, and Gemini's conversions of the respelling."""
-    word, like = body.word.strip(), body.sounds_like.strip()
+    """Up to 4 readings to listen to. Each covers `for`: the word itself, or a longer piece of the phrase when the teacher says the sound
+    depends on the words around it (saved as its own entry: Nara's list matches the longest piece, so only that phrase changes)."""
+    word, like, phrase = body.word.strip(), body.sounds_like.strip(), (body.phrase or "").strip()
     out: list[dict] = []
+    wk, pk = pronounce.key(word), pronounce.key(phrase)
 
-    def add(said, how):
-        if said and pronounce.valid(said) and all(o["said"] != said for o in out):
-            out.append({"said": said, "how": how})
-    add(pronounce.nara_reading(like), "Nara reading the spelling you typed")
-    prompt = (f'The Burmese word "{word}" is SAID like "{like}" (written the way it sounds). Give up to 3 likely readings of it in this '
-              "notation: syllables separated by spaces; inside a syllable parts joined by '-'; tones ˥ high, ˧ low, ˀ creaky; checked "
-              "syllables end in ʔ without tone; a weak syllable is consonant-ə without tone. Examples: ကလေး: k-ə l-e-˥ ; ထမင်း: tʰ-ə m-ɪɴ-˥ ;"
-              f' ပန်းကန်: p-ə g-aɴ-˧ ; {word} as written: {pronounce.nara_reading(word)}\nAnswer JSON only: ["reading", ...]')
+    def add(target, said, how):
+        target = (target or word).strip()
+        tk = pronounce.key(target)
+        if not tk or not (tk == wk or (pk and tk in pk) or wk in tk):   # only the word, or a piece of the phrase / around the word
+            return
+        if not said or not pronounce.valid(said) or _syllables(said) != _syllables(pronounce.nara_reading(target)):
+            return   # broken codes, or a reading of something longer / shorter than `for`
+        if said == pronounce.nara_reading(target) or any(o["said"] == said and o["for"] == target for o in out):
+            return   # what Nara already says, or a repeat
+        out.append({"for": target, "said": said, "how": how})
+
+    if _MYANMAR.match(like):   # a plain respelling: Nara's own rules read it too
+        add(word, pronounce.nara_reading(like), "Nara reading the spelling you typed")
+    note = ""
+    prompt = (
+        "You help a Burmese speaker teach a text-to-speech voice how to SAY Burmese. The voice reads Burmese with rules; a list of "
+        "exceptions maps written text to a reading.\n"
+        f'Word being taught: "{word}" (the voice now says: {pronounce.nara_reading(word)})\n'
+        + (f'Phrase it was heard in: "{phrase}" (the voice now says: {pronounce.nara_reading(phrase)})\n' if phrase else "")
+        + f'The teacher wrote (a respelling of how it sounds, or an instruction in any language):\n"""{like}"""\n\n'
+        "Give up to 3 readings that follow the teacher. Each reading covers \"for\": the word itself when its sound is the same "
+        "everywhere, or, when the teacher says the sound depends on the words around it, the exact piece of the phrase (copied "
+        "letter for letter, containing the word) that the reading covers. Readings must have one syllable per syllable of \"for\".\n"
+        f"Reading notation: {NOTATION}\n"
+        "The voice can only change WHICH sounds it says. It cannot change loudness, stress, speed or emotion: when the teacher asks for "
+        "that, give the closest change of sounds if one exists (e.g. a tone) and explain in \"note\" (one short sentence in the "
+        "teacher's language) what cannot be done. Otherwise note is empty.\n"
+        'Answer JSON only: {"note": "", "versions": [{"for": "...", "reading": "..."}]}')
     try:
-        for said in pronounce._ask(prompt, label="pronunciation versions")[:3]:
-            add(str(said).strip(), "Gemini")
+        ans = pronounce._ask(prompt, label="pronunciation versions")
+        if isinstance(ans, list):   # an old-style answer: readings of the word
+            ans = {"versions": [{"for": word, "reading": r} for r in ans]}
+        note = str(ans.get("note") or "").strip()[:300]
+        for v in (ans.get("versions") or [])[:8]:
+            if isinstance(v, dict) and sum(o["how"] == "Gemini" for o in out) < 3:   # the first 3 usable ones
+                add(str(v.get("for") or word), str(v.get("reading") or "").strip(), "Gemini")
     except Exception as exc:   # noqa: BLE001
         print(f"[pronounce] versions: {str(exc)[:120]}", flush=True)
     if not out:
-        raise HTTPException(status_code=400, detail="Could not make a reading from that spelling. Try writing it differently.")
-    return {"word": word, "nara": pronounce.nara_reading(word), "versions": out}
+        raise HTTPException(status_code=400, detail=(note or "Could not make a reading from that. Try writing it differently."))
+    return {"word": word, "nara": pronounce.nara_reading(word), "versions": out, "note": note}
 
 
 @router.post("/scan")

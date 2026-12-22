@@ -69,34 +69,41 @@ function Codes({ a, b }) {
 }
 
 // "Both wrong" / "Add a word": the admin types how it SOUNDS (Burmese spelling), gets 1-4 versions to hear, picks one.
+// What the owner types can be a respelling (ပကန်) or an instruction in any language that may name a phrase ("in ပုလင်းခေါင်း the
+// ခေါင်း is said ဂေါင်း"). A version is for the word, or for a piece of the phrase (saved as its own entry: only that phrase changes).
 function Versions({ word, phrase, onPick, onCancel }) {
   const { tr, trs } = useI18n();
   const [like, setLike] = useState('');
   const [list, setList] = useState(null);
+  const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const make = async () => {
-    setBusy(true); setErr('');
+    setBusy(true); setErr(''); setNote(''); setList(null);
     try {
-      const r = await axios.post('/api/admin/pronunciations/versions', { word, sounds_like: like });
-      setList(r.data.versions);
+      const r = await axios.post('/api/admin/pronunciations/versions', { word, sounds_like: like, phrase: phrase || '' });
+      setList(r.data.versions); setNote(r.data.note || '');
     } catch (e) { setErr(errText(e)); }
     setBusy(false);
   };
   return (
     <div className="mt-3 space-y-2 rounded-2xl bg-violet-50 p-3">
-      <p className="text-xs text-ink-soft">{tr('Write how it should SOUND in Burmese letters (e.g. ပန်းကန် → ပကန်).')}</p>
-      <div className="flex flex-wrap gap-2">
-        <input className={`${field} !w-auto flex-1`} value={like} onChange={(e) => setLike(e.target.value)} placeholder={tr('Sounds like…')} />
+      <p className="text-xs text-ink-soft">{tr('Write how it should SOUND in Burmese letters (ပန်းကန် → ပကန်), or explain it in your own words, in Burmese or English. You can name a phrase, e.g. “in ပုလင်းခေါင်း, ခေါင်း is said ဂေါင်း”.')}</p>
+      <div className="flex flex-wrap items-start gap-2">
+        <textarea rows={2} className={`${field} !w-auto min-w-[14rem] flex-1`} value={like} onChange={(e) => setLike(e.target.value)} placeholder={tr('Sounds like… or how to say it')} />
         <button type="button" className={btnPrimary} disabled={busy || !like.trim()} onClick={make}>{busy ? '…' : tr('Make versions')}</button>
         {onCancel && <button type="button" className={btnGhost} onClick={onCancel}>{tr('Cancel')}</button>}
       </div>
       {err && <p className="text-xs text-rose-600">{trs(err)}</p>}
+      {note && <p className="text-xs text-amber-700">{note}</p>}
       {list && list.map((v) => (
-        <div key={v.said} className="flex flex-wrap items-center gap-2 rounded-xl bg-white p-2">
-          <PlayButton label={tr('Listen')} params={{ phrase: phrase || word, word, said: v.said }} onError={(m) => setErr(m)} />
-          <span className="flex-1 font-mono text-[11px] text-ink-soft">{v.said} <span className="font-sans text-ink-faint">· {tr(v.how)}</span></span>
-          <button type="button" className={btnPrimary} onClick={() => onPick(v.said)}>{tr('Use this')}</button>
+        <div key={v.for + v.said} className="flex flex-wrap items-center gap-2 rounded-xl bg-white p-2">
+          <PlayButton label={tr('Listen')} params={{ phrase: phrase || v.for, word: v.for, said: v.said }} onError={(m) => setErr(m)} />
+          <span className="flex-1 text-[11px] text-ink-soft">
+            {v.for !== word && <span className="mr-1 font-semibold text-violet-700">{tr('Only in “{p}”', { p: v.for })} ·</span>}
+            <span className="font-mono">{v.said}</span> <span className="text-ink-faint">· {tr(v.how)}</span>
+          </span>
+          <button type="button" className={btnPrimary} onClick={() => onPick(v)}>{tr('Use this')}</button>
         </div>
       ))}
     </div>
@@ -110,9 +117,9 @@ function AddWord({ onDone }) {
   const [phrase, setPhrase] = useState('');
   const [err, setErr] = useState('');
   if (!open) return <button type="button" className={btnGhost} onClick={() => setOpen(true)}>＋ {tr('Add a word')}</button>;
-  const pick = async (said) => {
+  const pick = async (v) => {
     try {
-      await axios.post('/api/admin/pronunciations', { word: word.trim(), said, phrase: phrase.trim() });
+      await axios.post('/api/admin/pronunciations', { word: v.for, said: v.said, phrase: phrase.trim() || v.for });
       setOpen(false); setWord(''); setPhrase(''); setErr(''); onDone();
     } catch (e) { setErr(errText(e)); }
   };
@@ -137,6 +144,17 @@ function WordCard({ w, verdict, onChanged }) {
     setBusy(true); setErr('');
     try { await axios.post(`/api/admin/pronunciations/${w.id}/decide`, { verdict: v, ...(said ? { said } : {}) }); onChanged(); }
     catch (e) { setErr(errText(e)); setBusy(false); }
+  };
+  const [saved, setSaved] = useState('');
+  // A version for a piece of the phrase is saved as its own word; the card itself stays for the word alone.
+  const pick = async (v) => {
+    if (v.for === w.word) return decide('approved', v.said);
+    setBusy(true); setErr('');
+    try {
+      await axios.post('/api/admin/pronunciations', { word: v.for, said: v.said, phrase: w.phrase || v.for });
+      setSaved(v.for); setBoth(false);
+    } catch (e) { setErr(errText(e)); }
+    setBusy(false);
   };
   const base = { phrase: w.phrase || w.word, word: w.word };
   return (
@@ -181,7 +199,8 @@ function WordCard({ w, verdict, onChanged }) {
               <button type="button" className={btnGhost} disabled={busy} onClick={() => decide('pending')}>{tr('Back to review')}</button>
             )}
           </div>
-          {both && <Versions word={w.word} phrase={w.phrase} onPick={(said) => decide('approved', said)} onCancel={() => setBoth(false)} />}
+          {saved && <p className="mt-2 text-xs text-emerald-700">{tr('Saved for “{p}”. Now choose for “{w}” on its own.', { p: saved, w: w.word })}</p>}
+          {both && <Versions word={w.word} phrase={w.phrase} onPick={pick} onCancel={() => setBoth(false)} />}
         </>
       )}
       {err && <p className="mt-2 text-xs text-rose-600">{trs(err)}</p>}
