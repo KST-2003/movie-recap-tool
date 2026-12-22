@@ -17,6 +17,7 @@ export default function GeminiKeyCard({ apiBase, info, onChanged }) {
   if (!info?.needed) return null;
   // owner, 2026-12-06: before the admin activates the Free plan the box is SHOWN but disabled (was hidden); it opens once activated
   const inactive = info.activated === false;
+  const endedOn = inactive && info.ended_at ? new Date(info.ended_at).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' }) : '';
   const locked = !!info.locked;
 
   const run = async (kind, fn) => {
@@ -43,8 +44,8 @@ export default function GeminiKeyCard({ apiBase, info, onChanged }) {
     <section className="rounded-3xl border border-violet-100 bg-white p-4 sm:p-5 shadow-card" data-testid="gemini-key-card">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-ink">{L('Your Gemini API key', 'သင်၏ Gemini API key')}</h3>
-        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${inactive ? 'bg-violet-100 text-ink-soft' : ok ? 'bg-emerald-100 text-emerald-700' : info.set ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'}`}>
-          {inactive ? L('Not active yet', 'မအသက်သွင်းရသေး') : ok ? L('Working', 'အလုပ်လုပ်နေသည်') : info.blocked ? L('Used up today', 'ယနေ့ ကုန်သွားပြီ') : info.set ? L('Not working', 'အလုပ်မလုပ်ပါ') : L('Not added', 'မထည့်ရသေး')}
+        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${inactive ? (endedOn ? 'bg-rose-100 text-rose-700' : 'bg-violet-100 text-ink-soft') : ok ? 'bg-emerald-100 text-emerald-700' : info.set ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'}`}>
+          {inactive ? (endedOn ? L('Ended', 'ကုန်ဆုံးသွားပြီ') : L('Not active yet', 'မအသက်သွင်းရသေး')) : ok ? L('Working', 'အလုပ်လုပ်နေသည်') : info.blocked ? L('Used up today', 'ယနေ့ ကုန်သွားပြီ') : info.set ? L('Not working', 'အလုပ်မလုပ်ပါ') : L('Not added', 'မထည့်ရသေး')}
         </span>
       </div>
       <ul className="space-y-0.5 text-xs text-ink-soft">
@@ -87,7 +88,9 @@ export default function GeminiKeyCard({ apiBase, info, onChanged }) {
 
       {inactive && (
         <p className="mt-3 rounded-2xl bg-violet-50 px-3 py-2 text-xs text-ink-soft" data-testid="key-inactive">
-          🔒 {L('Opens when the admin activates your Free plan.', 'Admin က Free plan ကို အသက်သွင်းပေးမှ ထည့်နိုင်ပါမည်။')}
+          🔒 {endedOn ? L(`Your Free month ended on ${endedOn}. Your key was removed. Contact the admin to renew it, then add your key again.`,
+              `သင်၏ Free လ ${endedOn} တွင် ကုန်ဆုံးသွားပါပြီ။ Key ကို ဖယ်ရှားပြီးပါပြီ။ သက်တမ်းတိုးရန် Admin ကို ဆက်သွယ်ပြီး key ကို ပြန်ထည့်ပါ။`)
+            : L('Opens when the admin activates your Free plan.', 'Admin က Free plan ကို အသက်သွင်းပေးမှ ထည့်နိုင်ပါမည်။')}
         </p>
       )}
       {locked ? (

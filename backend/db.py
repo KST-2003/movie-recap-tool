@@ -1,4 +1,5 @@
 """Users and jobs (SQLite by default; set DATABASE_URL=postgresql+psycopg://... for production)."""
+import json
 import os
 import time
 from contextlib import contextmanager
@@ -78,6 +79,9 @@ class User(Base):
     # removed, the key box disappears and the unused activation credits expire (plans.lapse_free); the admin activates again after the
     # next payment. activation_credit_seconds = the part of credit_seconds that came from the activation (spent first, expires with it).
     free_active_until = Column(DateTime(timezone=True))
+    # Owner, 2026-12-22: when the last Free month ENDED (lapsed or ended by an admin), so admin + app can say "ended on <date>" instead of
+    # looking like an account that was never activated. Cleared by the next activation.
+    free_ended_at = Column(DateTime(timezone=True))
     activation_credit_seconds = Column(Float, default=0.0, nullable=False)
     # Owner, 2026-12-05: plan credits are kept apart from bought credits (plan_credits.py). When a Plus / Pro plan ends, the credits
     # it had left that month are FROZEN in held_credit_seconds (kept, never deleted, shown to the admin, not usable). Activating the Free
@@ -489,6 +493,7 @@ for _col, _ddl in (("is_superadmin", "is_superadmin BOOLEAN NOT NULL DEFAULT 0" 
                    ("gemini_key_used", "gemini_key_used INTEGER NOT NULL DEFAULT 0"), ("gemini_key_blocked_day", "gemini_key_blocked_day VARCHAR(10)"), ("gemini_key_limit", "gemini_key_limit INTEGER"),
                    ("free_activated_at", "free_activated_at TIMESTAMP"), ("gemini_key_editable", "gemini_key_editable BOOLEAN NOT NULL DEFAULT FALSE"),
                    ("free_active_until", "free_active_until TIMESTAMP"), ("activation_credit_seconds", "activation_credit_seconds FLOAT NOT NULL DEFAULT 0"),
+                   ("free_ended_at", "free_ended_at TIMESTAMP"),
                    ("held_credit_seconds", "held_credit_seconds FLOAT NOT NULL DEFAULT 0"), ("plan_credit_seconds", "plan_credit_seconds FLOAT NOT NULL DEFAULT 0"),
                    ("plan_settled_end", "plan_settled_end TIMESTAMP"), ("users_seen_at", "users_seen_at TIMESTAMP"),
                    ("google_sub", "google_sub VARCHAR(64)"), ("google_email", "google_email VARCHAR(255)"),
@@ -503,6 +508,19 @@ for _col, _ddl in (("is_superadmin", "is_superadmin BOOLEAN NOT NULL DEFAULT 0" 
                 for _uid, _at in _conn.execute(text("SELECT id, free_activated_at FROM users WHERE free_activated_at IS NOT NULL")).all():
                     _at = datetime.fromisoformat(str(_at)) if not isinstance(_at, datetime) else _at
                     _conn.execute(text("UPDATE users SET free_active_until = :u WHERE id = :i"), {"u": add_months(_at, 1), "i": _uid})
+            if _col == "free_ended_at":   # months that lapsed before this column: their end date from the audit log (free.lapse)
+                try:
+                    _lapses = _conn.execute(text("SELECT target_id, details FROM audit_log WHERE action = 'free.lapse' ORDER BY id")).all()
+                except Exception:   # noqa: BLE001  (no audit table yet)
+                    _lapses = []
+                for _tid, _det in _lapses:
+                    try:
+                        _d = _det if isinstance(_det, dict) else json.loads(_det or "{}")
+                        _until = datetime.fromisoformat(_d["until"])
+                        _conn.execute(text("UPDATE users SET free_ended_at = :u WHERE id = :i AND free_activated_at IS NULL"),
+                                      {"u": _until, "i": int(_tid)})
+                    except Exception:   # noqa: BLE001  (a row we cannot read: that account just shows "Not activated")
+                        pass
             if _col == "status":   # accounts disabled before statuses existed become "deactivated"
                 _conn.execute(text("UPDATE users SET status = 'deactivated' WHERE is_active = 0 OR is_active = false" if not DATABASE_URL.startswith("sqlite")
                                    else "UPDATE users SET status = 'deactivated' WHERE is_active = 0"))

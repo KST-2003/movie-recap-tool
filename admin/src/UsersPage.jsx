@@ -250,12 +250,13 @@ function EditSheet({ user, me, superadmin, onClose, onSaved, onCredentials, defa
   const extend = (body, ask) => { if (ask && !window.confirm(ask)) return; run(async () => { const { data } = await axios.patch(`/api/admin/users/${user.id}`, body); setExpires(data.expires_at || null); setBal(pick(data)); }); };
   const [activated, setActivated] = useState(!!user.free_activated);
   const [activeUntil, setActiveUntil] = useState(user.free_active_until || null);
+  const [endedAt, setEndedAt] = useState(user.free_ended_at || null);
   const [keyChange, setKeyChange] = useState(!!user.key_change);
   const freeKey = !user.is_admin && !user.is_trial && ((user.plan || 'pro') === 'free' || user.plan_ended);   // a paid plan that ended is a Free account too
   const activate = (on) => {
     if (on && !window.confirm(tr('Activate this Free account for one month? Do this after the 500 THB monthly payment. The activation credits from Settings are added and expire with the month.'))) return;
     if (!on && !window.confirm(tr('End the activation now? The key is removed and unused activation credits expire (bought credits stay).'))) return;
-    run(async () => { const { data } = await axios.patch(`/api/admin/users/${user.id}`, { free_activate: on }); setActivated(!!data.free_activated); setActiveUntil(data.free_active_until || null); setKeyChange(!!data.key_change); setBal(pick(data)); });
+    run(async () => { const { data } = await axios.patch(`/api/admin/users/${user.id}`, { free_activate: on }); setActivated(!!data.free_activated); setActiveUntil(data.free_active_until || null); setEndedAt(data.free_ended_at || null); setKeyChange(!!data.key_change); setBal(pick(data)); });
   };
   const allowKeyChange = (on) => run(async () => { const { data } = await axios.patch(`/api/admin/users/${user.id}`, { key_change: on }); setKeyChange(!!data.key_change); });
   // Owner, 2026-12-22: the admin can add (test & save) or re-test a Free user's Gemini key for users who cannot do it themselves.
@@ -350,7 +351,7 @@ function EditSheet({ user, me, superadmin, onClose, onSaved, onCredentials, defa
         {freeKey && (
           <div className="rounded-2xl border border-violet-100 p-3" data-testid="free-activation">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-medium">{tr('Free plan activation')}: {activated ? <span className="text-emerald-600">{tr('Activated')}{activeUntil ? ` · ${tr('Active until {d}', { d: fmtDay(activeUntil) })}` : ''}</span> : <span className="text-amber-600">{tr('Not activated')}</span>}</p>
+              <p className="text-sm font-medium">{tr('Free plan activation')}: {activated ? <span className="text-emerald-600">{tr('Activated')}{activeUntil ? ` · ${tr('Active until {d}', { d: fmtDay(activeUntil) })}` : ''}</span> : endedAt ? <span className="text-rose-600">{tr('Ended on {d}', { d: fmtDay(endedAt) })}</span> : <span className="text-amber-600">{tr('Not activated')}</span>}</p>
               <button type="button" className={activated ? btnGhost : btnPrimary} disabled={busy || locked} onClick={() => activate(!activated)}>{activated ? tr('End now') : tr('Activate')}</button>
             </div>
             <p className="mt-1 text-[11px] text-ink-faint">{tr('Activation lasts one month (500 THB a month). It opens the Gemini API key box in the app and adds the activation credits set in Settings. When the month ends, the key is removed, unused activation credits expire, and the user asks you to activate again.')}</p>
@@ -460,6 +461,8 @@ export default function UsersPage({ me, superadmin, openJobsFor }) {
     {!u.is_admin && !u.is_trial && <PlanTag plan={u.plan} />}
     {u.referral && <span className="inline-flex items-center gap-1 rounded-full bg-pink-500/10 px-2 py-0.5 text-[11px] text-pink-600" title={u.referral.code}><Gift size={11} />{superadmin ? u.referral.admin_label : u.referral.code}</span>}
     {u.status !== 'active' && <StatusChip status={u.status} />}
+    {u.free_activated && u.free_active_until ? <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] ${daysLeft(u.free_active_until) <= 5 ? 'bg-amber-500/15 text-amber-700' : 'bg-emerald-500/10 text-emerald-700'}`}>{tr('Free active until {d}', { d: fmtDay(u.free_active_until) })}</span>
+      : u.free_ended_at ? <span className="inline-block rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] text-rose-600">{tr('Free ended {d}', { d: fmtDay(u.free_ended_at) })}</span> : null}
     {u.plan_ended ? <span className="inline-block rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] text-amber-700">{tr('plan ended {d} · now Free', { d: fmtDay(u.expires_at) })}</span>
      : u.expired ? <span className="inline-block rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] text-rose-600">{tr('suspended · ended {d}', { d: fmtDay(u.expires_at) })}</span>
       : u.expires_at && !u.is_admin ? <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] ${daysLeft(u.expires_at) <= 7 ? 'bg-amber-500/15 text-amber-700' : 'bg-violet-50 text-ink-soft'}`}>{tr('until {d}', { d: fmtDay(u.expires_at) })}</span> : null}

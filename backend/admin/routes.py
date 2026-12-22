@@ -71,9 +71,10 @@ def _end_free_month(user) -> float:
     credits expire. Returns the credit-seconds that expired. Same as plans.lapse_free, inside the caller's session."""
     gone = min(max(0.0, user.activation_credit_seconds or 0.0), max(0.0, user.credit_seconds or 0.0))
     user.credit_seconds = max(0.0, (user.credit_seconds or 0.0) - gone)
-    user.free_activated_at = user.free_active_until = None
     user.activation_credit_seconds = 0.0
     plan_credits.freeze(user)   # leftover plan credits are kept, frozen, until the next activation / renewal (owner, 2026-12-05)
+    user.free_ended_at = user_keys_mod.ended_at(user) or utcnow()
+    user.free_activated_at = user.free_active_until = None
     user.gemini_key_enc = user.gemini_key_last4 = user.gemini_key_status = user.gemini_key_error = user.gemini_key_checked_at = None
     user.gemini_key_day, user.gemini_key_used, user.gemini_key_blocked_day, user.gemini_key_limit = None, 0, None, None
     user.gemini_key_editable = False
@@ -232,7 +233,7 @@ def _user_row(u: User, used_seconds: float, month_seconds: float = 0.0, devices:
     last = devices[0] if devices else None
     return {"id": u.id, "email": u.email, "daily_minutes": u.daily_minutes, "monthly_minutes": u.monthly_minutes,
             "is_admin": u.is_admin, "is_superadmin": u.is_superadmin, "role": user_role(u), "is_trial": bool(u.is_trial), "trial_device_minutes": round(plans.device_seconds(u) / 60, 2),
-            "free_activated": _free_active(u), "free_activated_at": _iso(u.free_activated_at), "free_active_until": _iso(u.free_active_until), "key_change": bool(u.gemini_key_editable),
+            "free_activated": _free_active(u), "free_activated_at": _iso(u.free_activated_at), "free_active_until": _iso(u.free_active_until), "free_ended_at": _iso(user_keys_mod.ended_at(u)), "key_change": bool(u.gemini_key_editable),
             "gemini_key": ({"set": True, "last4": u.gemini_key_last4, "status": u.gemini_key_status} if u.gemini_key_enc else None), "plan": "pro" if u.is_admin else (u.plan if u.plan in plans.PLANS else "pro"), "is_active": u.is_active, "status": u.status, "status_reason": u.status_reason,
             "expires_at": _iso(u.expires_at), "expired": expired(u), "plan_ended": bool(ended(u) and not u.is_trial),
             "device_limit": u.device_limit, "device_count": len(devices), "credit_minutes": round(max(0.0, u.credit_seconds or 0.0) / 60, 1), **plan_credits.view(u),
@@ -583,6 +584,7 @@ def patch_user(user_id: int, body: UserPatch, admin: User = Depends(require_admi
                 if user.free_active_until is not None:   # the previous month ended but was not cleaned up yet: its key and credits go first
                     _end_free_month(user)
                 now = utcnow()
+                user.free_ended_at = None
                 user.free_activated_at, user.free_active_until = now, add_months(now, 1)   # ONE month (500 THB a month, owner 2026-12-04)
                 user.gemini_key_editable = not bool(user.gemini_key_enc)   # first key: the user may save it; an existing key stays locked
                 add = round(max(0.0, runtime_settings.free_activation_credits()) * 60, 3)   # credit-seconds (credits.py), expire with the month

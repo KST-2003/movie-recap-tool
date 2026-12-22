@@ -74,6 +74,7 @@ KEY_FAILED = "Your Gemini API key did not work the last time it was tested. Plea
 KEY_USED_UP = "Your Gemini API key has used today's free requests. Please try again after it resets."
 NOT_ENOUGH = "Your Gemini API key does not have enough free requests left today for this video. Please choose a shorter part, or try again after it resets."
 NOT_ACTIVATED = "Your Free plan is not active yet. Please contact the admin to activate it, or top up credits to make videos."
+ENDED = "Your Free month has ended. Please contact the admin to renew it, or top up credits to make videos."
 KEY_LOCKED = "Your Gemini API key is locked. To change or remove it, please ask the admin to allow a key change."
 KEY_GONE = "Your Gemini API key was removed or changed while this video was waiting. Please add it in Profile and try again."
 BAD_FORMAT = "That does not look like a Gemini API key. Copy the whole key from Google AI Studio."
@@ -100,6 +101,22 @@ def activated(user: User | None) -> bool:
         return False
     until = user.free_active_until if user.free_active_until.tzinfo else user.free_active_until.replace(tzinfo=timezone.utc)
     return until > datetime.now(timezone.utc)
+
+
+def ended_at(user: User | None):
+    """When this account's last Free month ended: the stored date, or the month's end when it has passed but was not cleaned up yet
+    (plans.lapse_free runs on the user's next request). None while active or when never activated."""
+    if user is None or activated(user):
+        return None
+    until = getattr(user, "free_active_until", None)
+    if until is not None:
+        return until if until.tzinfo else until.replace(tzinfo=timezone.utc)
+    end = getattr(user, "free_ended_at", None)
+    return (end if end.tzinfo else end.replace(tzinfo=timezone.utc)) if end else None
+
+
+def not_active_text(user: User | None) -> str:
+    return ENDED if ended_at(user) else NOT_ACTIVATED
 
 
 def in_use(user: User | None) -> bool:
@@ -254,7 +271,7 @@ def check_admission(s, user: User, seconds: float, mode: str | None) -> int:
     """Raise 402 (user text) unless the key is saved, works and has enough requests left today; returns the video's estimate."""
     from fastapi import HTTPException
     if not activated(user):
-        raise HTTPException(status_code=402, detail=NOT_ACTIVATED)
+        raise HTTPException(status_code=402, detail=not_active_text(user))
     if not user.gemini_key_enc:
         raise HTTPException(status_code=402, detail=NEED_KEY)
     if user.gemini_key_status != "ok":
@@ -421,6 +438,7 @@ def view(user: User) -> dict:
     return {"needed": needed(user), "activated": activated(user), "locked": locked(user),
             "active_until": (until if until.tzinfo else until.replace(tzinfo=timezone.utc)).isoformat() if until and activated(user) else None,
             "activation_credits": round(act / 60, 2),
+            "ended_at": (lambda e: e.isoformat() if e else None)(ended_at(user)),
             "can_edit": activated(user) and not locked(user), "set": bool(user.gemini_key_enc), "last4": user.gemini_key_last4,
             "status": user.gemini_key_status, "error": user.gemini_key_error,
             "checked_at": user.gemini_key_checked_at.isoformat() if user.gemini_key_checked_at else None,

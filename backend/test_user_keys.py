@@ -350,7 +350,7 @@ m = user("monthly")
 check(m.gemini_key_enc is None and m.free_activated_at is None and m.free_active_until is None, "after the month: the key is removed and activation ends")
 check(abs(m.credit_seconds - 5 * 60) < 1e-6 and m.activation_credit_seconds == 0, "...the 6 unused activation credits expire, the 5 bought stay")
 check(me["gemini_key"]["activated"] is False and me["gemini_key"]["can_edit"] is False and me["usage_by_key"] is False, "...the key box is gone")
-check(c.put("/api/gemini-key", json={"key": KEY}, headers=H["monthly"]).json().get("detail") == user_keys.NOT_ACTIVATED, "...and a key cannot be added")
+check(c.put("/api/gemini-key", json={"key": KEY}, headers=H["monthly"]).json().get("detail") == user_keys.ENDED, "...and a key cannot be added (the text says the month ended)")
 with Session() as s:
     check(s.query(AuditLog).filter_by(action="free.lapse", target_id=str(mid)).count() == 1, "...written in the audit log")
 r = upload(who="monthly")
@@ -363,7 +363,7 @@ with Session() as s:
     s.get(User, mid).credit_seconds = 0
     s.commit()
 r = upload(who="monthly")
-check(r.status_code == 402 and r.json()["detail"] == user_keys.NOT_ACTIVATED, "no credits and not active: ask the admin to activate (or top up)")
+check(r.status_code == 402 and r.json()["detail"] == user_keys.ENDED, "no credits and the month ended: ask the admin to renew (or top up)")
 c.patch(f"/api/admin/users/{mid}", json={"free_activate": True}, headers=H["boss"])
 m = user("monthly")
 check(user_keys.activated(m) and abs(m.credit_seconds - 10 * 60) < 1e-6 and m.gemini_key_editable, "the admin activates again: a new month, 10 credits, the key box opens")
@@ -455,6 +455,34 @@ with Session() as s:
 check([d["action"] for d in rows] == ["save", "test"] and all(ADMIN_KEY not in str(d) for d in rows), "admin key: audited without the key")
 check(c.put(f"/api/admin/users/{U['boss'].id}/gemini-key", json={"key": ADMIN_KEY}, headers=H["helper"]).status_code in (400, 403), "admin key: not for the owner / admin accounts")
 check(c.put(f"/api/admin/users/{U['plus'].id}/gemini-key", json={"key": ADMIN_KEY}, headers=H["helper"]).status_code == 400, "admin key: not for paid plans")
+
+# ---------------------------------------------------------------- the end of a Free month is shown, not "never activated" (owner, 2026-12-22)
+with Session() as s:
+    s.add(User(email="lapser", password_hash=auth.hash_password(PW), daily_minutes=1000, monthly_minutes=100000, plan="free"))
+    s.commit()
+    lu = s.query(User).filter_by(email="lapser").one()
+    H["lapser"], lid = {"Authorization": f"Bearer {auth.make_token(lu)}"}, lu.id
+view = lambda: c.get("/api/gemini-key", headers=H["lapser"]).json()
+row = lambda: next(u for u in c.get("/api/admin/users?q=lapser", headers=H["boss"]).json()["items"] if u["id"] == lid)
+check(view()["ended_at"] is None and row()["free_ended_at"] is None, "end date: none for an account never activated")
+c.patch(f"/api/admin/users/{lid}", json={"free_activate": True}, headers=H["boss"])
+check(view()["ended_at"] is None and row()["free_activated"] is True, "end date: none while active")
+past = utcnow() - timedelta(days=1)
+with Session() as s:
+    s.get(User, lid).free_active_until = past
+    s.commit()
+check(row()["free_ended_at"] is not None and row()["free_activated"] is False, "end date: the admin sees it even before the cleanup ran")
+v = view()   # the user's request runs the cleanup (plans.lapse_free)
+ended = user("lapser").free_ended_at
+check(ended is not None and abs((ended.replace(tzinfo=None) - past.replace(tzinfo=None)).total_seconds()) < 2 and v["ended_at"] and v["activated"] is False,
+      "end date: kept after the month's cleanup (= the month's end)")
+check(row()["free_ended_at"] is not None, "end date: still shown in the admin list after the cleanup")
+check(user_keys.not_active_text(user("lapser")) == user_keys.ENDED, "end date: the refusal text says the month ENDED (not 'not active yet')")
+c.patch(f"/api/admin/users/{lid}", json={"free_activate": True}, headers=H["boss"])
+check(user("lapser").free_ended_at is None and view()["ended_at"] is None, "end date: cleared by the next activation")
+c.patch(f"/api/admin/users/{lid}", json={"free_activate": False}, headers=H["boss"])
+e2 = user("lapser").free_ended_at
+check(e2 is not None and abs((utcnow().replace(tzinfo=None) - e2.replace(tzinfo=None)).total_seconds()) < 60, "end date: 'End now' by the admin = today")
 
 print("ALL OK" if not FAILS else f"{len(FAILS)} FAILED: {FAILS}")
 raise SystemExit(1 if FAILS else 0)

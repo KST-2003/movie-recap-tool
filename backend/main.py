@@ -529,7 +529,7 @@ def _key_user(user: User) -> None:
     if not user_keys.needed(user):
         raise HTTPException(status_code=400, detail="Only the Free plan uses your own Gemini API key.")
     if not user_keys.activated(user):
-        raise HTTPException(status_code=403, detail=user_keys.NOT_ACTIVATED)
+        raise HTTPException(status_code=403, detail=user_keys.not_active_text(user))
     wait = ratelimit._store.take(f"gemini-key:user:{user.id}", *user_keys.TESTS_PER_USER)
     if wait:
         raise HTTPException(status_code=429, detail="Too many key tests. Please wait a few minutes and try again.", headers={"Retry-After": str(wait)})
@@ -1190,7 +1190,7 @@ def create_job(
         if user_keys.in_use(fresh):   # active Free plan: a working own key (no daily minute cap since 2026-12-04)
             user_keys.check_admission(s, fresh, 1.0, mode)
         elif plans.plan_of(fresh) == "free" and not plans.is_shared(fresh) and (fresh.credit_seconds or 0) < 1:
-            raise HTTPException(status_code=402, detail=user_keys.NOT_ACTIVATED)   # not active, no credits: activate or top up
+            raise HTTPException(status_code=402, detail=user_keys.not_active_text(fresh))   # not active, no credits: activate or top up
 
     if video_file:
         video_path = save_upload(video_file, UPLOAD_DIR, MAX_UPLOAD_MB)
@@ -1261,7 +1261,7 @@ def create_job(
                 have = max(0.0, s.get(User, user.id).credit_seconds or 0.0)
                 if have + 1e-6 < credit_part:
                     if plans.plan_of(user) == "free" and not user_keys.in_use(user) and not plans.is_shared(user) and have < 1:
-                        raise HTTPException(status_code=402, detail=user_keys.NOT_ACTIVATED)
+                        raise HTTPException(status_code=402, detail=user_keys.not_active_text(user))
                     raise HTTPException(status_code=402, detail=(
                         "Your available credits are not enough for this video. Please top up credits to make it."))
             cap = runtime_settings.global_daily_minutes()

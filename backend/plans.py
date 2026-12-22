@@ -83,6 +83,7 @@ def lapse_free(user_id: int) -> bool:
         import plan_credits
         frozen = plan_credits.freeze(u)   # unfrozen plan credits freeze again until the next activation / renewal (owner, 2026-12-05)
         u.free_activated_at = u.free_active_until = None
+        u.free_ended_at = until
         u.gemini_key_enc = u.gemini_key_last4 = u.gemini_key_status = u.gemini_key_error = u.gemini_key_checked_at = None
         u.gemini_key_day, u.gemini_key_used, u.gemini_key_blocked_day, u.gemini_key_limit = None, 0, None, None
         u.gemini_key_editable = False

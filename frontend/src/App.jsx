@@ -1710,7 +1710,11 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
       {(() => {   // Free plan: videos need the user's own working Gemini key (user_keys.py); say so before they set up a video
         const k = account?.gemini_key;
         if (!k?.needed || (k.activated !== false && k.set && k.status === 'ok' && !k.blocked)) return null;
-        const text = k.activated === false ? (hasCredits ? tr('Your Free plan is not active yet. Videos use your bought credits.')
+        const endedOn = k.ended_at ? new Date(k.ended_at).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+        const text = k.activated === false ? (k.ended_at
+            ? (hasCredits ? tr('Your Free month ended on {d}. Videos use your bought credits. Contact the admin to renew it.', { d: endedOn })
+              : tr('Your Free month ended on {d}. Contact the admin to renew it.', { d: endedOn }))
+            : hasCredits ? tr('Your Free plan is not active yet. Videos use your bought credits.')
             : tr('Your Free plan is not active yet. Contact the admin to activate it.'))
           : !k.set ? tr('On the Free plan, videos are made with your own Gemini API key. Please add it in Profile first.')
           : k.blocked ? tr("Your Gemini API key has used today's free requests. Please try again after it resets.")
