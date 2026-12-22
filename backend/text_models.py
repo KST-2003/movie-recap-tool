@@ -36,6 +36,12 @@ _cool: dict[str, float] = {}   # model -> monotonic time until which other reque
 _sleep = time.sleep            # replaced in tests
 
 
+class BadMedia(RuntimeError):
+    """Google cannot read the uploaded audio ("file or media data is empty, corrupted, or malformed"): the same for every model,
+    so it is raised at once instead of going through the models and rounds (each try costs a request; on a Free user's own key
+    that used up the key's day, 2026-12-21)."""
+
+
 class EmptyAnswer(RuntimeError):
     """Every model that answered gave an empty (blocked / cut off) answer."""
 
@@ -58,11 +64,13 @@ def primary() -> str:
 
 
 def kind(exc: Exception) -> str:
-    """'empty' | 'busy' (try again / next model) | 'quota' (daily limit) | 'thinking' | 'bad' (model unusable) |
+    """'media' (the input itself is unreadable: no retry) | 'empty' | 'busy' (try again / next model) | 'quota' (daily limit) | 'thinking' | 'bad' (model unusable) |
     'other' (API refusal: next model) | 'fatal'."""
     if isinstance(exc, ValueError):
         return "empty"
     err = str(exc).lower()
+    if "unable to process input" in err or "corrupted, or malformed" in err:
+        return "media"
     if "per day" in err or "perday" in err or "per_day" in err:
         return "quota"
     if "thinking" in err and ("budget" in err or "only works in thinking" in err or "not supported" in err):
@@ -140,6 +148,8 @@ def generate(call, *, label: str = "Gemini", order: list[str] | None = None, rou
                         continue
                     if k == "fatal":
                         raise RuntimeError(f"{label} failed: {exc}") from exc
+                    if k == "media":
+                        raise BadMedia(f"{label}: {short}") from exc
                     if k in ("quota", "bad", "thinking", "other"):
                         _set_cool(model, {"quota": QUOTA_COOLDOWN, "other": 120}.get(k, BAD_COOLDOWN))
                         print(f"  {label}: {model} unusable now ({k}: {short}); next model", flush=True)

@@ -69,13 +69,18 @@ def _plan_chunks(path: str, total: float) -> list[tuple[float, float]]:
     if total <= CHUNK_SECONDS * 1.3:
         return [(0.0, total)]
     silences = _silence_midpoints(path)
+    # Never cut close to the end: a silence 0.4 s before the end of a 65 s video once made a 0.4 s last piece, Gemini answered
+    # "file or media data is empty, corrupted, or malformed" and the retries used up a Free user's key (2026-12-21, job 223ce923bba6).
+    tail = CHUNK_SECONDS * 0.3
     cuts, cur = [], 0.0
     while total - cur > CHUNK_SECONDS * 1.3:
         target = cur + CHUNK_SECONDS
-        window = [s for s in silences if cur + CHUNK_SECONDS * 0.6 <= s <= cur + CHUNK_SECONDS * 1.4]
+        window = [s for s in silences if cur + CHUNK_SECONDS * 0.6 <= s <= min(cur + CHUNK_SECONDS * 1.4, total - tail)]
         cur = min(window, key=lambda s: abs(s - target)) if window else target
         cuts.append(cur)
     bounds = [0.0] + cuts + [total]
+    if len(bounds) > 2 and bounds[-1] - bounds[-2] < tail:   # safety net: a short last piece joins the one before
+        del bounds[-2]
     return list(zip(bounds[:-1], bounds[1:]))
 
 
@@ -199,6 +204,9 @@ class Stopped(Exception):
     """The caller's check() stopped the transcription (Cancel / the video's time limit): parts still running make no new requests."""
 
 
+TINY_PIECE_SECONDS = 3.0   # an unreadable piece shorter than this is left out instead of failing the video
+
+
 class _Blocked(RuntimeError):
     """Gemini answered with nothing (blocked / cut off) every time for this piece of audio."""
 
@@ -218,6 +226,13 @@ def _dub_chunk(audio_path: str, offset: float, target: str, attempts: int, cuts:
     in `skipped` ((start, end) seconds) instead of failing the whole video."""
     try:
         return _dub_piece(audio_path, offset, target, attempts, cuts, mode, chunk_no, roster, stop, hint)
+    except text_models.BadMedia as exc:
+        # Gemini cannot read this audio at all. Asking again (or another model) gives the same answer and only spends requests.
+        length = _duration(audio_path)
+        if length < TINY_PIECE_SECONDS:   # a sliver of audio (no speech fits in it): drop it quietly
+            print(f"  part {offset:.1f}-{offset + length:.1f}s too short for Gemini ({length:.2f}s); left out", flush=True)
+            return None, []
+        raise RuntimeError(f"Gemini transcription failed: Gemini could not read the audio of part {chunk_no} ({exc})") from exc
     except _Blocked as exc:
         length = _duration(audio_path)
         if depth >= 2 or length < 25:
@@ -285,6 +300,8 @@ def _dub_piece(audio_path: str, offset: float, target: str, attempts: int,
             data, _ = text_models.generate(ask, label=f"transcription part {chunk_no}", tries=max(2, min(attempts, 3)))
         except text_models.EmptyAnswer as exc:
             raise _Blocked(str(exc)) from exc
+        except text_models.BadMedia:
+            raise
         except RuntimeError as exc:
             raise RuntimeError(f"Gemini transcription failed: {exc}") from exc
     finally:
