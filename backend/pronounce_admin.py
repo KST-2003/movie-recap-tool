@@ -116,6 +116,14 @@ def _syllables(reading: str) -> int:
     return len((reading or "").split())
 
 
+def _lengths(text: str) -> set[int]:
+    """Syllable counts a reading of `text` may have: Nara's, and the count of the written word (Nara itself sometimes drops one:
+    ခရင်မ် "cream" came out as one syllable kʰ-a-ˀ, so every right 2-syllable answer was thrown away, 2026-12-22)."""
+    import duration_model
+    a, b = _syllables(pronounce.nara_reading(text)), duration_model.syllables(text)
+    return set(range(max(1, min(a, b)), max(a, b) + 1))
+
+
 @router.post("/versions")
 def versions(body: SoundsLike):
     """Up to 4 readings to listen to. Each covers `for`: the word itself, or a longer piece of the phrase when the teacher says the sound
@@ -129,7 +137,7 @@ def versions(body: SoundsLike):
         tk = pronounce.key(target)
         if not tk or not (tk == wk or (pk and tk in pk) or wk in tk):   # only the word, or a piece of the phrase / around the word
             return
-        if not said or not pronounce.valid(said) or _syllables(said) != _syllables(pronounce.nara_reading(target)):
+        if not said or not pronounce.valid(said) or _syllables(said) not in _lengths(target):
             return   # broken codes, or a reading of something longer / shorter than `for`
         if said == pronounce.nara_reading(target) or any(o["said"] == said and o["for"] == target for o in out):
             return   # what Nara already says, or a repeat
@@ -143,10 +151,13 @@ def versions(body: SoundsLike):
         "exceptions maps written text to a reading.\n"
         f'Word being taught: "{word}" (the voice now says: {pronounce.nara_reading(word)})\n'
         + (f'Phrase it was heard in: "{phrase}" (the voice now says: {pronounce.nara_reading(phrase)})\n' if phrase else "")
-        + f'The teacher wrote (a respelling of how it sounds, or an instruction in any language):\n"""{like}"""\n\n'
+        + f'The teacher wrote (a Burmese respelling, the sound in English letters such as "kream" for cream, or an instruction in any '
+        f'language):\n"""{like}"""\n\n'
+        "Burmese has no consonant clusters: an English sound like \"kr\" is said as two Burmese syllables (a weak one first). The "
+        "voice may currently drop or misread syllables; follow the teacher and the written word, not the voice.\n"
         "Give up to 3 readings that follow the teacher. Each reading covers \"for\": the word itself when its sound is the same "
         "everywhere, or, when the teacher says the sound depends on the words around it, the exact piece of the phrase (copied "
-        "letter for letter, containing the word) that the reading covers. Readings must have one syllable per syllable of \"for\".\n"
+        "letter for letter, containing the word) that the reading covers. Readings have one syllable per spoken Burmese syllable of \"for\".\n"
         f"Reading notation: {NOTATION}\n"
         "The voice can only change WHICH sounds it says. It cannot change loudness, stress, speed or emotion: when the teacher asks for "
         "that, give the closest change of sounds if one exists (e.g. a tone) and explain in \"note\" (one short sentence in the "

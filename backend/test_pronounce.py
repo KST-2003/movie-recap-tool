@@ -172,6 +172,9 @@ r = c.post("/api/admin/pronunciations/versions", headers=adm, json=body)
 ok(r.status_code == 200 and [(v["for"], v["said"]) for v in r.json()["versions"]] == [("ပုလင်းခေါင်း", "p-ə l-ɪɴ-˥ g-aʊɴ-˥"), ("ပုလင်း", "p-ə l-ɪɴ-˥")],
    f"instruction: a phrase piece and the word kept, outside / wrong-length readings dropped ({r.text[:200]})")
 ok("emphasize more on ခေါင်း" in seen[-1] and "ပုလင်းခေါင်းလေး" in seen[-1], "the instruction and the phrase reach Gemini as written")
+pronounce._ask = lambda prompt, label, ours=True: {"note": "", "versions": [{"for": "ခရင်မ်", "reading": "kʰ-ə j-ɪɴ-˧"}]}
+r = c.post("/api/admin/pronunciations/versions", headers=adm, json={"word": "ခရင်မ်", "phrase": "ခရင်မ်နဲ့", "sounds_like": "kream"})
+ok(r.status_code == 200 and r.json()["versions"][0]["said"] == "kʰ-ə j-ɪɴ-˧", f"English letters + a word Nara reads short (ခရင်မ် = kʰ-a-ˀ): the 2-syllable answer is kept ({r.text[:160]})")
 pronounce._ask = lambda prompt, label, ours=True: {"note": "The voice cannot stress one word louder.", "versions": []}
 r = c.post("/api/admin/pronunciations/versions", headers=adm, json={**body, "sounds_like": "say ခေါင်း louder"})
 ok(r.status_code == 400 and r.json()["detail"] == "The voice cannot stress one word louder.", "nothing to change: Gemini's note is shown")
