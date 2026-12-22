@@ -16,21 +16,28 @@ const TABS = [
 ];
 
 // One audio element for the whole page: a clip is fetched with the admin login (an <audio src> cannot send it), kept as a blob URL.
+// The SAME element is started (with a silent sound) inside the click itself: a new clip takes seconds to make, and browsers (Safari
+// above all) refuse play() that late for an element the user never started ("The request is not allowed by the user agent...").
 const clipCache = new Map();
+const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
 let player = null;
 async function playClip(params, setBusy) {
   const k = JSON.stringify(params);
+  if (!player) player = new Audio();
+  const p = player;
+  p.pause();
+  let url = clipCache.get(k);
+  if (!url) { p.src = SILENT; p.play().catch(() => {}); }   // unlock now, while the click still counts
   try {
     setBusy(k);
-    let url = clipCache.get(k);
     if (!url) {
       const r = await axios.get('/api/admin/pronunciations/clip', { params, responseType: 'blob' });
       url = URL.createObjectURL(r.data);
       clipCache.set(k, url);
     }
-    if (player) player.pause();
-    player = new Audio(url);
-    await player.play();
+    p.pause();
+    p.src = url;
+    await p.play();
     return '';
   } catch (e) {
     let msg = errText(e);
