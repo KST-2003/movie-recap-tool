@@ -3,6 +3,7 @@ nothing is downloaded. Checks: sessions built once per voice, speed changes the 
 usage at 0 THB, the upload / admission / queue rules, and that a Nara video never switches engine mid-video.
 Run: venv/bin/python test_nara_tts.py   (real-model checks: NARA_REAL_DIR=../research/models/nara-mini-v1 venv/bin/python test_nara_tts.py)"""
 import os
+os.environ.setdefault("EDGE_TTS", "0")   # these checks are about the Azure / Nara rules: the free Edge route has its own test
 import tempfile
 import wave
 

@@ -26,7 +26,8 @@ def voices() -> list[dict]:
     2026-12-03, owner), then Azure (paid per character)."""
     nara = nara_list()
     out = [v for v in nara if v["gender"] == "female"] + [v for v in nara if v["gender"] == "male"]
-    return out + (list(AZURE) if azure_tts.offered() else [])
+    free = azure_tts.edge_on()   # Moe Moe / Ko Ko through Edge cost us nothing: the app prices and unlocks them like Nara
+    return out + ([{**v, "free": free} for v in AZURE] if azure_tts.offered() else [])
 
 
 def available() -> bool:

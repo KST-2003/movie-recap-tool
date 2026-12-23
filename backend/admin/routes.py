@@ -1106,7 +1106,8 @@ def _count_standard(acc: dict, params: dict, u: dict, minutes: float):
     import standard_voices
     nara = {k: v for k, v in u.items() if k.startswith("nara/")}
     azure = u.get("azure/neural") or {}
-    azure_free = u.get("azure/neural-free") or {}   # the same voices from the free (F0) resource: no charge
+    azure_free = dict(u.get("azure/neural-free") or {})   # the same voices from the free (F0) resource or Edge: no charge
+    azure_free["chars"] = azure_free.get("chars", 0) + (u.get("azure/edge") or {}).get("chars", 0)
     if nara:
         key, engine = standard_voices.name_of("nara:" + max(nara, key=lambda k: nara[k].get("chars", 0))[5:]), "nara"
         chars = sum(v.get("chars", 0) for v in nara.values())

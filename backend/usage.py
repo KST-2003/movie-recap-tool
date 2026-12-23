@@ -51,7 +51,8 @@ DEFAULT_PRICES = {
     "cloud/gemini-2.5-flash-tts": {"in": 0.50, "audio_out": 10.00},
     "cloud/gemini-2.5-pro-tts": {"in": 1.00, "audio_out": 20.00},
     "azure/neural": {"chars": 15.00},
-    "azure/neural-free": {"chars": 0.0},   # the same voices from the FREE (F0) Speech resource (azure_tts.py): no charge   # USD per 1M CHARACTERS: confirmed by the November 2026 Azure bill ($5.59 for ~368k characters)
+    "azure/neural-free": {"chars": 0.0},
+    "azure/edge": {"chars": 0.0},   # Moe Moe / Ko Ko through Edge read-aloud (edge_tts_engine.py): no charge   # the same voices from the FREE (F0) Speech resource (azure_tts.py): no charge   # USD per 1M CHARACTERS: confirmed by the November 2026 Azure bill ($5.59 for ~368k characters)
     # RunPod Serverless GPU: USD per 1M GPU-SECONDS. Owner, 2026-12-03: price at the RTX 4090 (24 GB PRO) flex rate, $1.34/h =
     # $0.000372/s (the workers seen are 4090s; the other 24 GB type is $0.75/h = 210). Check against RunPod billing.
     "voxcpm/voxcpm2": {"gpu_s": 372.0},

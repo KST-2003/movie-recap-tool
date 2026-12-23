@@ -153,7 +153,8 @@ def check(user: User, kind: str, voice: str | None = None) -> None:
             raise HTTPException(status_code=403, detail=NEEDS_PLUS)
         if kind == "standard" and voice is not None:
             import nara_tts
-            if not nara_tts.is_nara_voice(voice):
+            import azure_tts
+            if not nara_tts.is_nara_voice(voice) and not azure_tts.edge_on():   # Edge voices are free for us too
                 raise HTTPException(status_code=403, detail=FREE_AZURE)
         return
     if not allows(plan, kind):

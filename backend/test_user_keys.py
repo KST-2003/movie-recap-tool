@@ -10,6 +10,7 @@ Real-life scenarios:
   5. The user sees a clear notice when their key stops a video.
 Run: python test_user_keys.py"""
 import os
+os.environ.setdefault("EDGE_TTS", "0")   # these checks are about the Azure / Nara rules: the free Edge route has its own test
 import subprocess
 import tempfile
 from datetime import timedelta, timezone

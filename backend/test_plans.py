@@ -11,6 +11,7 @@ Real-life scenarios:
   8. A Plus video whose GPU voice fails stops (friendly "couldn't finish" notice) instead of using the Pro-only voices.
 Run: python test_plans.py"""
 import os
+os.environ.setdefault("EDGE_TTS", "0")   # these checks are about the Azure / Nara rules: the free Edge route has its own test
 import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor

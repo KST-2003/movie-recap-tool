@@ -30,7 +30,13 @@ USAGE_PREFIX = "nara/"    # usage rows: "nara/shoon"
 SAMPLE_RATE = 24000
 PIECE_CHARS = 200         # text is voiced in pieces of about this many characters (the reference script's split)
 MAX_TOKENS = 508          # the model's phoneme context limit per piece
-GAP_SAMPLES = 4800        # 0.2 s of silence between pieces
+GAP_SAMPLES = 4800        # 0.2 s of silence between pieces (a long clause cut at a space / a piece over the token limit)
+# Owner, 2026-12-22: "where there is ၊ the voice needs to pause for a while and pronounce like a native speaker". Clauses used to be packed
+# into one 200-character piece, so ၊ only got the model's own tiny pause. Now every clause is voiced as its own phrase (its own phrase-final
+# intonation) and joined with a real pause: COMMA after ၊, SENTENCE after ။ ? ! (seconds at speed 1.0; shorter when the line is sped up).
+COMMA_PAUSE = float(os.getenv("NARA_COMMA_PAUSE", "0.12"))   # owner: 0.3 s was too long
+SENTENCE_PAUSE = float(os.getenv("NARA_SENTENCE_PAUSE", "0.2"))   # = the old gap between pieces
+MIN_CLAUSE_SYLLABLES = 2   # a shorter clause (အေး၊) is voiced with the next one: a 1-syllable phrase on its own comes out garbled
 SPEED_MIN, SPEED_MAX = 0.6, 1.8
 VOICE_IDS = ("shoon", "thazin", "ko-banyar", "htet-myat")
 # Display names + gender. Gender is NOT stated by the model page: set from our pitch measurement (pitch.py, median F0 of the
@@ -157,6 +163,57 @@ def split_speech(text: str, limit: int = PIECE_CHARS) -> list[str]:
     if current:
         pieces.append(current)
     return pieces
+
+
+def _syllables(text: str) -> int:
+    try:
+        import duration_model
+        n = duration_model.syllables(text)
+    except Exception:   # noqa: BLE001
+        n = 0
+    return n or len(re.findall(r"[A-Za-z]+", text))
+
+
+def speech_units(text: str, limit: int = PIECE_CHARS) -> list[tuple[str, float]]:
+    """(piece, pause in seconds after it). One piece per clause (split at ၊ and at sentence ends); a clause longer than `limit`
+    is cut at a space (short gap). The last piece has no pause."""
+    out: list[tuple[str, float]] = []
+    for sentence in re.split(r"(?<=[။!?…\n])\s*", text):
+        sentence = sentence.strip()
+        if not sentence:
+            continue
+        clauses, carry = [], ""
+        for clause in re.split(r"(?<=၊)\s*", sentence):
+            clause = f"{carry} {clause}".strip() if carry else clause.strip()
+            carry = ""
+            if not clause:
+                continue
+            if _syllables(clause) < MIN_CLAUSE_SYLLABLES:
+                carry = clause
+                continue
+            clauses.append(clause)
+        if carry:
+            if clauses:
+                clauses[-1] = f"{clauses[-1]} {carry}"
+            else:
+                clauses.append(carry)
+        for clause in clauses:
+            parts = []
+            while len(clause) > limit:
+                cut = clause.rfind(" ", 0, limit)
+                if cut <= 0:
+                    cut = limit
+                parts.append(clause[:cut].strip())
+                clause = clause[cut:].strip()
+            if clause:
+                parts.append(clause)
+            for i, part in enumerate(parts):
+                last = i == len(parts) - 1
+                pause = GAP_SAMPLES / 24000 if not last else (COMMA_PAUSE if part.endswith("၊") else SENTENCE_PAUSE)
+                out.append((part, pause))
+    if out:
+        out[-1] = (out[-1][0], 0.0)
+    return out
 
 
 _LATIN_RUN = re.compile(r"[A-Za-z][A-Za-z'\-. ]*[A-Za-z]|[A-Za-z]")
@@ -308,20 +365,25 @@ def scale_durations(d, speed: float):
     return np.maximum(d - take, 1).astype(d.dtype)
 
 
-def _token_pieces(text: str, vocab: dict, lexicon: dict | None = None) -> list[list[int]]:
-    """Phoneme ids per piece; a piece over the model's limit is split again at a space (or in half)."""
+def _token_pieces(text: str, vocab: dict, lexicon: dict | None = None, pauses: list | None = None) -> list[list[int]]:
+    """Phoneme ids per piece; a piece over the model's limit is split again at a space (or in half).
+    pauses: filled with the silence (seconds) to put after each returned piece."""
     out = []
-    todo = split_speech(text)
+    todo = speech_units(text)
     while todo:
-        piece = todo.pop(0)
+        piece, pause = todo.pop(0)
         toks = phonemes(piece, vocab, lexicon)
         if len(toks) > MAX_TOKENS:
             cut = piece.rfind(" ", 0, len(piece) // 2 + 20)
             cut = cut if cut > 0 else len(piece) // 2
-            todo[0:0] = [piece[:cut].strip(), piece[cut:].strip()]
+            todo[0:0] = [(piece[:cut].strip(), GAP_SAMPLES / 24000), (piece[cut:].strip(), pause)]
             continue
         if toks:
             out.append(toks)
+            if pauses is not None:
+                pauses.append(pause)
+    if pauses:
+        pauses[-1] = 0.0
     return out
 
 
@@ -339,19 +401,42 @@ def render(text: str, voice: str, speed: float = 1.0, lexicon: dict | None = Non
         raise NoSpeech("empty text")
     speed = min(max(float(speed or 1.0), SPEED_MIN), SPEED_MAX)
     v = _get(voice_id(voice))
-    pieces = _token_pieces(verbalize(text), v.vocab, lexicon)
+    pauses: list[float] = []
+    pieces = _token_pieces(verbalize(text), v.vocab, lexicon, pauses)
     if not pieces:
         raise NoSpeech(f"no pronounceable text in {text[:40]!r}")
-    gap = np.zeros(max(int(GAP_SAMPLES / speed), 1), dtype=np.float32)
     with _semaphore():
         t = time.time()
         audio = []
-        for toks in pieces:
-            if audio:
-                audio.append(gap)
-            audio.append(_piece_audio(v, toks, speed))
+        last = len(pieces) - 1
+        for i, (toks, pause) in enumerate(zip(pieces, pauses)):
+            piece = _piece_audio(v, toks, speed)
+            if last:   # between phrases only the pause we choose: the model's own silence at the joins is cut (the line's ends keep theirs)
+                piece = _trim_silence(piece, head=i > 0, tail=i < last)
+            audio.append(piece)
+            if pause > 0:
+                audio.append(np.zeros(max(int(pause * 24000 / speed), 1), dtype=np.float32))
         busy = time.time() - t
     return np.clip(np.concatenate(audio), -1, 1), busy
+
+
+def _trim_silence(samples, head: bool, tail: bool, keep: float = 0.03, level: float = 0.02):
+    """Cut quiet audio (below `level` of the piece's peak, 10 ms windows) at the start / end, keeping `keep` seconds."""
+    import numpy as np
+    if samples.size == 0:
+        return samples
+    win = 240
+    n = samples.size // win
+    if n < 3:
+        return samples
+    rms = np.sqrt((samples[:n * win].reshape(n, win) ** 2).mean(axis=1))
+    loud = np.nonzero(rms > level * max(float(np.abs(samples).max()), 1e-6))[0]
+    if loud.size == 0:
+        return samples
+    pad = int(keep * 24000)
+    a = max(0, loud[0] * win - pad) if head else 0
+    b = min(samples.size, (loud[-1] + 1) * win + pad) if tail else samples.size
+    return samples[a:b]
 
 
 def write_wav(path: str, samples) -> None:

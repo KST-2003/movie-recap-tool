@@ -636,7 +636,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
     if (outputKind === 'subtitles') return 'subtitles';
     const nara = standard && String(voiceType).startsWith('nara:') && (filmMode !== 'full' || standardFullNara || account?.plan === 'free');
     if (nara) return 'nara';
-    if (standard) return 'azure';
+    if (standard) return standardVoices.some((v) => v.id === voiceType && v.free) ? 'nara' : 'azure';   // free = Moe Moe / Ko Ko through Edge: priced like Nara
     return String(voiceType).startsWith('NAR-') || String(voiceType).startsWith('look:') ? 'gpu' : 'high';
   })();
   const voiceRate = creditRates && Number.isFinite(creditRates[voiceKind]) ? creditRates[voiceKind]
@@ -721,7 +721,7 @@ function AppSession({ notice, setNotice, onSessionEnd }) {
   // Free plan (owner, 2026-12-03): Standard voices on our CPU only; Moe Moe / Ko Ko (Azure, ids Kore / Charon) are Plus and Pro
   const azureLocked = freeTrial || creditLocked;
   const azureNeeds = creditLocked ? 'Credits' : 'Plus';
-  const isAzureStd = (id) => !String(id).startsWith('nara:');
+  const isAzureStd = (id) => !String(id).startsWith('nara:') && !standardVoices.some((v) => v.id === id && v.free);   // free (Edge) voices are never locked
   useEffect(() => {
     if (!azureLocked || voiceQuality !== 'standard' || !isAzureStd(voiceType)) return;
     const nara = standardVoices.filter((v) => !isAzureStd(v.id));

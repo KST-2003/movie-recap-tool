@@ -20,6 +20,7 @@ FEMALE_VOICE = os.getenv("AZURE_VOICE_FEMALE", "my-MM-NilarNeural")
 MALE_VOICE = os.getenv("AZURE_VOICE_MALE", "my-MM-ThihaNeural")
 
 
+EDGE_MODEL = "azure/edge"   # the same two voices through Microsoft Edge's read-aloud service (edge_tts.py): no key, no charge
 FREE_MODEL = "azure/neural-free"   # the same voices from a FREE (F0) Speech resource: 0 cost, counted separately
 
 # Azure's free Speech tier (F0, owner 2026-12-03): a SECOND Speech resource with 0.5 M free characters a month, but only ~20 requests
@@ -113,11 +114,17 @@ def enabled() -> bool:
     return os.getenv("AZURE_TTS", "1") != "0" and bool(key()) and bool(region())
 
 
+def edge_on() -> bool:
+    """Is the free Edge route on? EDGE_TTS=0 turns it off (then only the paid / F0 Azure resources voice Moe Moe / Ko Ko)."""
+    import edge_tts_engine
+    return edge_tts_engine.enabled()
+
+
 def offered() -> bool:
     """Are Moe Moe / Ko Ko (Nilar / Thiha) on offer for NEW Standard videos? Off by default (owner, 2026-12-14: removed for now, may
     come back): set AZURE_STANDARD_VOICES=1 to show them again. Azure itself stays working for re-renders of old Azure videos and as the
     High-quality recap's last fallback voice (tts_pool)."""
-    return enabled() and os.getenv("AZURE_STANDARD_VOICES", "0") == "1"
+    return (enabled() and os.getenv("AZURE_STANDARD_VOICES", "0") == "1") or edge_on()   # Edge = free for us (owner, 2026-12-23)
 
 
 def is_azure(model: str | None) -> bool:
@@ -142,6 +149,20 @@ def synthesize(text: str, path: str, gemini_voice: str | None, timeout: float = 
     _, spoken = split_notes(text)   # style / emotion notes are not supported here: only the spoken text
     spoken = said(spoken)           # how Burmese is SAID (spoken_burmese.py); subtitles keep the spelling
     ssml = build_ssml(spoken, azure_voice(gemini_voice)).encode("utf-8")
+    if edge_on():   # free route first: same voices, no key. Any failure falls through to the F0 / paid Azure resources
+        import edge_tts_engine
+        try:
+            edge_tts_engine.synthesize(spoken, path, azure_voice(gemini_voice), timeout=timeout)
+            try:
+                import usage
+                usage.record_azure(EDGE_MODEL, len(spoken))
+            except Exception:
+                pass
+            return
+        except Exception as exc:   # noqa: BLE001
+            if not enabled():
+                raise RuntimeError(f"503 edge tts: {str(exc)[:200]}")
+            print(f"  edge voice failed, using Azure for this line: {str(exc)[:120]}", flush=True)
     model = MODEL
     r = None
     if _take_free(len(spoken)):   # the free resource first; any failure there falls through to the paid one at once

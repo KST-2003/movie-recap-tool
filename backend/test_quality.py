@@ -1,5 +1,6 @@
 """Offline test: the user picks the voice quality per video (premium = Gemini, standard = Azure): upload, admission, busy hints, budget. Run: python test_quality.py"""
 import os
+os.environ.setdefault("EDGE_TTS", "0")   # these checks are about the Azure / Nara rules: the free Edge route has its own test
 import tempfile
 
 tmp = tempfile.mkdtemp()

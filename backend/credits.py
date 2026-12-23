@@ -32,10 +32,10 @@ def kind_of(params: dict | None) -> str:
         if nara_tts.is_nara(model):
             return "nara"
         if model.startswith("azure/"):
-            return "azure"
+            return "nara" if p.get("edge") else "azure"
         return "gpu" if voxcpm_tts.is_vox(model) else ("azure" if p.get("voice_quality") == "standard" else "high")
-    if nara_tts.job_uses_nara(p) or p.get("nara_full"):
-        return "nara"
+    if nara_tts.job_uses_nara(p) or p.get("nara_full") or (p.get("edge") and p.get("voice_quality") == "standard"):
+        return "nara"   # Edge (free Moe Moe / Ko Ko) costs us nothing either: same price as Nara
     if p.get("voice_quality") == "standard":
         return "azure"
     if p.get("gpu_voice") or voxcpm_tts.is_vox(p.get("reserved_model")):

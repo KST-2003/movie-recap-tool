@@ -28,3 +28,4 @@ yt-dlp[default]>=2026.10   # [default] adds yt-dlp-ejs (YouTube needs Deno + it,
 
 h2>=4,<5            # HTTP/2 for Apple push (iPhone Live Activity, live_activity.py)
 cryptography>=42    # signing the Apple push token (ES256)
+edge-tts==7.3.1   # free Moe Moe / Ko Ko voices (edge_tts_engine.py)

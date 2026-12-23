@@ -476,7 +476,7 @@ export function deviceCapability() {
       if (!gl) return { ...info, ok: false, reason: 'no WebGL' };
       if (!(await canEncodeVideo('avc', { width: 720, height: 1280, bitrate: 3_000_000 }))) return { ...info, ok: false, reason: 'no H.264 encoder' };
       const { capabilityTest } = await import('./deviceRender.js');
-      const r = await capabilityTest(720);
+      const r = await capabilityTest(720, { needAac: false });   // the sound comes ready-made from the server (2026-12-23: an iPhone without an AAC encoder was sent to the server render)
       return { ...info, ok: !!r.ok, fps: r.fps, reason: r.reason || '' };
     } catch (e) { return { ...info, ok: false, reason: String(e.message || e).slice(0, 100) }; }
   })();

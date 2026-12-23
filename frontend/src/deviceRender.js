@@ -15,13 +15,14 @@ export function outputSize(w, h, short = 720) {
 }
 
 /** Quick test before offering the button: can this browser encode H.264 at 720p, and how many frames per second does it manage? */
-export async function capabilityTest(short = 720) {
+export async function capabilityTest(short = 720, { needAac = true } = {}) {
   const info = { webcodecs: typeof VideoEncoder !== 'undefined' && typeof VideoDecoder !== 'undefined', deviceMemory: navigator.deviceMemory || null,
     cores: navigator.hardwareConcurrency || null };
   if (!info.webcodecs) return { ...info, ok: false, reason: 'WebCodecs is not available in this browser' };
   const [w, h] = [even(short * 16 / 9), even(short)];
   if (!(await canEncodeVideo('avc', { width: w, height: h, bitrate: 3_000_000 }))) return { ...info, ok: false, reason: 'H.264 encoding is not supported' };
-  const aacOk = await canEncodeAudio('aac', { numberOfChannels: 2, sampleRate: 48000, bitrate: 128_000 }).catch(() => false);
+  // the real device render (deviceRenderPlan.js) copies the server's finished AAC sound and never encodes audio: it passes needAac false
+  const aacOk = !needAac || await canEncodeAudio('aac', { numberOfChannels: 2, sampleRate: 48000, bitrate: 128_000 }).catch(() => false);
   if (!aacOk) return { ...info, ok: false, aac: false, reason: 'AAC audio encoding is not supported' };
   const canvas = new OffscreenCanvas(w, h);
   const ctx = canvas.getContext('2d');

@@ -1,6 +1,7 @@
 """Offline test: Azure Neural TTS as the user-chosen "standard" voice quality (no request is sent). Run: python test_azure_fallback.py"""
 import json
 import os
+os.environ.setdefault("EDGE_TTS", "0")   # these checks are about the Azure / Nara rules: the free Edge route has its own test
 import tempfile
 
 tmp = tempfile.mkdtemp()

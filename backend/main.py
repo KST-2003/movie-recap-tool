@@ -1161,6 +1161,8 @@ def create_job(
               "filename": nice_title(video_title or (os.path.basename(video_file.filename or "") if video_file else (link_title.strip() or "Video from a link"))),
               "from_link": bool(linked and not video_file), "plan": plan, "gpu_voice": bool(use_gpu_voice),
               "voice_clone": voxcpm_tts.is_clone(voice_type),   # shown in "My videos"
+              # Moe Moe / Ko Ko voiced through the free Edge route: priced like Nara (credits.kind_of; owner 2026-12-23)
+              "edge": bool(voice_quality == "standard" and output == "dub" and not nara_tts.is_nara_voice(voice_type) and azure_tts.edge_on()),
               **({"story_minutes": round(story_minutes, 1)} if mode == "story" else {})}
     check = _clean_device_check(device_check)
     if check:
