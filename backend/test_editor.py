@@ -98,7 +98,7 @@ pipeline.fit_available = lambda: True
 rewrite_calls = []
 
 
-def fake_rewrite(items, lang):  # ONE call for all lines that need fitting
+def fake_rewrite(items, lang, simple=False):  # ONE call for all lines that need fitting
     rewrite_calls.append(len(items))
     return {it["id"]: (it["current"][: len(it["current"]) // 2] if it["mode"] == "shorten" else it["current"] + " အမှန်ပါ")
             for it in items}

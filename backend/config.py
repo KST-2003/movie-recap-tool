@@ -22,6 +22,8 @@ FREE_SIGNUP = os.getenv("FREE_SIGNUP", "true").lower() == "true"   # "Create acc
 DEFAULT_DAILY_MINUTES = int(os.getenv("DEFAULT_DAILY_MINUTES", "100"))   # per user, per UTC day
 DEFAULT_MONTHLY_MINUTES = int(os.getenv("DEFAULT_MONTHLY_MINUTES", "2000"))   # per user, per UTC calendar month
 FULL_MODE_MAX_SPEEDUP = float(os.getenv("FULL_MODE_MAX_SPEEDUP", "1.3"))   # full movie dialogue: voice at most 1.3x faster (owner 2026-12-01)
+NARA_MAX_SPEEDUP = float(os.getenv("NARA_MAX_SPEEDUP", "1.15"))          # Nara voice: at most 1.15x (owner 2026-12-23: faster swallows syllables)
+NARA_MIN_VIDEO_SPEED = float(os.getenv("NARA_MIN_VIDEO_SPEED", "0.9"))    # ...then the picture slows to 0.9x at most; longer lines are rewritten shorter
 RECAP_MAX_SPEEDUP = float(os.getenv("RECAP_MAX_SPEEDUP", "1.4"))           # recap narration: at most 1.4x (owner 2026-12-15; was 1.6)
 MAX_VIDEO_MINUTES = float(os.getenv("MAX_VIDEO_MINUTES", "10"))         # per video: a longer upload is cut to its first minutes (main.keep_first_seconds)
 MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "200"))   # user uploads (owner, 2026-12-03: 200 MB; the app trims / shrinks bigger files first)

@@ -1,6 +1,6 @@
 import json
 import shutil
-from config import (ALLOW_SIGNUP, FREE_SIGNUP, FULL_MODE_MAX_SPEEDUP, RECAP_MAX_SPEEDUP, CORS_ORIGINS, DEFAULT_DAILY_MINUTES, FREE_RERENDERS, RERENDER_PERCENT,
+from config import (NARA_MAX_SPEEDUP, NARA_MIN_VIDEO_SPEED, ALLOW_SIGNUP, FREE_SIGNUP, FULL_MODE_MAX_SPEEDUP, RECAP_MAX_SPEEDUP, CORS_ORIGINS, DEFAULT_DAILY_MINUTES, FREE_RERENDERS, RERENDER_PERCENT,
                     LOGOS_DIR, LINK_MAX_MB, MAX_ACTIVE_JOBS_PER_USER, MAX_UPLOAD_MB, MAX_VIDEO_MINUTES,
                     OUTPUT_DIR, SIGNED_URL_SECONDS, UPLOAD_DIR)
 
@@ -1123,6 +1123,11 @@ def create_job(
         max_voice_speedup = min(max_voice_speedup, FULL_MODE_MAX_SPEEDUP)
     elif mode == "recap":   # owner 2026-12-15: narration at most 1.4x (was 1.6)
         max_voice_speedup = min(max_voice_speedup, RECAP_MAX_SPEEDUP)
+    if voice_quality == "standard" and output == "dub" and nara_tts.is_nara_voice(voice_type):
+        # owner 2026-12-23: Nara swallows syllables when sped up. Voice at most 1.15x, then the picture at most 0.9x slower; a line that still
+        # does not fit is rewritten shorter in simple words (pipeline fit_stretch reads these two numbers, so the rewrite target follows)
+        max_voice_speedup = min(max_voice_speedup, NARA_MAX_SPEEDUP)
+        min_video_speed = max(min_video_speed, NARA_MIN_VIDEO_SPEED)
     if voxcpm_tts.is_clone(voice_type) and output == "dub":   # the user's own voice (voice_clones.py)
         voice_clones.usable(user, voice_type)
         if not voxcpm_tts.enabled():

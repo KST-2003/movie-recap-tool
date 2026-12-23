@@ -98,10 +98,14 @@ def _parse_json_list(text: str) -> list[dict]:
     return data if isinstance(data, list) else data.get("items", [])
 
 
-def _rewrite_chunk(items: list[dict], language: str) -> dict[int, str]:
+SIMPLE_NOTE = (" A speech engine with a small vocabulary reads these lines: when you shorten, say it the way people talk every day, "
+               "with simple, common words and short sentences; avoid rare, bookish, Pali-derived and foreign words where a common word says the same.")
+
+
+def _rewrite_chunk(items: list[dict], language: str, simple: bool = False) -> dict[int, str]:
     import json
     lang = LANGUAGE_NAMES.get(language, language)
-    system = _BATCH_SYSTEM.format(lang=lang)
+    system = _BATCH_SYSTEM.format(lang=lang) + (SIMPLE_NOTE if simple else "")
     payload = json.dumps(items, ensure_ascii=False)
     if os.getenv("ANTHROPIC_API_KEY"):
         import anthropic
@@ -126,7 +130,7 @@ def _rewrite_chunk(items: list[dict], language: str) -> dict[int, str]:
     return {int(r["id"]): str(r["text"]).strip() for r in _parse_json_list(raw) if str(r.get("text", "")).strip()}
 
 
-def rewrite_many(items: list[dict], language: str) -> dict[int, str]:
+def rewrite_many(items: list[dict], language: str, simple: bool = False) -> dict[int, str]:
     """items: [{id, source, current, mode, target_chars}] -> {id: new text}. Missing ids = keep the current line."""
     from concurrent.futures import ThreadPoolExecutor
     chunks = [items[i:i + BATCH_LINES] for i in range(0, len(items), BATCH_LINES)]
@@ -134,7 +138,7 @@ def rewrite_many(items: list[dict], language: str) -> dict[int, str]:
 
     def run(chunk):
         try:
-            return _rewrite_chunk(chunk, language)
+            return _rewrite_chunk(chunk, language, simple)
         except Exception as exc:  # one failed chunk must not fail the job: those lines just keep their text
             print(f"  fit rewrite request failed ({exc})", flush=True)
             return {}

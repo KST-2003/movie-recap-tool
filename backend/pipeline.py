@@ -695,6 +695,9 @@ def _plan(dur, upper, want, lengthen=True, stretch=(1.0, 0.95)):
     return None
 
 
+_simple_words: set = set()   # job ids voiced by Nara: their rewrites ask for simple, common words Nara reads correctly (owner 2026-12-23)
+
+
 def _rewrite_lines(segments, todo, model, language, job_id, time_left=None):
     """todo: {index: (mode, target seconds)}. Asks the LLM for all of them in bulk (~20 lines per request) and checks
     every answer with the duration model; answers that miss the target are re-asked once (text only, no voice).
@@ -708,7 +711,7 @@ def _rewrite_lines(segments, todo, model, language, job_id, time_left=None):
     for _ask in range(2):
         items = [{"id": i, "source": segments[i].get("source_text", ""), "current": current[i], "mode": mode,
                   "target_chars": target_chars(current[i], tgt, _m(model, segments[i]))} for i, (mode, tgt) in pending.items()]
-        result = fit_text.rewrite_many(items, language)
+        result = fit_text.rewrite_many(items, language, simple=job_id in _simple_words)
         check_cancelled(job_id)
         pending = {}
         for i, (mode, tgt) in todo.items():
@@ -858,6 +861,7 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
     if p.get("output", "dub") != "subtitles" and (nara_tts.job_uses_nara(p) or p.get("nara_full")
                                                   or nara_tts.is_nara(str((p.get("edit") or {}).get("tts_model") or ""))):
         _job_limit[job_id] = max(NARA_HARD_LIMIT, JOB_HARD_LIMIT)
+        _simple_words.add(job_id)   # Nara: shortened lines use simple everyday words (fit_text simple=True)
     if p.get("mode") == "story":   # Story Recap: Gemini watches the clip and writes its own narrated recap (story_recap.py)
         return _run_story(job_id, video_path, p, output_path, os.path.join(OUTPUT_DIR, srt_filename), t0)
     temp_paths: list[str] = []
@@ -1466,6 +1470,7 @@ def run_job(job_id: str, video_path: str, logo_path: str | None, p: dict):
     finally:
         _job_started.pop(job_id, None)
         _job_limit.pop(job_id, None)
+        _simple_words.discard(job_id)
         if bg_thread:
             bg_thread.join(timeout=5)
             cleanup_separation(OUTPUT_DIR, job_id)
@@ -1532,6 +1537,7 @@ def _run_story(job_id: str, video_path: str, p: dict, output_path: str, srt_path
     finally:
         _job_started.pop(job_id, None)
         _job_limit.pop(job_id, None)
+        _simple_words.discard(job_id)
         shutil.rmtree(work, ignore_errors=True)
 
 
