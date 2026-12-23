@@ -278,3 +278,4 @@
 - 2026-12-23 (later, owner): Moe Moe / Ko Ko never fall back to paid Azure when Edge fails; 3 Edge failures in a row hide them for 10 min (`edge_tts_engine.healthy`, refused at upload meanwhile). While Edge is on, Azure's other uses (High-quality recap last fallback, re-renders of old Azure videos) also go through Edge only.
 - 2026-12-23: phone download buttons show "Starting download…", then "Downloading… N%" (or MB) with a filling bar and spinner, then "Saving…"; extra taps are ignored while busy.
 - 2026-12-23 (owner): Nara voice at most 1.15x (`NARA_MAX_SPEEDUP`), picture at most 0.9x slower (`NARA_MIN_VIDEO_SPEED`); lines longer than ~1.28x their scene are rewritten shorter, and Nara rewrites ask for simple everyday words (`fit_text.SIMPLE_NOTE`). Test `test_nara_speed.py`.
+- 2026-12-23: upload form speed checkbox says 'up to 1.15x' when a Nara voice is chosen.
