@@ -120,11 +120,19 @@ def edge_on() -> bool:
     return edge_tts_engine.enabled()
 
 
+def edge_ready() -> bool:
+    """Edge on AND not failing right now (edge_tts_engine.healthy): while it fails, Moe Moe / Ko Ko are hidden and refused."""
+    import edge_tts_engine
+    return edge_on() and edge_tts_engine.healthy()
+
+
 def offered() -> bool:
     """Are Moe Moe / Ko Ko (Nilar / Thiha) on offer for NEW Standard videos? Off by default (owner, 2026-12-14: removed for now, may
     come back): set AZURE_STANDARD_VOICES=1 to show them again. Azure itself stays working for re-renders of old Azure videos and as the
     High-quality recap's last fallback voice (tts_pool)."""
-    return (enabled() and os.getenv("AZURE_STANDARD_VOICES", "0") == "1") or edge_on()   # Edge = free for us (owner, 2026-12-23)
+    if edge_on():   # owner, 2026-12-23: Moe Moe / Ko Ko are the FREE Edge voices only (never paid Azure); hidden while Edge fails
+        return edge_ready()
+    return enabled() and os.getenv("AZURE_STANDARD_VOICES", "0") == "1"
 
 
 def is_azure(model: str | None) -> bool:
@@ -160,9 +168,8 @@ def synthesize(text: str, path: str, gemini_voice: str | None, timeout: float = 
                 pass
             return
         except Exception as exc:   # noqa: BLE001
-            if not enabled():
-                raise RuntimeError(f"503 edge tts: {str(exc)[:200]}")
-            print(f"  edge voice failed, using Azure for this line: {str(exc)[:120]}", flush=True)
+            # owner, 2026-12-23: never fall back to paid Azure. 503 = the caller retries; repeated failures hide the voices (healthy())
+            raise RuntimeError(f"503 edge tts: {str(exc)[:200]}")
     model = MODEL
     r = None
     if _take_free(len(spoken)):   # the free resource first; any failure there falls through to the paid one at once

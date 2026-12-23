@@ -47,3 +47,12 @@ it('removes a partial file if writing fails', async () => {
   expect(reader.cancel).toHaveBeenCalledOnce();
   expect(Filesystem.deleteFile).toHaveBeenCalledOnce();
 });
+
+it('reports download progress so the button can show a percentage', async () => {
+  const chunks = [new Uint8Array(600), new Uint8Array(400)];
+  const reader = { read: vi.fn(async () => chunks.length ? { value: chunks.shift(), done: false } : { done: true }), releaseLock: vi.fn(), cancel: vi.fn() };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, headers: new Headers({ 'content-length': '1000' }), body: { getReader: () => reader } })));
+  const seen = [];
+  await saveToDevice('https://example.test/video', 'video.mp4', 'Save', (got, total) => seen.push([got, total]));
+  expect(seen).toEqual([[0, 1000], [600, 1000], [1000, 1000]]);
+});

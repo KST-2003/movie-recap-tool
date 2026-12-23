@@ -60,16 +60,29 @@ except RuntimeError as exc:
 
 os.environ["AZURE_SPEECH_KEY"], os.environ["AZURE_SPEECH_REGION"] = "k", "southeastasia"
 sent = {}
-
-
-class R:
-    status_code, content, text = 200, b"RIFFfake", ""
-
-
-azure_tts._post = lambda region, key, ssml, timeout: (sent.update(region=region), R())[1]
-azure_tts.synthesize("ဒါ ဘာဆန်လဲ။", out, "Kore")
-ok(sent.get("region") == "southeastasia", "Edge refused with an Azure key: the same line goes to Azure (same voice)")
+azure_tts._post = lambda region, key, ssml, timeout: (sent.update(region=region), None)[1]
+import edge_tts_engine  # noqa: E402
+edge_tts_engine._state.update(fails=0, down_until=0.0)
+for _ in range(2):
+    try:
+        azure_tts.synthesize("ဒါ ဘာဆန်လဲ။", out, "Kore")
+    except RuntimeError:
+        pass
+ok(not sent, "Edge refused with an Azure key: never sent to paid Azure (owner 2026-12-23)")
+ok(azure_tts.offered(), "two failures in a row: Moe Moe / Ko Ko still offered")
+try:
+    azure_tts.synthesize("ဒါ ဘာဆန်လဲ။", out, "Kore")
+except RuntimeError:
+    pass
+ok(not azure_tts.offered(), "three failures in a row: Moe Moe / Ko Ko hidden")
+import standard_voices  # noqa: E402
+ok(not any(v["id"] == "Kore" for v in standard_voices.voices()) and not standard_voices.usable("Kore"),
+   "hidden from the voice list and refused at upload")
+edge_tts_engine._state["down_until"] = 1.0   # cool-down over
+ok(azure_tts.offered(), "after the cool-down they are offered again")
 mode["fail"] = False
+azure_tts.synthesize("ဒါ ဘာဆန်လဲ။", out, "Kore")
+ok(edge_tts_engine._state["fails"] == 0, "a success resets the failure count")
 
 p = {"voice_quality": "standard", "voice_type": "Kore", "output": "dub", "edge": True}
 ok(credits.kind_of(p) == "nara", "an Edge video is priced like Nara")

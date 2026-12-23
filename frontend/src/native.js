@@ -32,9 +32,14 @@ const toBase64 = (blob) => new Promise((resolve, reject) => {
 });
 
 // Streams a https: / blob: address into the app's cache folder in bounded pieces and returns { path, uri }. On any failure the partial file is removed.
-async function writeCacheFile(url, filename) {
+// onProgress(received, total): bytes so far and the file size (0 when the server does not say it), so the button can show a percentage.
+async function writeCacheFile(url, filename, onProgress) {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`Download failed (${response.status})`);
+  const total = Number(response.headers?.get?.('content-length')) || 0;
+  let received = 0;
+  const report = () => { try { onProgress?.(received, total); } catch { /* the button may be gone */ } };
+  report();
   const path = `recat_${Date.now()}_${filename}`;
   let first = true;
   let ok = false;
@@ -52,6 +57,7 @@ async function writeCacheFile(url, filename) {
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
+        received += value.length; report();
         for (let offset = 0; offset < value.length;) {
           const take = Math.min(CHUNK - size, value.length - offset);
           parts.push(value.subarray(offset, offset + take)); size += take; offset += take;
@@ -62,6 +68,7 @@ async function writeCacheFile(url, filename) {
     } else {
       // Older WebViews may not expose streaming responses.
       const blob = await response.blob();
+      received = blob.size; report();
       for (let off = 0; off < blob.size; off += CHUNK) await write(blob.slice(off, off + CHUNK));
     }
     if (first) await Filesystem.writeFile({ path, data: '', directory: Directory.Cache });
@@ -81,10 +88,10 @@ const removeCacheFile = (path, delayMs = 0) => {
 // Saves a VIDEO straight into the phone's photo library (iPhone: Photos > Recents; Android: Gallery / Photos, album "Recat"), no share sheet.
 // Returns true when saved. Returns false when the app build has no photo-library plugin yet (an older store build that got this web bundle by OTA)
 // or the save failed / was refused: the caller then falls back to the share sheet (saveToDevice).
-export async function saveVideoToPhotos(url, filename) {
+export async function saveVideoToPhotos(url, filename, onProgress) {
   if (!isNative || !Capacitor.isPluginAvailable?.('Media')) return false;
   const { Media } = await import('@capacitor-community/media');   // loaded only here: it registers a native plugin at import time
-  const { path, uri } = await writeCacheFile(url, filename);
+  const { path, uri } = await writeCacheFile(url, filename, onProgress);
   try {
     if (Capacitor.getPlatform() === 'android') {
       const { path: root } = await Media.getAlbumsPath();
@@ -104,8 +111,8 @@ export async function saveVideoToPhotos(url, filename) {
 
 // Saves a video / subtitle file (a https: address or a blob: address) and opens the system share sheet,
 // where the user taps "Save Video" / "Save to Files". WKWebView ignores <a download>, so the web way does not work there.
-export async function saveToDevice(url, filename, title) {
-  const { path, uri } = await writeCacheFile(url, filename);
+export async function saveToDevice(url, filename, title, onProgress) {
+  const { path, uri } = await writeCacheFile(url, filename, onProgress);
   let shared = false;
   try {
     await Share.share({ title: title || filename, files: [uri], dialogTitle: title || filename });

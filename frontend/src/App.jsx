@@ -67,18 +67,37 @@ function DownloadLink({ href, filename, className, children, video = false }) {
   const { tr } = useI18n();
   const [busy, setBusy] = React.useState(false);
   const [note, setNote] = React.useState('');
+  const [prog, setProg] = React.useState(null);   // { got, total } while the file comes down (owner 2026-12-23: users tapped again and again)
+  const onProgress = React.useCallback((got, total) => setProg({ got, total }), []);
   const onClick = async (e) => {
     if (!isNative) return;   // the website keeps the normal browser download
     e.preventDefault();
-    if (busy) return;
-    setBusy(true); setNote('');
+    if (busy) return;   // already downloading: a second tap does nothing
+    setBusy(true); setNote(''); setProg({ got: 0, total: 0 });
     try {
       // a video goes straight into the Photos / Gallery; anything else (subtitles), or an app build without the plugin, uses the share sheet
-      if (video && await saveVideoToPhotos(href, filename)) { setNote(tr('Saved to your Photos.')); setTimeout(() => setNote(''), 4000); }
-      else await saveToDevice(href, filename);
-    } catch (err) { console.warn('save failed', err); window.alert(tr('Could not save the file. Please try again.')); } finally { setBusy(false); }
+      if (video && await saveVideoToPhotos(href, filename, onProgress)) { setNote(tr('Saved to your Photos.')); setTimeout(() => setNote(''), 4000); }
+      else await saveToDevice(href, filename, undefined, onProgress);
+    } catch (err) { console.warn('save failed', err); window.alert(tr('Could not save the file. Please try again.')); } finally { setBusy(false); setProg(null); }
   };
-  return <a href={href} download={isNative ? undefined : ''} onClick={onClick} className={`${className} ${busy ? 'opacity-60' : ''}`}>{note || children}</a>;
+  const pct = prog && prog.total > 0 ? Math.min(100, Math.floor((prog.got / prog.total) * 100)) : null;
+  const done = prog && prog.total > 0 && prog.got >= prog.total;
+  const label = !busy ? (note || children)
+    : done ? tr('Saving…')
+    : pct !== null ? `${tr('Downloading…')} ${pct}%`
+    : prog && prog.got > 0 ? `${tr('Downloading…')} ${(prog.got / 1048576).toFixed(1)} MB`
+    : tr('Starting download…');
+  return (
+    <a href={href} download={isNative ? undefined : ''} onClick={onClick} aria-busy={busy}
+      className={`${className} relative overflow-hidden ${busy ? 'pointer-events-none' : ''}`}>
+      {busy && <span aria-hidden="true" className={`absolute inset-y-0 left-0 bg-white/30 transition-[width] duration-300 ${pct === null ? 'animate-pulse' : ''}`}
+        style={{ width: pct !== null ? `${pct}%` : '100%' }} />}
+      <span className="relative inline-flex items-center gap-2">
+        {busy && <span aria-hidden="true" className="h-4 w-4 rounded-full border-2 border-current border-t-transparent animate-spin" />}
+        {label}
+      </span>
+    </a>
+  );
 }
 
 
